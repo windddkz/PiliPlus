@@ -1350,6 +1350,19 @@
         "validation/official_seek_test.dart",
         "validation/video_entry_transition_test.dart"
       ]
+    },
+    {
+      "commit": "c16966645aac390f57fe0031185af13dc90dc8ed",
+      "title": "feat(preload): cover creator videos and watch-later lists",
+      "source_candidate": 357,
+      "files": [
+        "lib/pages/later/child_view.dart",
+        "lib/pages/later_search/view.dart",
+        "lib/pages/member_home/view.dart",
+        "lib/pages/member_video/view.dart",
+        "lib/pages/rcmd/preload_candidates.dart",
+        "validation/library_preload_candidates_test.dart"
+      ]
     }
   ]
 }

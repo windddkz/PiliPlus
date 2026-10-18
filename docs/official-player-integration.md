@@ -288,6 +288,10 @@ DASH 的 `destroyp2` 原本省略索引保存，适配对自有目录复用普�
 
 播放信息现从成功取得音频帧的 `AVCodecContext.codec` 读取名称，随播放器重建清空；Dolby 控制适用性由实际私有解码器名称决定。响度门控原本就读取成功解码的 codec ID，保留原处理。小米 14 复测中，FLAC 播放期间发生 16 次后台音频解码器查找，两个采样点仍显示 FLAC，播放连续。主机回归另覆盖六种编码、失败收帧和空帧，详见 E339。
 
+### UP主与稍后再看的预载入口
+
+357仅扩展候选列表来源，复用现有VideoPreloadScope、播放位置缓存和原生30项驻留池，原生播放与回收算法保持既有实现。UP主投稿的三轮播放均接管已准备资源并沿最新断点继续；稍后再看的真实条目测试受账号空列表限制，范围与证据详见[首开优化指南](video-startup-optimization.md)及E351。
+
 ## 七、验证层级与剩余缺口
 
 先确定对照的是哪个版本、哪条播放分支，再从 Java 调用者追到 JNI 和 native。9.14 同时存在旧 SDL 与新 AudioEngine，官方 APP 的既有实测常走旧 SDL，本宿主使用新 AudioEngine。滤镜存在、接口返回和界面状态分别记录；是否参与最终输出，还需沿实际调用和输出样本核验。
@@ -716,8 +720,7 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 |E345|`execution/20261018-stability338/RESULTS.md`|长进度往返、后台误回收、缓存身份、满池准入和342交付|
 |E346|`execution/20261018-interaction343/RESULTS.md`|首帧比例、拖动显示、快速切页和343交付|
 |E347|`execution/20261018-official-transition/RESULTS.md`|卡片展开机制、历史收藏预载及344交付|
-
 |E348|`execution/20261018-pgc345/RESULTS.md`|playview片头片尾区间兼容及第196集官方内核实测|
-
 |E349|`execution/20261018-quality345/RESULTS.md`|高清缺档调查、恢复入口和两片三轮真实切档|
 |E350|`execution/20261018-animation345/RESULTS-PARTIAL.md`|首帧交接修复及尚未达标的高帧率实验|
+|E351|`execution/20261018-library357/RESULTS.md`|新增列表预载入口和小米验证|
