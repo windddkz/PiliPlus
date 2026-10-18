@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -5,7 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One navigation owns this painted thumbnail; capture never waits on the network.
-class VideoEntrySnapshot {
+class VideoEntrySnapshot extends ChangeNotifier {
   VideoEntrySnapshot._(this._image, this.rect, this.screenSize);
 
   ui.Image? _image;
@@ -13,6 +14,13 @@ class VideoEntrySnapshot {
   final Rect rect;
   final Size screenSize;
   final targetKey = GlobalKey();
+  bool videoReady = false;
+
+  void revealVideo() {
+    if (_image == null || videoReady) return;
+    videoReady = true;
+    notifyListeners();
+  }
 
   static VideoEntrySnapshot? capture(GlobalKey? key) {
     final context = key?.currentContext;
@@ -47,9 +55,12 @@ class VideoEntrySnapshot {
     }
   }
 
+  @override
   void dispose() {
-    _image?.dispose();
+    if (_image == null) return;
+    _image!.dispose();
     _image = null;
+    super.dispose();
   }
 }
 
@@ -72,28 +83,46 @@ class VideoEntryTransition extends StatefulWidget {
 class _VideoEntryTransitionState extends State<VideoEntryTransition> {
   Rect? _target;
   bool _finished = false;
+  Timer? _handoffTimeout;
 
   @override
   void initState() {
     super.initState();
     widget.animation.addStatusListener(_statusChanged);
+    widget.snapshot.addListener(_videoReady);
+    // Keep a stalled or manually paused source from retaining the entry image.
+    _handoffTimeout = Timer(const Duration(seconds: 2), () {
+      if (mounted && !_finished) setState(_finish);
+    });
   }
 
   void _finish() {
     if (_finished) return;
     _finished = true;
+    _handoffTimeout?.cancel();
     final snapshot = widget.snapshot;
     // Remove the last RawImage from the render tree before releasing its image.
     WidgetsBinding.instance.addPostFrameCallback((_) => snapshot.dispose());
   }
 
+  void _videoReady() {
+    if (widget.animation.isCompleted && mounted && !_finished) {
+      setState(_finish);
+    }
+  }
+
   void _statusChanged(AnimationStatus status) {
-    if (status != AnimationStatus.forward) _finish();
+    if (status == AnimationStatus.reverse ||
+        status == AnimationStatus.dismissed ||
+        (status == AnimationStatus.completed && widget.snapshot.videoReady)) {
+      if (!_finished) setState(_finish);
+    }
   }
 
   @override
   void dispose() {
     widget.animation.removeStatusListener(_statusChanged);
+    widget.snapshot.removeListener(_videoReady);
     _finish();
     super.dispose();
   }
@@ -127,12 +156,7 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
         fit: StackFit.expand,
         children: [
           // Keep the real player at its final size and paint it during entry.
-          FadeTransition(
-            opacity: disabled
-                ? const AlwaysStoppedAnimation(1.0)
-                : widget.animation,
-            child: child,
-          ),
+          child!,
           if (!_finished && image != null)
             Positioned.fromRect(
               rect: Rect.lerp(begin, _target ?? begin, t)!,

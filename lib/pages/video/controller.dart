@@ -52,6 +52,7 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/router/video_entry_transition.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -921,6 +922,7 @@ class VideoDetailController extends GetxController
     bool autoFullScreenFlag = false,
     bool? automatic,
   }) async {
+    final entrySnapshot = args['videoEntry'] as VideoEntrySnapshot?;
     automaticVideo.value = false;
     actualVideoQa.value = null;
     final ladder = !isFileSource && _videoTrack != null && _audioTrack != null
@@ -964,7 +966,13 @@ class VideoDetailController extends GetxController
       seasonId: isUgc ? null : seasonId,
       pgcType: isUgc ? null : pgcType,
       videoType: videoType,
+      onFirstVideoFrame: entrySnapshot?.revealVideo,
       onInit: () {
+        if (plPlayerController.videoPlayerController is! OfficialPlayer ||
+            plPlayerController.onlyPlayAudio.value ||
+            !(autoplay ?? _autoPlay.value)) {
+          entrySnapshot?.revealVideo();
+        }
         videoState.value = true;
         setSubtitle(vttSubtitlesIndex.value);
       },

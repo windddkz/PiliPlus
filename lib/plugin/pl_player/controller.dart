@@ -864,6 +864,7 @@ class PlPlayerController
     int? pgcType,
     VideoType? videoType,
     VoidCallback? onInit,
+    VoidCallback? onFirstVideoFrame,
     Volume? volume,
     bool autoFullScreenFlag = false,
   }) {
@@ -909,7 +910,12 @@ class PlPlayerController
 
         if (!_currentSource(revision)) return;
         // 配置Player 音轨、字幕等等
-        await _createVideoController(dataSource, seekTo, volume);
+        await _createVideoController(
+          dataSource,
+          seekTo,
+          volume,
+          onFirstVideoFrame: onFirstVideoFrame,
+        );
 
         if (_playerCount == 0) {
           _removeListeners();
@@ -1145,8 +1151,9 @@ class PlPlayerController
   Future<void> _createVideoController(
     DataSource dataSource,
     Duration? seekTo,
-    Volume? volume,
-  ) async {
+    Volume? volume, {
+    VoidCallback? onFirstVideoFrame,
+  }) async {
     final revision = _sourceRevision;
     isBuffering.value = false;
     _heartDuration = 0;
@@ -1176,6 +1183,12 @@ class PlPlayerController
       try {
         await player.openSource(
           dataSource,
+          onFirstVideoFrame: () {
+            if (_currentSource(revision) &&
+                identical(_videoPlayerController, player)) {
+              onFirstVideoFrame?.call();
+            }
+          },
           position: seekTo,
           audioOnly: onlyPlayAudio.value,
           isLive: isLive,

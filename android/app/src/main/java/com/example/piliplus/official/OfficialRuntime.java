@@ -568,6 +568,10 @@ final class OfficialRuntime {
                         emit("prepared");
                         heartbeat(token);
                         break;
+                    case "first_frame":
+                        if (Integer.valueOf(0).equals(args[0]))
+                            emit("first_video_frame");
+                        break;
                     case "quality":
                         if (((Number) args[3]).intValue() == 0) {
                             int quality = ((Number) args[2]).intValue();
@@ -1503,6 +1507,7 @@ final class OfficialRuntime {
                 player = construct("com.bilibili.ijk.player.IJKMediaPlayer");
                 for (Object[] binding : new Object[][] {{"setOnPreparedCallback", 1, "prepared"},
                              {"setOnStateChangedCallback", 3, "state"},
+                             {"setOnFirstFrameRenderedCallback", 1, "first_frame"},
                              {"setOnCompletionCallback", 1, "completed"},
                              {"setOnErrorCallback", 2, "error"},
                              {"setOnSeekCompleteCallback", 5, "seek_complete"},

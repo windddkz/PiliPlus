@@ -6,7 +6,14 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   tearDown(Get.reset);
-  for (final mode in ['complete', 'cancel', 'rotate']) {
+  for (final mode in [
+    'complete',
+    'early-frame',
+    'late-target',
+    'timeout',
+    'cancel',
+    'rotate',
+  ]) {
     testWidgets(
       'entry paints live content and releases snapshot: $mode',
       (tester) async {
@@ -34,20 +41,20 @@ void main() {
               ),
               GetPage(
                 name: '/videoV',
-                page: () => Column(
-                  children: [
-                    SizedBox(
-                      key: snapshot!.targetKey,
-                      width: 800,
-                      height: 400,
-                      child: ValueListenableBuilder<int>(
-                        valueListenable: updates,
-                        builder: (_, value, _) => ColoredBox(
+                page: () => ValueListenableBuilder<int>(
+                  valueListenable: updates,
+                  builder: (_, value, _) => Column(
+                    children: [
+                      SizedBox(
+                        key: snapshot!.targetKey,
+                        width: 800,
+                        height: value == 2 ? 500 : 400,
+                        child: ColoredBox(
                           color: value == 0 ? Colors.blue : Colors.green,
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -80,6 +87,27 @@ void main() {
           ),
           findsOneWidget,
         );
+        if (mode == 'early-frame') snapshot.revealVideo();
+        if (mode == 'late-target') updates.value = 2;
+        if (mode == 'late-target' ||
+            mode == 'complete' ||
+            mode == 'early-frame' ||
+            mode == 'timeout') {
+          await tester.pump(const Duration(milliseconds: 250));
+          expect(
+            find.byType(RawImage),
+            mode == 'early-frame' ? findsNothing : findsOneWidget,
+          );
+          if (mode == 'late-target') {
+            expect(tester.getSize(find.byKey(snapshot.targetKey)).height, 500);
+            expect(tester.getSize(find.byType(RawImage)).height, 400);
+          }
+          if (mode == 'complete' || mode == 'late-target') {
+            snapshot.revealVideo();
+            await tester.pump();
+          }
+          if (mode == 'timeout') await tester.pump(const Duration(seconds: 2));
+        }
         if (mode == 'cancel') Get.back<dynamic>(result: 42);
         if (mode == 'rotate') {
           tester.view.physicalSize =
@@ -91,6 +119,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(RawImage), findsNothing);
         expect(snapshot.image, isNull);
+        snapshot.revealVideo(); // Late callbacks after cancellation/release are harmless.
         if (mode != 'cancel') {
           expect(
             find.byWidgetPredicate(
