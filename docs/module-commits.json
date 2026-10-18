@@ -1325,6 +1325,31 @@
         "lib/models_new/sponsor_block/segment_item.dart",
         "validation/pgc_clips_test.dart"
       ]
+    },
+    {
+      "commit": "aed26bb88e2374ad1c58643fe5e9ee98e294cd90",
+      "title": "fix(player): retry missing quality tracks with current account and source guards",
+      "source_candidate": 354,
+      "files": [
+        "lib/pages/video/controller.dart",
+        "lib/pages/video/widgets/header_control.dart",
+        "lib/plugin/pl_player/view/view.dart",
+        "validation/video_quality_recovery_test.dart"
+      ]
+    },
+    {
+      "commit": "b2519c377b3c4fc2b502bae736af46446f08c10d",
+      "title": "fix(video): hand off card transitions on the current native video frame",
+      "source_candidate": 354,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "lib/pages/video/controller.dart",
+        "lib/plugin/pl_player/controller.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "lib/router/video_entry_transition.dart",
+        "validation/official_seek_test.dart",
+        "validation/video_entry_transition_test.dart"
+      ]
     }
   ]
 }
