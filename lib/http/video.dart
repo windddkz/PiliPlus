@@ -550,13 +550,7 @@ abstract final class VideoHttp {
             final result = res.data['data'];
             final videoInfo = result['video_info'];
             if (videoInfo != null) {
-              data = PlayUrlModel.fromJson(videoInfo);
-              final progress = result['watch_progress'];
-              if (progress != null) {
-                data.lastPlayTime =
-                    progress['current_watch_progress'] ??
-                    progress['current_progress'];
-              }
+              data = PlayUrlModel.fromPlayView(result);
             } else {
               final reason = result['not_playable_reason'];
               if (reason != null) {

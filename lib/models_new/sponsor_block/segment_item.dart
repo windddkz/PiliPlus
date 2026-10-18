@@ -36,22 +36,32 @@ class SegmentItemModel {
         votes: json["votes"],
       );
 
-  factory SegmentItemModel.fromPgcJson(
-    Map<String, dynamic> json,
-    num? videoDuration,
-  ) => SegmentItemModel(
-    category: switch (json['clipType']) {
-      'CLIP_TYPE_OP' => SegmentType.intro.name,
-      'CLIP_TYPE_ED' => SegmentType.outro.name,
-      _ => SegmentType.sponsor.name,
-    },
-    segment: [
-      ((json['start'] as num) * 1000).round(),
-      ((json['end'] as num) * 1000).round(),
-    ],
-    uuid: '',
-    videoDuration: videoDuration,
-  );
+  static SegmentItemModel? fromPgcJson(dynamic json, num? videoDuration) {
+    if (json is! Map) return null;
+    final category = switch (json['clip_type'] ?? json['clipType']) {
+      1 || 'CLIP_TYPE_OP' => SegmentType.intro.name,
+      2 || 'CLIP_TYPE_ED' => SegmentType.outro.name,
+      _ => null,
+    };
+    final start = json['start'];
+    final end = json['end'];
+    if (category == null ||
+        start is! num ||
+        end is! num ||
+        !start.isFinite ||
+        !end.isFinite ||
+        start < 0 ||
+        end <= start ||
+        (videoDuration != null && end * 1000 > videoDuration)) {
+      return null;
+    }
+    return SegmentItemModel(
+      category: category,
+      segment: [(start * 1000).round(), (end * 1000).round()],
+      uuid: '',
+      videoDuration: videoDuration,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'cid': ?cid,

@@ -5,7 +5,6 @@ import 'package:PiliPlus/models/common/video/audio_quality.dart';
 import 'package:PiliPlus/models/common/video/video_quality.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 
 class PlayUrlModel {
   PlayUrlModel({
@@ -107,6 +106,23 @@ class PlayUrlModel {
     return best;
   }
 
+  factory PlayUrlModel.fromPlayView(Map<String, dynamic> json) {
+    final data = PlayUrlModel.fromJson(json['video_info']);
+    final clips = json['video_extra']?['clip_info'];
+    if (clips is List) {
+      data.clipInfoList = clips
+          .map((e) => SegmentItemModel.fromPgcJson(e, data.timeLength))
+          .whereType<SegmentItemModel>()
+          .toList();
+    }
+    final progress = json['watch_progress'];
+    if (progress != null) {
+      data.lastPlayTime =
+          progress['current_watch_progress'] ?? progress['current_progress'];
+    }
+    return data;
+  }
+
   PlayUrlModel.fromJson(
     Map<String, dynamic> json, {
     bool retainSnapshot = false,
@@ -143,28 +159,12 @@ class PlayUrlModel {
     language = json['language'] == null
         ? null
         : Language.fromJson(json['language']);
-    // debug
-    // final clipInfoList = [
-    //   {
-    //     "start": 0,
-    //     "end": 150,
-    //     "clipType": "CLIP_TYPE_OP",
-    //   },
-    //   {
-    //     "start": timeLength! ~/ 1000 - 150,
-    //     "end": timeLength! ~/ 1000,
-    //     "clipType": "CLIP_TYPE_ED",
-    //   },
-    // ];
-    try {
-      final List? clipInfoList = json['clip_info_list'];
-      if (clipInfoList != null && clipInfoList.isNotEmpty) {
-        this.clipInfoList = clipInfoList
-            .map((e) => SegmentItemModel.fromPgcJson(e, timeLength))
-            .toList();
-      }
-    } catch (_) {
-      if (kDebugMode) rethrow;
+    final clips = json['clip_info_list'];
+    if (clips is List) {
+      clipInfoList = clips
+          .map((e) => SegmentItemModel.fromPgcJson(e, timeLength))
+          .whereType<SegmentItemModel>()
+          .toList();
     }
   }
 }
