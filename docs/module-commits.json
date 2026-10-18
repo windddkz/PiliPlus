@@ -1314,6 +1314,17 @@
         "lib/utils/page_utils.dart",
         "validation/video_entry_transition_test.dart"
       ]
+    },
+    {
+      "commit": "d3120b895b27d270c54ca2ebc463da37c3e7d091",
+      "title": "fix(playback): restore intro and outro ranges from PGC playview",
+      "source_candidate": 345,
+      "files": [
+        "lib/http/video.dart",
+        "lib/models/video/play/url.dart",
+        "lib/models_new/sponsor_block/segment_item.dart",
+        "validation/pgc_clips_test.dart"
+      ]
     }
   ]
 }
