@@ -828,7 +828,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     final item = videoFormat[index];
                     final enabled = availableQa.contains(item.quality);
                     return PopupMenuItem<int>(
-                      enabled: enabled,
                       height: 35,
                       padding: const EdgeInsets.only(left: 15, right: 10),
                       value: item.quality,
@@ -839,13 +838,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         videoDetailController.selectVideoQuality(item.quality!);
                       },
                       child: Text(
-                        item.newDesc ?? item.quality.toString(),
-                        style: enabled
-                            ? const TextStyle(color: Colors.white, fontSize: 13)
-                            : const TextStyle(
-                                color: Color(0x62FFFFFF),
-                                fontSize: 13,
-                              ),
+                        '${item.newDesc ?? item.quality}${enabled ? '' : ' · 重新获取'}',
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
                       ),
                     );
                   },

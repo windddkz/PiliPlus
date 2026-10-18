@@ -13,6 +13,7 @@ import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/play_url_prefetch.dart' show PlayUrlKey;
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
@@ -160,8 +161,11 @@ class VideoDetailController extends GetxController
 
   Future<void> selectVideoQuality(int? quality) {
     final request = _videoUrlRequest;
+    final account = Accounts.video;
     final result = _qualitySelectionTail.then(
-      (_) => _selectVideoQuality(quality, request),
+      (_) => identical(account, Accounts.video)
+          ? _selectVideoQuality(quality, request)
+          : Future<void>.value(),
     );
     _qualitySelectionTail = result.catchError((Object _) {});
     return result;
@@ -169,19 +173,46 @@ class VideoDetailController extends GetxController
 
   Future<void> _selectVideoQuality(int? quality, int request) async {
     if (!_isCurrentVideoUrl(request)) return;
+    final account = Accounts.video;
+    bool current() =>
+        _isCurrentVideoUrl(request) && identical(account, Accounts.video);
     qualityChanging.value = true;
     try {
       final isWiFi = await ConnectivityUtils.isWiFi;
-      if (!_isCurrentVideoUrl(request)) return;
+      if (!current()) return;
       final player = plPlayerController.videoPlayerController;
       final source = plPlayerController.dataSource;
       if (quality == null && !canSelectAutomaticVideo) {
         throw StateError('Automatic quality unavailable');
       }
-      if (quality != null &&
-          (isFileSource ||
-              data.dash?.video?.any((track) => track.id == quality) != true)) {
+      if (isFileSource) {
         throw StateError('Requested quality unavailable');
+      }
+      if (quality != null &&
+          data.dash?.video?.any((track) => track.id == quality) != true) {
+        final previous = data;
+        final result = await _getVideoUrl(quality);
+        if (!current() ||
+            !identical(previous, data) ||
+            !identical(source, plPlayerController.dataSource) ||
+            !identical(player, plPlayerController.videoPlayerController)) {
+          return;
+        }
+        final response = result.dataOrNull;
+        if (response == null) {
+          SmartDialog.showToast('重新获取画质失败，当前播放保持不变');
+          return;
+        }
+        if (response.dash?.video?.any((track) => track.id == quality) != true) {
+          SmartDialog.showToast('服务器未提供该画质，请检查视频取流账号或稍后重试');
+          return;
+        }
+        response.lastPlayTime = plPlayerController.positionInMilliseconds;
+        if (_cacheablePlayUrl) {
+          VideoHttp.rememberPlaybackResponse(account, _playUrlKey, response);
+        }
+        data = response;
+        volume = response.volume;
       }
       if (player is OfficialPlayer &&
           source is NetworkSource &&
@@ -197,7 +228,7 @@ class VideoDetailController extends GetxController
           throw StateError('Quality reopen failed');
         }
       }
-      if (!_isCurrentVideoUrl(request)) return;
+      if (!current()) return;
       final applied = plPlayerController.dataSource;
       if (applied is! NetworkSource ||
           applied.automaticVideo != (quality == null) ||
@@ -227,13 +258,13 @@ class VideoDetailController extends GetxController
                 ?quality,
           });
         } catch (_) {
-          if (_isCurrentVideoUrl(request)) {
+          if (current()) {
             SmartDialog.showToast('画质已切换，但设置未能保存');
           }
           return;
         }
       }
-      if (_isCurrentVideoUrl(request)) {
+      if (current()) {
         SmartDialog.showToast(
           quality == null
               ? '已开启自动画质'
@@ -241,7 +272,7 @@ class VideoDetailController extends GetxController
         );
       }
     } catch (error) {
-      if (_isCurrentVideoUrl(request)) {
+      if (current()) {
         SmartDialog.showToast('画质切换失败：${OfficialPlayer.failureCode(error)}');
       }
     } finally {
@@ -850,11 +881,13 @@ class VideoDetailController extends GetxController
     _audioTrack = null;
 
     /// 根据currentAudioQa 重新设置audioUrl
-    if (currentAudioQa != null) {
-      final firstAudio = data.dash!.audio!.firstWhere(
+    final audioList = data.dash?.audio;
+    if (currentAudioQa != null && audioList != null && audioList.isNotEmpty) {
+      final firstAudio = audioList.firstWhere(
         (i) => i.id == currentAudioQa!.code,
-        orElse: () => data.dash!.audio!.first,
+        orElse: () => audioList.first,
       );
+      currentAudioQa = AudioQuality.fromCode(firstAudio.id);
       audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
       _audioTrack = DashTrack(
         source: audioUrl!,
@@ -862,6 +895,9 @@ class VideoDetailController extends GetxController
         bandwidth: firstAudio.bandWidth,
         urls: firstAudio.playUrls,
       );
+    } else {
+      currentAudioQa = null;
+      audioUrl = '';
     }
 
     await playerInit(autoplay: shouldPlay, automatic: automatic);
@@ -967,6 +1003,19 @@ class VideoDetailController extends GetxController
 
   bool _isCurrentVideoUrl(int request) =>
       !isClosed && request == _videoUrlRequest;
+
+  bool get _cacheablePlayUrl =>
+      (_actualVideoType ?? videoType) == VideoType.ugc &&
+      epId == null &&
+      seasonId == null &&
+      currLang.value == null;
+
+  PlayUrlKey get _playUrlKey => (
+    bvid: bvid,
+    cid: cid.value,
+    tryLook: plPlayerController.tryLook,
+    voiceBalance: plPlayerController.requestLoudnessMetadata,
+  );
 
   final languages = Rxn<List<LanguageItem>>();
   final currLang = Rxn<String>();
@@ -1142,17 +1191,8 @@ class VideoDetailController extends GetxController
     }
 
     final playbackAccount = Accounts.video;
-    final cacheable =
-        (_actualVideoType ?? videoType) == VideoType.ugc &&
-        epId == null &&
-        seasonId == null &&
-        currLang.value == null;
-    final cacheKey = (
-      bvid: bvid,
-      cid: cid.value,
-      tryLook: plPlayerController.tryLook,
-      voiceBalance: plPlayerController.requestLoudnessMetadata,
-    );
+    final cacheable = _cacheablePlayUrl;
+    final cacheKey = _playUrlKey;
     final prefetched = !fromReset && cacheable
         ? await VideoHttp.takePrefetchedVideoUrl(cacheKey)
         : null;

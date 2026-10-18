@@ -331,7 +331,7 @@ class HeaderControlState extends State<HeaderControl>
   @override
   late final PlPlayerController plPlayerController = widget.controller;
   late final VideoDetailController videoDetailCtr = widget.videoDetailCtr;
-  late final PlayUrlModel videoInfo = videoDetailCtr.data;
+  PlayUrlModel get videoInfo => videoDetailCtr.data;
   static const TextStyle subTitleStyle = TextStyle(fontSize: 12);
   static const TextStyle titleStyle = TextStyle(fontSize: 14);
 
@@ -948,7 +948,7 @@ class HeaderControlState extends State<HeaderControl>
                     height: 45,
                     child: GestureDetector(
                       onTap: () => SmartDialog.showToast(
-                        '标灰画质需要bilibili会员（已是会员？请关闭无痕模式）；4k和杜比视界播放效果可能不佳',
+                        '缺少播放地址的画质可点击重新获取；能否播放以服务器返回的权限和资源为准',
                       ),
                       child: Row(
                         spacing: 8,
@@ -993,12 +993,14 @@ class HeaderControlState extends State<HeaderControl>
                         Get.back();
                         await videoDetailCtr.selectVideoQuality(item.quality!);
                       },
-                      // 可能包含会员解锁画质
-                      enabled: availableQa.contains(item.quality),
+                      enabled: !videoDetailCtr.qualityChanging.value,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 20,
                       ),
                       title: Text(item.newDesc!),
+                      subtitle: availableQa.contains(item.quality)
+                          ? null
+                          : const Text('重新获取'),
                       trailing: isCurr
                           ? Icon(
                               Icons.done,
