@@ -1,3 +1,5 @@
+import 'package:PiliPlus/models_new/later/list.dart';
+import 'package:PiliPlus/models_new/space/space_archive/item.dart';
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/models_new/fav/fav_detail/ugc.dart';
 import 'package:PiliPlus/models_new/history/history.dart';
@@ -6,6 +8,75 @@ import 'package:PiliPlus/pages/rcmd/preload_candidates.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'member videos use the click target and exclude other business types',
+    () {
+      final item = SpaceArchiveItem.fromJson({
+        'title': 'test',
+        'goto': 'av',
+        'bvid': 'BV-test',
+        'first_cid': 123,
+      });
+      expect(memberPreloadCandidate(item), (bvid: 'BV-test', cid: 123));
+      item.goto = 'bangumi';
+      expect(memberPreloadCandidate(item), isNull);
+      item
+        ..goto = 'av'
+        ..isPgc = true;
+      expect(memberPreloadCandidate(item), isNull);
+      item
+        ..isPgc = false
+        ..isPugv = true;
+      expect(memberPreloadCandidate(item), isNull);
+      item
+        ..isPugv = false
+        ..cid = 0;
+      expect(memberPreloadCandidate(item), isNull);
+      item
+        ..cid = 123
+        ..bvid = null
+        ..param = '170001';
+      expect(memberPreloadCandidate(item), (bvid: 'BV17x411w7KC', cid: 123));
+      item.param = 'invalid';
+      expect(memberPreloadCandidate(item), isNull);
+    },
+  );
+  test(
+    'watch later validates media and converts resume seconds to milliseconds',
+    () {
+      final item = LaterItemModel(
+        bvid: 'BV-test',
+        cid: 456,
+        progress: 90,
+        duration: 180,
+      );
+      expect(laterPreloadCandidate(item), (bvid: 'BV-test', cid: 456));
+      expect(laterPreloadPosition(item), 90000);
+      for (final progress in [-1, 0, 180, 190]) {
+        item.progress = progress;
+        expect(laterPreloadPosition(item), 0);
+      }
+      for (final progress in [null, -2]) {
+        item.progress = progress;
+        expect(laterPreloadPosition(item), isNull);
+      }
+      item.isPgc = true;
+      expect(laterPreloadCandidate(item), isNull);
+      item
+        ..isPgc = false
+        ..isPugv = true;
+      expect(laterPreloadCandidate(item), isNull);
+      item
+        ..isPugv = false
+        ..cid = null;
+      expect(laterPreloadCandidate(item), isNull);
+      item
+        ..cid = 456
+        ..bvid = '';
+      expect(laterPreloadCandidate(item), isNull);
+    },
+  );
+
   test(
     'history includes the actual part and filters non-video/unknown parts',
     () {

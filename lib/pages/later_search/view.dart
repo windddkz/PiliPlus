@@ -1,3 +1,5 @@
+import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
+import 'package:PiliPlus/pages/rcmd/preload_candidates.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/models_new/later/data.dart';
 import 'package:PiliPlus/models_new/later/list.dart';
@@ -64,40 +66,49 @@ class _LaterSearchPageState
 
   @override
   Widget buildList(List<LaterItemModel> list) {
-    return SliverGrid.builder(
-      gridDelegate: gridDelegate,
-      itemBuilder: (context, index) {
-        if (index == list.length - 1) {
-          controller.onLoadMore();
-        }
-        final item = list[index];
-        return VideoCardHLater(
-          index: index,
-          videoItem: item,
-          ctr: controller,
-          onViewLater: (cid) {
-            PageUtils.toVideoPage(
-              bvid: item.bvid,
-              cid: cid,
-              cover: item.pic,
-              title: item.title,
-              dimension: item.dimension,
-              extraArguments: enablePlayAll
-                  ? {
-                      'oid': item.aid,
-                      'sourceType': SourceType.watchLater,
-                      'count': controller.count,
-                      'favTitle': '稍后再看',
-                      'mediaId': controller.mid,
-                      'desc': false,
-                      'isContinuePlaying': index != 0,
-                    }
-                  : const {'viewLater': true},
-            );
-          },
-        );
+    return VideoPreloadScope(
+      candidates: [for (final item in list) laterPreloadCandidate(item)],
+      positions: {
+        for (final item in list)
+          ?laterPreloadCandidate(item): ?laterPreloadPosition(item),
       },
-      itemCount: list.length,
+      gridDelegate: gridDelegate,
+      isActive: () => !controller.enableMultiSelect.value,
+      child: SliverGrid.builder(
+        gridDelegate: gridDelegate,
+        itemBuilder: (context, index) {
+          if (index == list.length - 1) {
+            controller.onLoadMore();
+          }
+          final item = list[index];
+          return VideoCardHLater(
+            index: index,
+            videoItem: item,
+            ctr: controller,
+            onViewLater: (cid) {
+              PageUtils.toVideoPage(
+                bvid: item.bvid,
+                cid: cid,
+                cover: item.pic,
+                title: item.title,
+                dimension: item.dimension,
+                extraArguments: enablePlayAll
+                    ? {
+                        'oid': item.aid,
+                        'sourceType': SourceType.watchLater,
+                        'count': controller.count,
+                        'favTitle': '稍后再看',
+                        'mediaId': controller.mid,
+                        'desc': false,
+                        'isContinuePlaying': index != 0,
+                      }
+                    : const {'viewLater': true},
+              );
+            },
+          );
+        },
+        itemCount: list.length,
+      ),
     );
   }
 }

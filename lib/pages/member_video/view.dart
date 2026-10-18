@@ -1,3 +1,5 @@
+import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
+import 'package:PiliPlus/pages/rcmd/preload_candidates.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
@@ -219,19 +221,25 @@ class _MemberVideoState extends State<MemberVideo>
             ? SliverMainAxisGroup(
                 slivers: [
                   _buildHeader(theme),
-                  SliverGrid.builder(
+                  VideoPreloadScope(
+                    candidates: [
+                      for (final item in response) memberPreloadCandidate(item),
+                    ],
                     gridDelegate: gridDelegate,
-                    itemBuilder: (context, index) {
-                      if (widget.type != .season &&
-                          index == response.length - 1) {
-                        _controller.onLoadMore();
-                      }
-                      return VideoCardHMemberVideo(
-                        videoItem: response[index],
-                        fromViewAid: _controller.fromViewAid,
-                      );
-                    },
-                    itemCount: response.length,
+                    child: SliverGrid.builder(
+                      gridDelegate: gridDelegate,
+                      itemBuilder: (context, index) {
+                        if (widget.type != .season &&
+                            index == response.length - 1) {
+                          _controller.onLoadMore();
+                        }
+                        return VideoCardHMemberVideo(
+                          videoItem: response[index],
+                          fromViewAid: _controller.fromViewAid,
+                        );
+                      },
+                      itemCount: response.length,
+                    ),
                   ),
                 ],
               )

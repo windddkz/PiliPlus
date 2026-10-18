@@ -1,3 +1,5 @@
+import 'package:PiliPlus/models_new/later/list.dart';
+import 'package:PiliPlus/models_new/space/space_archive/item.dart';
 import 'package:PiliPlus/http/preload_queue.dart';
 import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
@@ -58,4 +60,36 @@ PreloadCandidate? favoritePreloadCandidate(FavDetailItemModel item) {
   final bvid = item.bvid;
   if (cid == null || cid <= 0 || bvid == null || bvid.isEmpty) return null;
   return (bvid: bvid, cid: cid);
+}
+
+PreloadCandidate? memberPreloadCandidate(SpaceArchiveItem item) {
+  if (item.isPgc == true ||
+      item.isPugv == true ||
+      (item.goto != null && item.goto != 'av')) {
+    return null;
+  }
+  final aid = int.tryParse(item.param ?? '');
+  final bvid = item.bvid ?? ((aid ?? 0) > 0 ? IdUtils.av2bv(aid!) : null);
+  final cid = item.cid;
+  if (bvid == null || bvid.isEmpty || cid == null || cid <= 0) return null;
+  return (bvid: bvid, cid: cid);
+}
+
+PreloadCandidate? laterPreloadCandidate(LaterItemModel item) {
+  if (item.isPgc == true || item.isPugv == true) return null;
+  final bvid = item.bvid;
+  final cid = item.cid;
+  if (bvid == null || bvid.isEmpty || cid == null || cid <= 0) return null;
+  return (bvid: bvid, cid: cid);
+}
+
+int? laterPreloadPosition(LaterItemModel item) {
+  final progress = item.progress;
+  if (progress == -1 ||
+      (progress != null &&
+          (item.duration ?? 0) > 0 &&
+          progress >= item.duration!)) {
+    return 0;
+  }
+  return progress != null && progress >= 0 ? progress * 1000 : null;
 }
