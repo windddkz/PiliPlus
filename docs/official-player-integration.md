@@ -576,6 +576,12 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 
 小米14上同一竖片从观看记录进入、返回、再进入三轮，官方后端、断点和高度正常。各轮已有尺寸缓存；冷未知尺寸的交接仍待验证。录屏还能看见横向封面切换为竖向视频的内容变化，后续需继续处理这一衔接。369三素材五轮中剩余六个进入窗口也已补审，十个进入及十个返回窗口均已检查。
 
+## 首帧渐变与关闭动画的返回时长
+
+列表封面和视频首帧经常不是同一幅画面。371在真实首帧到达且入场结束后，用120ms淡出已有快照，缓和内容突变；返回、旋转和超时继续按原生命周期释放图片。这个渐变是本项目适配，官方证据提供的是首帧信号与撤层时机。小米14常规进入和受控尺寸晚到各三轮，均正常播放、保留断点；六次返回未见旧详情页闪回。尺寸晚到时，播放区分段扩高仍可见。[E358](research-evidence.json)
+
+关闭动画还要同时缩短路由生命周期。371虽停用了位移和封面，返回仍等固定200ms，录屏显示这段时间视频区变黑。零时长修复已通过回归，真机结果将在下一版补充。测试系统开关也应依据Flutter实际实现：此版本读取transition_animation_scale，调整animator_duration_scale不能代替减少动画测试。原始失败和设置恢复记录均已保存。
+
 ## 原始结果报告索引
 
 以下条目均可在 [研究证据库](research-evidence.json) 按编号检索全文和 SHA；路径是原研究工作区 source_ref，不是本 fork 内文件。失败、撤回和诊断轮仍保留，不计作成功交付。跨主题证据可从另一份指南索引检索。
@@ -779,3 +785,4 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 |E355|`execution/20261019-geometry368/RESULTS.md`|缓存尺寸复用、官方竖屏对照及368回归范围|
 |E356|`execution/20261019-matrix368/RESULTS-PARTIAL.md`|扩展入口、三素材五轮与357/369同视频呈现对照|
 |E357|`execution/20261019-geometry370/RESULTS-PARTIAL.md`|目标高度赋值顺序修复、370竖屏回归及剩余交接问题|
+|E358|`execution/20261019-handoff371/RESULTS-PARTIAL.md`|首帧渐变、371受控回归及关闭动画返回黑区|

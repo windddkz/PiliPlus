@@ -5676,6 +5676,16 @@
       "public_text_sha256": "7365da389d90c3f808d3918826e14deaa975d4925fe9474f5b715152addd289b",
       "redacted": false,
       "text": "# 视频高度动画与370验证范围\n\n## 根因与修复\n\n`VideoDetailController._setVideoHeight` 在启动动画之后才写入目标 `videoHeight`。Flutter 的 `AnimationController.forward(from:)` 会同步通知监听者，`_calcAnimHeight` 因而用旧高度计算首个值。在真实控制器测试中，横向窗口225扩展到578.5时，旧代码首个高度为87.51080380293864，出现先缩后放。`geometry-before-valid.log` 保留失败；最早一次测试缺少 Hive localCache 初始化，属于夹具故障，另存于 `geometry-before.log`。\n\n提交8200c49将目标高度赋值移到启动动画前，保持原来的分支、曲线和滚动处理。测试通过真实 `initFileSource` 调用在线与本地共用的尺寸方法，覆盖展开、收起及滚动位置0、100、353.5、400的五种组合，检查首值、终值、单调性和释放。收起from=0时首次刷新在首个tick发生，夹具补一次pump后验证；未据此修改产品。五个尺寸用例与入场、路由测试共14项通过，2文件静态检查通过，见 `geometry-combined-fixed.log`、`analyze.log`。\n\n官方参照仍为E347/E355：有尺寸信息的官方Story分支传入宽高，在预绘制后确定插值目标。本修复解决同步回调读到旧目标的独立错误；固定入场快照的目标矩形保持现有策略。\n\n## 小米14真实回归\n\n正常370，设备7a2fba65，包名com.example.piliplus.audio.dev，官方后端。观看记录中的竖屏素材BV1vwh769Eqq三轮进入、连续播放、返回和再次进入均通过身份与进度断言；进度约4.7→10.5、15.622→21.75、26.925→32.795秒。各轮initialVertical=true、窗口高578.5、媒体1080×1920。录屏及状态见 `history-portrait370/`，进入窗口1/5/8与返回窗口4/7/10已审查，未见反向缩高、旧整页闪回或不等比拉伸。横向封面居中留黑后切到竖向视频仍有明显的内容切换，完整交接体验仍待改进。\n\n这三轮均已有尺寸缓存，覆盖的是修复后的常规回归。此前369深链观察也带initialVertical=true；源码 `AppScheme.videoPush` 先获取dimension，不能作为未知尺寸样本。为构造缓存未命中，曾尝试通过自有进程VM清空临时播放地址Map，profile AOT拒绝反射调用clear，点击未执行，失败保存在 `cold-metadata370/fixture.log`。未修改持久设置、登录和用户清单；冷未知尺寸的真实交接仍待验证。后续应采用可重复的缓存未命中入口或明确隔离的测试夹具，避免重复该反射方法。\n\n369三素材五轮剩余六个进入窗口已补审，至此十个进入、十个返回窗口审查齐全；这些窗口未见整块黑区、旧整页闪回或非等比拉伸。新增审查单独写入 `nested369-review-completion.json`，原始369报告和录像保持原样。推荐列表请求期间仍会显示骨架占位。\n\n## 产物与剩余工作\n\n正常370 APK SHA256：`4b61ab8bc9eda2dcc5433848d08024c792676a10e0b95ae544bfbafe082ba4eb`，设备整包校验一致。357代码、安装号370的回退包SHA256：`ca845897eb1e8d593287dfbf27b75618bce1c9486eaaaf1e228d4654e502a760`。构建日志、签名与运行资产清单、源码补丁和未跟踪文件归档均保存在本目录。两包位于项目artifacts目录，本轮未上传云盘。\n\n全入口双向转场目标继续进行：冷未知尺寸、不同封面与视频构图交接、剩余有数据入口、旋转和关闭动画等边界仍待补齐。列表渐变及部分来源卡片模块继续保留在工作树，尚未完成模块提交。本次未调整音视频解码算法、时钟或预载容量。\n\n运行镜像重新启动核验通过，11项设置的原值及键是否存在均保持；手机已回桌面，自有采集、端口转发和VM临时凭据清理。仅删除build/app与.dart_tool/flutter_build约1.94GB逻辑缓存，正常/回退产物哈希复核通过。当前磁盘可用2822307840字节，见runtime370-verified.json、settings-preserved370.json、final-cleanup.json和build-cache-cleanup.json。\n"
+    },
+    {
+      "id": "E358",
+      "source_ref": "execution/20261019-handoff371/RESULTS-PARTIAL.md",
+      "source_sha256": "2b76ad03ded33af50083b9bc85e45c627ea40507576635beb131ade2dc626fbc",
+      "source_bytes": 3932,
+      "title": "首帧交接与关闭动画的验证",
+      "public_text_sha256": "2b76ad03ded33af50083b9bc85e45c627ea40507576635beb131ade2dc626fbc",
+      "redacted": false,
+      "text": "# 首帧交接与关闭动画的验证\n\n## 封面交接\n\n370录屏中，横向列表封面会在竖向视频出现时突然消失。371保留原有的等比绘制和目标矩形，在真实首帧到达且入场结束后，用120ms淡出快照。动画结束后释放图片；返回、旋转和关闭动画时立即撤层，2秒释放上限继续生效。提交0cf1e57。原实现的三个交接断言失败，修改后入场、路由、尺寸和列表共18项测试通过，四个修改文件静态检查通过。\n\n官方参照为E347的AutoPlayService首帧信号及SnapshotEnd释放流程。官方使用的同构图首帧与本项目任意列表封面不同，当前证据没有证明官方采用相同的120ms交叉渐变；该时长沿用项目图片控件，是本地适配。\n\n小米14、正常371、官方后端，观看记录BV1vwh769Eqq三轮播放、返回、断点恢复通过。三个进入窗口可见逐步淡出，三个返回窗口未见旧详情页闪回。另用明确隔离的实验包强制初始方向为横屏，并将该视频URL查询延后350ms，三轮最终均1080×1920、窗口高578.5，断点与播放正常。实验源码随后恢复、正常371重装并核验整包。此实验覆盖尺寸晚到，不是冷网络或真实缓存未命中测速。\n\n受控录像未见先缩瘪再扩大的错误或不等比拉伸，但播放区仍由横向高度扩到竖向高度，封面保留在最初位置后渐退，因此分段展开可见。此限制继续保留。六次返回的审查范围和对应窗口见visual-review.json；录屏不能证明物理120Hz或全机型观感等价。\n\n## 关闭动画的真实缺口\n\n首次实验改了animator_duration_scale，三轮播放和返回正常，却仍创建快照。检查本地Flutter 3.47.7 AccessibilityBridge.java第586行确认，其读取transition_animation_scale；前一次属于测试方法错误，scope.json保留排除理由。两个实验都保存并恢复系统设置的原值与存在性。\n\n改用正确开关后的三轮中，未创建VideoEntrySnapshot，实际官方播放、断点和返回正常。但录像窗口5、12、18显示：返回前视频画面先撤掉，黑色播放区保持约200ms后页面才退出。因此只将关闭快照及功能行为计为通过，返回视觉失败。原因范围在_LiveVideoRoute：buildTransitions关闭了位移，transitionDuration却仍固定200ms。\n\n新增路由用例覆盖应用关闭动画、MediaQuery减少动画及系统辅助功能三种设置，旧代码三个断言失败。候选将关闭动画时的路由时长改为零，连同普通路由、嵌套返回、首帧、尺寸及列表共24项测试通过。修复尚需372真机验证，不能将371描述为已修复此黑区。\n\n## 入口与产物\n\n下载已完成视频与私信分享三种卡片补接已绘制图片，提交2d2df3a，包含于371；没有打开私人会话、发送消息或制造下载数据，真实卡片测试仍缺。动态视频与转发卡片补接为0276184，六文件静态通过，属于371构建后的源代码改动，等待下一包。对整个动态widgets目录检查时发现vote_decoration.dart原有alpha弃用提示，未将无关代码改入本次修复。\n\n普通371 APK SHA256：707dc8ee06adb730763779c5342b59d96d022bb1836391d05b0c8641d08383d0。357代码、安装号371回退：79fcd4804120313f3b4c3c3e8434b5aeb4d05411c06b2c4b988e310fa5fdcc6d。源码基于53ace9b，补丁和未跟踪文件归档、构建日志、签名及运行资产清单均保存于本目录。正常包恢复后的整包和fresh实际映射镜像核验通过，11项设置值及键是否存在保持。构建缓存按清单清理；无云盘上传。\n\n完整目标继续进行：关闭动画黑区修复的真机复验、动态入口实装与有数据入口补测、旋转和页面/手势返回边界、列表模块提交及最终文档收尾。音视频解码、时钟及30项预载容量本轮均未修改。\n"
     }
   ],
   "current_preload_validation": {
@@ -5718,12 +5728,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "source_ref": "execution/20261019-geometry370/RESULTS-PARTIAL.md",
-    "version": 370,
-    "source_commit": "8200c49",
-    "source_snapshot_base": "29a6260",
-    "normal_apk_sha256": "4b61ab8bc9eda2dcc5433848d08024c792676a10e0b95ae544bfbafe082ba4eb",
-    "status": "partial; installed and locally verified; full goal remains active",
-    "scope": "E357: target height assignment before synchronous animation listeners; five geometry cases and entry/route tests 14 total. Xiaomi14 portrait history three rounds cached dimensions passed. E356 remaining six entry windows reviewed. Cold unknown geometry and full entry/boundary coverage pending."
+    "source_ref": "execution/20261019-handoff371/RESULTS-PARTIAL.md",
+    "version": 371,
+    "source_commit": "0cf1e57",
+    "source_snapshot_base": "53ace9b",
+    "normal_apk_sha256": "707dc8ee06adb730763779c5342b59d96d022bb1836391d05b0c8641d08383d0",
+    "status": "partial; normal371 installed; reduced-motion return blackout identified, fix awaiting372 device validation",
+    "scope": "Normal and controlled missing initial geometry three rounds each; six return windows reviewed. Reduced-motion three rounds functional pass but ~200ms black player before return. Dynamic source wiring committed after371 build."
   }
 }
