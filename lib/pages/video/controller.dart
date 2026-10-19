@@ -990,6 +990,7 @@ class VideoDetailController extends GetxController
       videoType: videoType,
       onFirstVideoFrame: entrySnapshot?.revealVideo,
       frameKey: frameKey,
+      windowKey: heroTag,
       onInit: () {
         if (plPlayerController.videoPlayerController is! OfficialPlayer ||
             plPlayerController.onlyPlayAudio.value ||

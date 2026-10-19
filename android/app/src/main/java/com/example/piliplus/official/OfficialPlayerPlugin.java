@@ -28,8 +28,10 @@ public final class OfficialPlayerPlugin
     private OfficialVideoFrames videoFrames;
     private OfficialVideoFrames.Window frameWindow;
     private String frameKey;
+    private String sourceWindowKey;
     private long frameLoad;
     private boolean frameRendered;
+    private int frameRenderedSurfaceGeneration = -1;
     private boolean matchingFrameWindow(String key) {
         return key == null || (frameWindow != null && key.equals(frameWindow.key));
     }
@@ -217,11 +219,15 @@ public final class OfficialPlayerPlugin
                             throw new IllegalArgumentException("Missing session");
                         long token = ((Number) ((Map<?, ?>) args).get("session")).longValue();
                         String owner = frameKey(((Map<?, ?>) args).get("frameKey"));
-                        OfficialVideoFrames.Window window = videoFrames.new Window(viewContext, id, owner);
+                        String windowKey = frameKey(((Map<?, ?>) args).get("windowKey"));
+                        OfficialVideoFrames.Window window =
+                                videoFrames.new Window(viewContext, id, owner, windowKey);
                         SurfaceView view = window.surface;
                         // A delayed Flutter mount must never attach to a newer playback session.
                         boolean current = token != 0 && token == session && !closing;
                         if (current) {
+                            if (windowKey != null && windowKey.equals(sourceWindowKey))
+                                window.retarget(frameKey);
                             hostView = view;
                             frameWindow = window;
                             surface = null;
@@ -439,7 +445,21 @@ public final class OfficialPlayerPlugin
                 }
                 if (BuildConfig.DEBUG)
                     data.putBoolean("videoTrace", Boolean.TRUE.equals(call.argument("videoTrace")));
-                frameKey = frameKey(call.argument("frameKey"));
+                String nextFrameKey = frameKey(call.argument("frameKey"));
+                String nextWindowKey = frameKey(call.argument("windowKey"));
+                // Same-page media changes keep the output window, while load still rejects old callbacks.
+                if (nextWindowKey != null && frameWindow != null
+                        && nextWindowKey.equals(frameWindow.windowKey)
+                        && surface != null && surface.isValid()
+                        && !Boolean.TRUE.equals(call.argument("audioOnly"))) {
+                    data.putBoolean("preserveOutput", frameRendered
+                            && nextWindowKey.equals(sourceWindowKey)
+                            && matchingFrameWindow(frameKey)
+                            && frameRenderedSurfaceGeneration == surfaceGeneration);
+                    frameWindow.retarget(nextFrameKey);
+                }
+                sourceWindowKey = nextWindowKey;
+                frameKey = nextFrameKey;
                 frameLoad = number(call, "load", 1).longValue();
                 frameRendered = false;
                 data.putString("frameKey", frameKey);
@@ -551,6 +571,11 @@ public final class OfficialPlayerPlugin
             default:
                 result.notImplemented();
                 return;
+        }
+        if (call.method.equals("open") && data.getBoolean("preserveOutput")) {
+            // Reattaching an already active Surface would clear it before the new renderer exists.
+            send("open", data, result, null);
+            return;
         }
         if (call.method.equals("open") && !data.getBoolean("audioOnly")
                 && (!OfficialRuntime.canPrepareWithoutSurface(data)
@@ -726,6 +751,7 @@ public final class OfficialPlayerPlugin
             if ("first_video_frame".equals(data.getString("event"))
                     && data.getLong("load") == frameLoad) {
                 frameRendered = true;
+                frameRenderedSurfaceGeneration = matchingFrameWindow(frameKey) ? surfaceGeneration : -1;
                 if (frameWindow != null && matchingFrameWindow(frameKey)) frameWindow.reveal();
             }
             if ("preparation_stage".equals(data.getString("event")))
@@ -814,8 +840,10 @@ public final class OfficialPlayerPlugin
         retiringIdle = false;
         session = 0;
         frameKey = null;
+        sourceWindowKey = null;
         frameLoad = 0;
         frameRendered = false;
+        frameRenderedSurfaceGeneration = -1;
         frameWindow = null;
         hostView = null;
         surface = null;

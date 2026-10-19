@@ -2051,6 +2051,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       child: OfficialVideo(
                         player: player,
                         frameKey: widget.videoDetailController?.frameKey,
+                        windowKey: widget.videoDetailController?.heroTag,
                         aspectRatio: videoFit.aspectRatio,
                         fit: videoFit.boxFit,
                         alignment: widget.alignment,

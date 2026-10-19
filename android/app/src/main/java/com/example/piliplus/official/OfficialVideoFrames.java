@@ -32,15 +32,17 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
 
     final class Window extends FrameLayout {
         final int id;
-        final String key;
+        String key;
+        final String windowKey;
         final SurfaceView surface;
         private final ImageView still;
         private boolean disposed;
         private final Runnable expire = this::reveal;
-        Window(Context context, int id, String key) {
+        Window(Context context, int id, String key, String windowKey) {
             super(context);
             this.id = id;
             this.key = key;
+            this.windowKey = windowKey;
             surface = new SurfaceView(context);
             still = new ImageView(context);
             still.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -50,6 +52,11 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             reveal();
             windows.add(this);
             if (key != null) show(frames.get(key));
+        }
+        void retarget(String key) {
+            if (java.util.Objects.equals(this.key, key)) return;
+            this.key = key;
+            reveal();
         }
         private void show(Bitmap bitmap) {
             if (disposed || bitmap == null) return;

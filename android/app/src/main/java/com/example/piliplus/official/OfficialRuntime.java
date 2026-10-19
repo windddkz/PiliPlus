@@ -90,6 +90,7 @@ final class OfficialRuntime {
     private SurfaceControl outputParent;
     private int windowWidth, windowHeight;
     private OfficialHdrSurface hdrSurface;
+    private OfficialHdrSurface retainedHdrSurface;
     void outputWindow(Bundle data) {
         if (Build.VERSION.SDK_INT < 33)
             return;
@@ -99,6 +100,7 @@ final class OfficialRuntime {
         windowWidth = data.getInt("windowWidth");
         windowHeight = data.getInt("windowHeight");
         try {
+            if (next == null || !next.isValid()) releaseRetainedHdrSurface();
             updateHdrSurface();
         } finally {
             if (previous != null)
@@ -106,9 +108,15 @@ final class OfficialRuntime {
         }
     }
     private void updateHdrSurface() {
-        if (hdrSurface != null)
+        if (hdrSurface != null && (outputParent == null || !outputParent.isValid()
+                || (displayWidth > 0 && displayHeight > 0)))
             hdrSurface.update(outputParent, windowWidth, windowHeight, displayWidth, displayHeight,
                     openRequest);
+    }
+    private void releaseRetainedHdrSurface() {
+        if (retainedHdrSurface == null) return;
+        retainedHdrSurface.close();
+        retainedHdrSurface = null;
     }
     private Bundle openRequest;
     private volatile long generation, load;
@@ -569,8 +577,10 @@ final class OfficialRuntime {
                         heartbeat(token);
                         break;
                     case "first_frame":
-                        if (Integer.valueOf(0).equals(args[0]))
+                        if (Integer.valueOf(0).equals(args[0])) {
+                            releaseRetainedHdrSurface();
                             emit("first_video_frame");
+                        }
                         break;
                     case "quality":
                         if (((Number) args[3]).intValue() == 0) {
@@ -1459,7 +1469,7 @@ final class OfficialRuntime {
         String cacheKey = preloadKey(request);
         PreloadProbe pendingProbe = takePreloadProbe(cacheKey);
         try {
-            release();
+            release(request.getBoolean("preserveOutput"));
             load = request.getLong("load", 1);
             stage("runtime");
             initialize();
@@ -1692,6 +1702,7 @@ final class OfficialRuntime {
             externalRenderer =
                     construct("tv.danmaku.ijk.media.player.render.IjkExternalRenderThread");
             invoke(externalRenderer, "setDisableSurfaceAlign", true);
+            invoke(externalRenderer, "setDisableFlashBlack", request.getBoolean("preserveOutput"));
             Object render = externalOutput =
                     construct("tv.danmaku.ijk.media.player.render.output.IJKPlayerExternalRender");
             invoke(externalRenderer, "setRenderCallback", render);
@@ -1725,7 +1736,8 @@ final class OfficialRuntime {
             invoke(player, "setSurface", decoderSurface);
         }
         if (!audioOnly && directHdr) {
-            hdrSurface = new OfficialHdrSurface();
+            hdrSurface = retainedHdrSurface != null ? retainedHdrSurface : new OfficialHdrSurface();
+            retainedHdrSurface = null;
             updateHdrSurface();
             invoke(player, "setSurface", hdrSurface.surface);
         }
@@ -2223,6 +2235,9 @@ final class OfficialRuntime {
         volume = value;
     }
     void release() throws Exception {
+        release(false);
+    }
+    private void release(boolean preserveOutput) throws Exception {
         cancelResourceRefresh();
         ++captureSerial;
         capturePending = false;
@@ -2251,8 +2266,11 @@ final class OfficialRuntime {
             releaseItem(item);
             item = null;
         }
+        releaseRetainedHdrSurface();
         if (hdrSurface != null) {
-            hdrSurface.close();
+            // Keep the last HDR buffer in the same page while its next media item prepares.
+            if (preserveOutput) retainedHdrSurface = hdrSurface;
+            else hdrSurface.close();
             hdrSurface = null;
         }
         if (externalRenderer != null) {

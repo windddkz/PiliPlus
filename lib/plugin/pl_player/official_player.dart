@@ -60,6 +60,8 @@ class OfficialPlayer extends PlatformPlayer {
   int _load = 0;
   String? _frameKey;
   String? get frameKey => _frameKey;
+  String? _windowKey;
+  String? get windowKey => _windowKey;
   final _frameKeys = StreamController<String?>.broadcast();
   Stream<String?> get frameKeys => _frameKeys.stream;
   Future<void>? _frameCapture;
@@ -523,6 +525,7 @@ class OfficialPlayer extends PlatformPlayer {
     Map<String, String>? loudnessScenes,
     void Function()? onFirstVideoFrame,
     String? frameKey,
+    String? windowKey,
   }) async {
     final capture = _frameCapture;
     if (capture != null) await capture;
@@ -548,6 +551,7 @@ class OfficialPlayer extends PlatformPlayer {
     _updateSubtitle();
     var load = ++_load;
     _frameKey = frameKey;
+    _windowKey = windowKey;
     _frameKeys.add(frameKey);
     _onFirstVideoFrame = audioOnly ? null : onFirstVideoFrame;
     _isLive = isLive;
@@ -593,6 +597,7 @@ class OfficialPlayer extends PlatformPlayer {
           await _send('open', {
             'load': load,
             'frameKey': frameKey,
+            'windowKey': windowKey,
             'audioOnly': audioOnly,
             'isLive': isLive,
             'flipX': flipX,

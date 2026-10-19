@@ -62,6 +62,7 @@ void main() {
         BoxFit fit, {
         double? ratio,
         String owner = 'page-A',
+        String? window,
         Alignment alignment = Alignment.center,
       }) async {
         await tester.pumpWidget(
@@ -76,6 +77,7 @@ void main() {
                   child: OfficialVideo(
                     player: player,
                     frameKey: owner,
+                    windowKey: window,
                     fit: fit,
                     aspectRatio: ratio,
                     alignment: alignment,
@@ -153,7 +155,7 @@ void main() {
       );
       await tester.pump();
       expect((await layout(BoxFit.scaleDown)).size, const Size(100, 50));
-      Future<void> open(String owner) async {
+      Future<void> open(String owner, {String? window}) async {
         await tester.runAsync(() async {
           final ready = player.openSource(
             NetworkSource(
@@ -164,6 +166,7 @@ void main() {
             referer: '',
             audioOnly: false,
             frameKey: owner,
+            windowKey: window,
           );
           await Future<void>.delayed(Duration.zero);
           final load = calls
@@ -193,6 +196,18 @@ void main() {
       expect(
         tester.state(find.byType(PlatformViewLink)),
         isNot(same(previous)),
+      );
+      await open('route-A/media-1', window: 'route-A');
+      await layout(BoxFit.contain, owner: 'route-A/media-1', window: 'route-A');
+      final samePage = tester.state(find.byType(PlatformViewLink));
+      await open('route-A/media-2', window: 'route-A');
+      await layout(BoxFit.contain, owner: 'route-A/media-2', window: 'route-A');
+      expect(tester.state(find.byType(PlatformViewLink)), same(samePage));
+      await open('route-B/media-2', window: 'route-B');
+      await layout(BoxFit.contain, owner: 'route-B/media-2', window: 'route-B');
+      expect(
+        tester.state(find.byType(PlatformViewLink)),
+        isNot(same(samePage)),
       );
       await tester.pumpWidget(const SizedBox.shrink());
       debugDefaultTargetPlatformOverride = null;

@@ -9,12 +9,14 @@ class OfficialVideo extends StatelessWidget {
     super.key,
     required this.player,
     this.frameKey,
+    this.windowKey,
     this.aspectRatio,
     this.fit = BoxFit.contain,
     this.alignment = Alignment.center,
   });
   final OfficialPlayer player;
   final String? frameKey;
+  final String? windowKey;
   final double? aspectRatio;
   final BoxFit fit;
   final Alignment alignment;
@@ -28,7 +30,9 @@ class OfficialVideo extends StatelessWidget {
       initialData: (player.state.width, player.state.height),
       builder: (context, snapshot) {
         // Keep the current output while a newly selected episode is still resolving.
-        final frameKey = owner.data ?? this.frameKey;
+        final frameKey = windowKey == player.windowKey
+            ? owner.data ?? this.frameKey
+            : this.frameKey;
         final (w, h) = snapshot.data!;
         final source = Size(
           aspectRatio == null
@@ -74,7 +78,7 @@ class OfficialVideo extends StatelessWidget {
                 width: fitted.destination.width,
                 height: fitted.destination.height,
                 child: PlatformViewLink(
-                  key: ValueKey((player.session, frameKey)),
+                  key: ValueKey((player.session, windowKey ?? frameKey)),
                   viewType: 'piliplus/official_surface',
                   surfaceFactory: (context, controller) => AndroidViewSurface(
                     controller: (controller as OfficialViewController).view,
@@ -90,6 +94,7 @@ class OfficialVideo extends StatelessWidget {
                             creationParams: {
                               'session': player.session,
                               'frameKey': frameKey,
+                              'windowKey': windowKey,
                             },
                             creationParamsCodec: const StandardMessageCodec(),
                           )
