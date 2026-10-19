@@ -304,7 +304,10 @@ class OfficialPlayer extends PlatformPlayer {
   }) async {
     OfficialPlayer? player;
     try {
-      player = await _create((reason) => Future.error(StateError(reason)));
+      player = await _create(
+        (reason) => Future.error(StateError(reason)),
+        _pendingDisposal,
+      );
       await player.warmUp();
       if (enablePreloads != null) {
         await player._send('preloadControl', {
@@ -329,6 +332,10 @@ class OfficialPlayer extends PlatformPlayer {
 
   static Future<void> waitForDisposal() async {
     await _pendingDisposal;
+    await _confirmStoppedPlayers();
+  }
+
+  static Future<void> _confirmStoppedPlayers() async {
     for (final player in _stoppingPlayers.toList()) {
       if (!player._dead) throw PlatformException(code: 'stop_unconfirmed');
       await player.dispose();
@@ -358,12 +365,14 @@ class OfficialPlayer extends PlatformPlayer {
     Future<PlatformPlayer> Function(String reason) fallback,
   ) async {
     _creatingPlayers++;
+    // A later page teardown may itself be waiting for this creation to finish.
+    final priorDisposal = _pendingDisposal;
     try {
       // Optional preparation may fail; an unconfirmed stop still blocks _create.
       try {
         await _idleWarmup;
       } catch (_) {}
-      return await _create(fallback);
+      return await _create(fallback, priorDisposal);
     } finally {
       _creatingPlayers--;
     }
@@ -371,8 +380,10 @@ class OfficialPlayer extends PlatformPlayer {
 
   static Future<OfficialPlayer> _create(
     Future<PlatformPlayer> Function(String reason) fallback,
+    Future<void>? priorDisposal,
   ) async {
-    await waitForDisposal();
+    await priorDisposal;
+    await _confirmStoppedPlayers();
     final availability = await _channel.invokeMapMethod<String, dynamic>(
       'availability',
     );

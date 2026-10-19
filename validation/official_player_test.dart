@@ -2209,6 +2209,36 @@ void main() {
   );
 
   test(
+    'creation waiting on idle warmup does not wait on its own page teardown',
+    () async {
+      final warmed = Completer<void>();
+      final warming = Completer<void>();
+      messenger.setMockMethodCallHandler(commands, (call) async {
+        calls.add(call);
+        if (call.method == 'availability') return {'available': true};
+        if (call.method == 'create') return {'session': 7};
+        if (call.method == 'warmUp') {
+          warming.complete();
+          await warmed.future;
+        }
+        return null;
+      });
+      final idle = OfficialPlayer.warmUpWhenIdle();
+      await warming.future;
+      final creating = create();
+      final pageStopped = creating.then((player) => player.dispose());
+      OfficialPlayer.deferCreationUntil(pageStopped);
+      warmed.complete();
+      await idle;
+      await pageStopped.timeout(const Duration(milliseconds: 500));
+      expect(calls.where((c) => c.method == 'create'), hasLength(2));
+      expect(calls.where((c) => c.method == 'dispose'), hasLength(2));
+      final next = await create();
+      await next.dispose();
+    },
+  );
+
+  test(
     'page teardown includes late creation and rejects unconfirmed release',
     () async {
       final pageStopped = Completer<void>();
