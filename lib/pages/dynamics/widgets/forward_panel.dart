@@ -16,6 +16,7 @@ Widget forwardPanel(
   required bool isSave,
   required bool isDetail,
 }) {
+  final entryCoverKey = GlobalKey();
   final moduleDynamic = orig.modules.moduleDynamic;
   final major = moduleDynamic?.major;
   final isNoneMajor = major?.type == 'MAJOR_TYPE_NONE';
@@ -37,6 +38,7 @@ Widget forwardPanel(
         const SizedBox(height: 5),
         ...dynContent(
           context,
+          entryCoverKey: entryCoverKey,
           theme: theme,
           isSave: isSave,
           isDetail: isDetail,
@@ -95,7 +97,7 @@ Widget forwardPanel(
   }
 
   return InkWell(
-    onTap: () => PageUtils.pushDynDetail(orig),
+    onTap: () => PageUtils.pushDynDetail(orig, entryCoverKey: entryCoverKey),
     onLongPress: showMore,
     onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
     child: child,

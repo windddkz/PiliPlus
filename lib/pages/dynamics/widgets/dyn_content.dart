@@ -12,6 +12,7 @@ List<Widget> dynContent(
   required DynamicItemModel item,
   required bool isSave,
   required bool isDetail,
+  GlobalKey? entryCoverKey,
 }) {
   final moduleDynamic = item.modules.moduleDynamic;
   return [
@@ -26,6 +27,7 @@ List<Widget> dynContent(
       ),
     module(
       context,
+      entryCoverKey: entryCoverKey,
       theme: theme,
       isSave: isSave,
       isDetail: isDetail,

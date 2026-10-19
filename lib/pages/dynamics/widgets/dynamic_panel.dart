@@ -45,6 +45,7 @@ class DynamicPanel extends StatelessWidget {
     if (item.visible == false) {
       return const SizedBox.shrink();
     }
+    final entryCoverKey = GlobalKey();
     final theme = Theme.of(context);
     final authorWidget = AuthorPanel(
       item: item,
@@ -76,7 +77,7 @@ class DynamicPanel extends StatelessWidget {
                   'DYNAMIC_TYPE_COURSES_SEASON',
                 }.contains(item.type)
             ? null
-            : () => PageUtils.pushDynDetail(item),
+            : () => PageUtils.pushDynDetail(item, entryCoverKey: entryCoverKey),
         onLongPress: showMore,
         onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
         child: Column(
@@ -91,6 +92,7 @@ class DynamicPanel extends StatelessWidget {
               _buildDispute(theme, moduleDispute),
             ...dynContent(
               context,
+              entryCoverKey: entryCoverKey,
               theme: theme,
               isSave: isSave,
               isDetail: isDetail,

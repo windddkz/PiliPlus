@@ -39,6 +39,7 @@ Widget module(
   required DynamicItemModel item,
   required bool isSave,
   required bool isDetail,
+  GlobalKey? entryCoverKey,
 }) {
   final moduleDynamic = item.modules.moduleDynamic;
   final major = moduleDynamic?.major;
@@ -70,6 +71,7 @@ Widget module(
     case 'DYNAMIC_TYPE_COURSES_SEASON':
       return videoSeasonWidget(
         context,
+        entryCoverKey: entryCoverKey,
         theme: theme,
         item: item,
         floor: floor,

@@ -15,6 +15,7 @@ Widget videoSeasonWidget(
   required DynamicItemModel item,
   required bool isSave,
   required bool isDetail,
+  GlobalKey? entryCoverKey,
 }) {
   // type archive  ugcSeason
   // archive 视频/显示发布人
@@ -49,12 +50,15 @@ Widget videoSeasonWidget(
           Stack(
             clipBehavior: Clip.none,
             children: [
-              LayoutBuilder(
-                builder: (context, constraints) => NetworkImgLayer(
-                  width: constraints.maxWidth,
-                  height: constraints.maxWidth / Style.aspectRatio,
-                  src: cover,
-                  quality: 40,
+              RepaintBoundary(
+                key: entryCoverKey,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => NetworkImgLayer(
+                    width: constraints.maxWidth,
+                    height: constraints.maxWidth / Style.aspectRatio,
+                    src: cover,
+                    quality: 40,
+                  ),
                 ),
               ),
               if (video.badge?.text case final badge?)

@@ -237,6 +237,7 @@ abstract final class PageUtils {
     DynamicItemModel item, {
     bool isPush = false,
     bool viewComment = false,
+    GlobalKey? entryCoverKey,
   }) async {
     feedBack();
 
@@ -312,6 +313,7 @@ abstract final class PageUtils {
               cover: cover,
               dimension: res!.dimension,
               title: archive.title,
+              entryCoverKey: entryCoverKey,
             );
           }
         } catch (err) {
@@ -374,6 +376,7 @@ abstract final class PageUtils {
             cover: cover,
             dimension: res!.dimension,
             title: ugcSeason.title,
+            entryCoverKey: entryCoverKey,
           );
         }
         break;
