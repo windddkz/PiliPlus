@@ -1502,6 +1502,23 @@
         "validation/official_video_test.dart"
       ],
       "validation": "E370"
+    },
+    {
+      "commit": "96115b8725f605afd7e6823d64ecf03e5c6337f2",
+      "title": "fix(player): preserve same-page output across media changes",
+      "source_candidate": 383,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialVideoFrames.java",
+        "lib/pages/video/controller.dart",
+        "lib/plugin/pl_player/controller.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "lib/plugin/pl_player/view/view.dart",
+        "lib/plugin/pl_player/widgets/official_video.dart",
+        "validation/official_video_test.dart"
+      ],
+      "validation": "E371"
     }
   ]
 }
