@@ -67,7 +67,17 @@ class _LiveVideoRoute extends GetPageRoute<dynamic> {
   final VideoEntrySnapshot? entry;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 200);
+  Duration get transitionDuration =>
+      Get.defaultTransition == Transition.noTransition ||
+          WidgetsBinding
+              .instance
+              .platformDispatcher
+              .accessibilityFeatures
+              .disableAnimations ||
+          (navigator != null &&
+              MediaQuery.maybeDisableAnimationsOf(navigator!.context) == true)
+      ? Duration.zero
+      : const Duration(milliseconds: 200);
 
   @override
   Widget buildTransitions(

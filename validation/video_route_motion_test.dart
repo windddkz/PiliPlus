@@ -6,11 +6,25 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   tearDown(Get.reset);
-  for (final mode in ['card', 'fallback', 'disabled', 'reduced']) {
-    final disabled = mode == 'disabled' || mode == 'reduced';
+  for (final mode in [
+    'card',
+    'fallback',
+    'disabled',
+    'reduced',
+    'system-reduced',
+  ]) {
+    final disabled =
+        mode == 'disabled' || mode == 'reduced' || mode == 'system-reduced';
     testWidgets('video routes move in both directions, mode=$mode', (
       tester,
     ) async {
+      if (mode == 'system-reduced') {
+        tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+      }
       final video = GlobalKey();
       final cover = GlobalKey();
       VideoEntrySnapshot? snapshot;
@@ -21,8 +35,9 @@ void main() {
               : Transition.rightToLeft,
           initialRoute: '/',
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(disableAnimations: mode == 'reduced'),
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: mode == 'reduced' || mode == 'system-reduced',
+            ),
             child: child!,
           ),
           getPages: [
@@ -62,7 +77,7 @@ void main() {
       expect(tester.getSize(find.byKey(video)), const Size(800, 600));
       expect(
         (Get.routing.route! as GetPageRoute).transitionDuration,
-        const Duration(milliseconds: 200),
+        disabled ? Duration.zero : const Duration(milliseconds: 200),
       );
       snapshot?.revealVideo();
       await tester.pumpAndSettle();
@@ -70,10 +85,11 @@ void main() {
       Get.back<dynamic>();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
-      expect(
-        tester.getTopLeft(find.byKey(video)).dx,
-        disabled ? 0 : greaterThan(0),
-      );
+      if (disabled) {
+        expect(find.byKey(video), findsNothing);
+      } else {
+        expect(tester.getTopLeft(find.byKey(video)).dx, greaterThan(0));
+      }
       await tester.pumpAndSettle();
       expect(find.byKey(video), findsNothing);
       expect(tester.takeException(), isNull);
