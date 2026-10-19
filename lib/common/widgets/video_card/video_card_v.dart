@@ -33,7 +33,7 @@ class VideoCardV extends StatelessWidget {
   Future<void> onPushDetail(BuildContext context, GlobalKey coverKey) async {
     switch (videoItem.goto) {
       case 'bangumi':
-        PageUtils.viewPgc(epId: videoItem.param!);
+        PageUtils.viewPgc(epId: videoItem.param!, entryCoverKey: coverKey);
         break;
       case 'av':
         var bvid = videoItem.bvid ?? IdUtils.av2bv(videoItem.aid!);

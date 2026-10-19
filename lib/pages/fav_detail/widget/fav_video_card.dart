@@ -53,6 +53,7 @@ class FavVideoCardH extends StatelessWidget {
         PageUtils.viewPgc(
           seasonId: item.ogv!.seasonId,
           epId: item.id,
+          entryCoverKey: coverKey,
         );
         break;
       default:

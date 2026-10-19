@@ -23,12 +23,14 @@ class SearchPgcItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     final ThemeData theme = Theme.of(context);
     const TextStyle style = TextStyle(fontSize: 13);
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        onTap: () => PageUtils.viewPgc(seasonId: item.seasonId),
+        onTap: () =>
+            PageUtils.viewPgc(seasonId: item.seasonId, entryCoverKey: coverKey),
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
         child: Padding(
@@ -42,10 +44,13 @@ class SearchPgcItem extends StatelessWidget {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  NetworkImgLayer(
-                    width: 111,
-                    height: 148,
-                    src: item.cover,
+                  RepaintBoundary(
+                    key: coverKey,
+                    child: NetworkImgLayer(
+                      width: 111,
+                      height: 148,
+                      src: item.cover,
+                    ),
                   ),
                   PBadge(
                     text: item.seasonTypeName,

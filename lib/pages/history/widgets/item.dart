@@ -246,6 +246,7 @@ Future<void> onPushHistory(
     PageUtils.viewPgc(
       epId: item.history.epid,
       progress: item.playbackProgress,
+      entryCoverKey: entryCoverKey,
     );
   } else if (business == 'cheese') {
     if (item.uri?.isNotEmpty == true) {
@@ -254,6 +255,7 @@ Future<void> onPushHistory(
         isPgc: false,
         aid: item.history.oid,
         progress: item.playbackProgress,
+        entryCoverKey: entryCoverKey,
       );
     }
   } else {

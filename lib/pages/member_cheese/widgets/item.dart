@@ -21,6 +21,7 @@ class MemberCheeseItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     final theme = Theme.of(context);
     Widget child = Column(
       mainAxisSize: MainAxisSize.min,
@@ -75,7 +76,10 @@ class MemberCheeseItem extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        onTap: () => PageUtils.viewPugv(seasonId: item.seasonId),
+        onTap: () => PageUtils.viewPugv(
+          seasonId: item.seasonId,
+          entryCoverKey: coverKey,
+        ),
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
         child: Padding(
@@ -90,10 +94,13 @@ class MemberCheeseItem extends StatelessWidget {
                 aspectRatio: Style.aspectRatio,
                 child: LayoutBuilder(
                   builder: (context, boxConstraints) {
-                    Widget child = NetworkImgLayer(
-                      src: item.cover,
-                      width: boxConstraints.maxWidth,
-                      height: boxConstraints.maxHeight,
+                    Widget child = RepaintBoundary(
+                      key: coverKey,
+                      child: NetworkImgLayer(
+                        src: item.cover,
+                        width: boxConstraints.maxWidth,
+                        height: boxConstraints.maxHeight,
+                      ),
                     );
                     if (item.marks?.isNotEmpty == true) {
                       return Stack(

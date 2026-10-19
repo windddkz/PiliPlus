@@ -50,11 +50,18 @@ class SearchArchiveGrpc extends StatelessWidget {
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
             onTap: () {
               if (item.isPugv) {
-                PageUtils.viewPgcFromUri(item.uri, isPgc: false);
+                PageUtils.viewPgcFromUri(
+                  item.uri,
+                  isPgc: false,
+                  entryCoverKey: coverKey,
+                );
                 return;
               }
               if (arc.hasRedirectUrl()) {
-                PageUtils.viewPgcFromUri(arc.redirectUrl);
+                PageUtils.viewPgcFromUri(
+                  arc.redirectUrl,
+                  entryCoverKey: coverKey,
+                );
                 return;
               }
               PageUtils.toVideoPage(

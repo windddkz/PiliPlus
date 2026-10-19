@@ -55,6 +55,7 @@ class VideoCardHMemberVideo extends StatelessWidget {
                     if (PageUtils.viewPgcFromUri(
                       videoItem.uri!,
                       isPgc: isPgc,
+                      entryCoverKey: coverKey,
                     )) {
                       return;
                     }

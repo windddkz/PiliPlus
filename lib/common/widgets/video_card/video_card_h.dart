@@ -228,7 +228,10 @@ Future<void> pushVideoH(
   GlobalKey? entryCoverKey,
 }) async {
   if (videoItem.isPugv ?? false) {
-    PageUtils.viewPugv(seasonId: videoItem.seasonId);
+    PageUtils.viewPugv(
+      seasonId: videoItem.seasonId,
+      entryCoverKey: entryCoverKey,
+    );
     return;
   }
 
@@ -240,7 +243,10 @@ Future<void> pushVideoH(
   }
 
   if (videoItem.redirectUrl?.isNotEmpty == true &&
-      PageUtils.viewPgcFromUri(videoItem.redirectUrl!)) {
+      PageUtils.viewPgcFromUri(
+        videoItem.redirectUrl!,
+        entryCoverKey: entryCoverKey,
+      )) {
     return;
   }
 

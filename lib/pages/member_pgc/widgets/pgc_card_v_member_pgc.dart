@@ -19,11 +19,13 @@ class PgcCardVMemberPgc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     return Card(
       shape: const RoundedRectangleBorder(borderRadius: Style.mdRadius),
       child: InkWell(
         borderRadius: Style.mdRadius,
-        onTap: () => PageUtils.viewPgc(seasonId: item.param),
+        onTap: () =>
+            PageUtils.viewPgc(seasonId: item.param, entryCoverKey: coverKey),
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
         child: Column(
@@ -33,10 +35,13 @@ class PgcCardVMemberPgc extends StatelessWidget {
               aspectRatio: Style.aspectRatio3x4,
               child: LayoutBuilder(
                 builder: (context, boxConstraints) {
-                  return NetworkImgLayer(
-                    src: item.cover,
-                    width: boxConstraints.maxWidth,
-                    height: boxConstraints.maxHeight,
+                  return RepaintBoundary(
+                    key: coverKey,
+                    child: NetworkImgLayer(
+                      src: item.cover,
+                      width: boxConstraints.maxWidth,
+                      height: boxConstraints.maxHeight,
+                    ),
                   );
                 },
               ),

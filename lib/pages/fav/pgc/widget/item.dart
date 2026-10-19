@@ -33,6 +33,7 @@ class FavPgcItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     final colorScheme = ColorScheme.of(context);
     return Material(
       type: MaterialType.transparency,
@@ -45,7 +46,10 @@ class FavPgcItem extends StatelessWidget {
                 onSelect();
                 return;
               }
-              PageUtils.viewPgc(seasonId: item.seasonId);
+              PageUtils.viewPgc(
+                seasonId: item.seasonId,
+                entryCoverKey: coverKey,
+              );
             },
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
@@ -64,12 +68,15 @@ class FavPgcItem extends StatelessWidget {
                         return Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            NetworkImgLayer(
-                              src: item.cover,
-                              width: boxConstraints.maxWidth,
-                              height: boxConstraints.maxHeight,
-                              borderRadius: const BorderRadius.all(
-                                Radius.circular(4),
+                            RepaintBoundary(
+                              key: coverKey,
+                              child: NetworkImgLayer(
+                                src: item.cover,
+                                width: boxConstraints.maxWidth,
+                                height: boxConstraints.maxHeight,
+                                borderRadius: const BorderRadius.all(
+                                  Radius.circular(4),
+                                ),
                               ),
                             ),
                             PBadge(

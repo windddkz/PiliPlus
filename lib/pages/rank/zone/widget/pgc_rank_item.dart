@@ -6,6 +6,7 @@ import 'package:PiliPlus/models/common/stat_type.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_rank/pgc_rank_item_model.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 class PgcRankItem extends StatelessWidget {
@@ -17,12 +18,15 @@ class PgcRankItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
         onTap: () {
           if (item.url != null) {
-            PiliScheme.routePushFromUrl(item.url!);
+            if (!PageUtils.viewPgcFromUri(item.url!, entryCoverKey: coverKey)) {
+              PiliScheme.routePushFromUrl(item.url!);
+            }
           }
         },
         onLongPress: onLongPress,
@@ -39,12 +43,15 @@ class PgcRankItem extends StatelessWidget {
                 aspectRatio: Style.aspectRatio3x4,
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    return NetworkImgLayer(
-                      width: constraints.maxWidth,
-                      height: constraints.maxHeight,
-                      src: item.cover,
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(6),
+                    return RepaintBoundary(
+                      key: coverKey,
+                      child: NetworkImgLayer(
+                        width: constraints.maxWidth,
+                        height: constraints.maxHeight,
+                        src: item.cover,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(6),
+                        ),
                       ),
                     );
                   },

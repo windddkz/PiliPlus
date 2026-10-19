@@ -281,21 +281,21 @@ abstract final class PageUtils {
         if (archive.type == 2) {
           // jumpUrl
           if (archive.jumpUrl case final jumpUrl?) {
-            if (viewPgcFromUri(jumpUrl)) {
+            if (viewPgcFromUri(jumpUrl, entryCoverKey: entryCoverKey)) {
               return;
             }
           }
           // redirectUrl from intro
           final res = await VideoHttp.videoIntro(bvid: archive.bvid!);
           if (res.dataOrNull?.redirectUrl case final redirectUrl?) {
-            if (viewPgcFromUri(redirectUrl)) {
+            if (viewPgcFromUri(redirectUrl, entryCoverKey: entryCoverKey)) {
               return;
             }
           }
           // redirectUrl from jumpUrl
           if (await UrlUtils.parseRedirectUrl(archive.jumpUrl.http2https, false)
               case final redirectUrl?) {
-            if (viewPgcFromUri(redirectUrl)) {
+            if (viewPgcFromUri(redirectUrl, entryCoverKey: entryCoverKey)) {
               return;
             }
           }
@@ -386,7 +386,7 @@ abstract final class PageUtils {
         // if (kDebugMode) debugPrint('DYNAMIC_TYPE_PGC_UNION 番剧');
         final pgc = item.modules.moduleDynamic!.major!.pgc!;
         if (pgc.epid != null) {
-          viewPgc(epId: pgc.epid);
+          viewPgc(epId: pgc.epid, entryCoverKey: entryCoverKey);
         }
         break;
 
@@ -413,6 +413,7 @@ abstract final class PageUtils {
       case 'DYNAMIC_TYPE_COURSES_SEASON':
         PageUtils.viewPugv(
           seasonId: item.modules.moduleDynamic!.major!.courses!.id,
+          entryCoverKey: entryCoverKey,
         );
         break;
 
@@ -605,6 +606,7 @@ abstract final class PageUtils {
     int? progress, // milliseconds
     int? aid,
     bool off = false,
+    GlobalKey? entryCoverKey,
   }) {
     RegExpMatch? match = _pgcRegex.firstMatch(uri);
     if (match != null) {
@@ -616,6 +618,7 @@ abstract final class PageUtils {
           epId: isSeason ? null : id,
           progress: progress,
           off: off,
+          entryCoverKey: entryCoverKey,
         );
       } else {
         viewPugv(
@@ -624,6 +627,7 @@ abstract final class PageUtils {
           aid: aid,
           progress: progress,
           off: off,
+          entryCoverKey: entryCoverKey,
         );
       }
       return true;
@@ -652,11 +656,20 @@ abstract final class PageUtils {
     dynamic epId,
     int? progress, // milliseconds
     bool off = false,
+    GlobalKey? entryCoverKey,
   }) async {
+    final sourceContext = entryCoverKey?.currentContext;
+    final sourceRoute = sourceContext == null
+        ? null
+        : ModalRoute.of(sourceContext);
     try {
       SmartDialog.showLoading(msg: '资源获取中');
       final res = await SearchHttp.pgcInfo(seasonId: seasonId, epId: epId);
       SmartDialog.dismiss();
+      if (sourceContext != null &&
+          (!sourceContext.mounted || sourceRoute?.isCurrent == false)) {
+        return;
+      }
       if (res case Success(:final response)) {
         final episodes = response.episodes;
         final hasEpisode = episodes != null && episodes.isNotEmpty;
@@ -678,6 +691,7 @@ abstract final class PageUtils {
               'pgcItem': response,
             },
             off: off,
+            entryCoverKey: entryCoverKey,
           );
         }
 
@@ -727,6 +741,7 @@ abstract final class PageUtils {
               'pgcItem': response,
             },
             off: off,
+            entryCoverKey: entryCoverKey,
           );
           return;
         } else {
@@ -754,11 +769,20 @@ abstract final class PageUtils {
     int? aid,
     int? progress, // milliseconds
     bool off = false,
+    GlobalKey? entryCoverKey,
   }) async {
+    final sourceContext = entryCoverKey?.currentContext;
+    final sourceRoute = sourceContext == null
+        ? null
+        : ModalRoute.of(sourceContext);
     try {
       SmartDialog.showLoading(msg: '资源获取中');
       final res = await SearchHttp.pugvInfo(seasonId: seasonId, epId: epId);
       SmartDialog.dismiss();
+      if (sourceContext != null &&
+          (!sourceContext.mounted || sourceRoute?.isCurrent == false)) {
+        return;
+      }
       if (res case Success(:final response)) {
         final episodes = response.episodes;
         if (episodes != null && episodes.isNotEmpty) {
@@ -783,6 +807,7 @@ abstract final class PageUtils {
               'pgcItem': response,
             },
             off: off,
+            entryCoverKey: entryCoverKey,
           );
         } else {
           SmartDialog.showToast('资源加载失败');

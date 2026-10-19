@@ -195,14 +195,14 @@ Future<void> onPushLater(
 }) async {
   final sourceContext = entryCoverKey?.currentContext;
   if (item.isPugv ?? false) {
-    PageUtils.viewPugv(seasonId: item.aid);
+    PageUtils.viewPugv(seasonId: item.aid, entryCoverKey: entryCoverKey);
     return;
   }
   if (item.isPgc ?? false) {
     if (item.bangumi?.epId != null) {
-      PageUtils.viewPgc(epId: item.bangumi!.epId);
+      PageUtils.viewPgc(epId: item.bangumi!.epId, entryCoverKey: entryCoverKey);
     } else if (item.redirectUrl?.isNotEmpty == true) {
-      PageUtils.viewPgcFromUri(item.redirectUrl!);
+      PageUtils.viewPgcFromUri(item.redirectUrl!, entryCoverKey: entryCoverKey);
     }
     return;
   }

@@ -21,14 +21,18 @@ class PgcCardVTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     return Card(
       shape: const RoundedRectangleBorder(borderRadius: Style.mdRadius),
       child: InkWell(
         borderRadius: Style.mdRadius,
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-        onTap: () =>
-            PageUtils.viewPgc(seasonId: item.seasonId, epId: item.episodeId),
+        onTap: () => PageUtils.viewPgc(
+          seasonId: item.seasonId,
+          epId: item.episodeId,
+          entryCoverKey: coverKey,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -41,10 +45,13 @@ class PgcCardVTimeline extends StatelessWidget {
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      NetworkImgLayer(
-                        src: item.cover,
-                        width: maxWidth,
-                        height: maxHeight,
+                      RepaintBoundary(
+                        key: coverKey,
+                        child: NetworkImgLayer(
+                          src: item.cover,
+                          width: maxWidth,
+                          height: maxHeight,
+                        ),
                       ),
                       if (item.follow == 1)
                         const PBadge(

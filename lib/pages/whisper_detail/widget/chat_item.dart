@@ -583,7 +583,8 @@ class ChatItem extends StatelessWidget {
 
       // pgc
       case 16:
-        onTap = () => PageUtils.viewPgc(epId: content['id']);
+        onTap = () =>
+            PageUtils.viewPgc(epId: content['id'], entryCoverKey: coverKey);
         break;
 
       default:

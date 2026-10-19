@@ -110,6 +110,7 @@ Widget module(
     case 'DYNAMIC_TYPE_COMMON_SQUARE':
       final common = major?.common ?? major?.upowerCommon;
       if (common == null) return const SizedBox.shrink();
+      final coverKey = GlobalKey();
       return Material(
         color: floor == 1
             ? theme.dividerColor.withValues(alpha: 0.08)
@@ -123,7 +124,7 @@ Widget module(
             try {
               String url = common.jumpUrl!;
               if (url.contains('bangumi/play') &&
-                  PageUtils.viewPgcFromUri(url)) {
+                  PageUtils.viewPgcFromUri(url, entryCoverKey: coverKey)) {
                 return;
               }
               PageUtils.handleWebview(url, inApp: true);
@@ -140,14 +141,17 @@ Widget module(
               spacing: 10,
               children: [
                 if (common.cover?.isNotEmpty ?? false)
-                  ClipRRect(
-                    borderRadius: const BorderRadius.all(Radius.circular(6)),
-                    child: CachedNetworkImage(
-                      width: 45,
-                      height: 45,
-                      fit: BoxFit.cover,
-                      memCacheWidth: 45.cacheSize(context),
-                      imageUrl: ImageUtils.safeThumbnailUrl(common.cover),
+                  RepaintBoundary(
+                    key: coverKey,
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.all(Radius.circular(6)),
+                      child: CachedNetworkImage(
+                        width: 45,
+                        height: 45,
+                        fit: BoxFit.cover,
+                        memCacheWidth: 45.cacheSize(context),
+                        imageUrl: ImageUtils.safeThumbnailUrl(common.cover),
+                      ),
                     ),
                   ),
                 Expanded(

@@ -35,7 +35,7 @@ class MemberCoinLikeItem extends StatelessWidget {
         onTap: () async {
           if (item.isPgc == true) {
             if (item.uri?.isNotEmpty == true) {
-              PageUtils.viewPgcFromUri(item.uri!);
+              PageUtils.viewPgcFromUri(item.uri!, entryCoverKey: coverKey);
             }
             return;
           }
