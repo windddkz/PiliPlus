@@ -37,6 +37,7 @@ public final class FlutterRootFrameHandoff {
         final TextureView.SurfaceTextureListener delegate;
         final SurfaceTexture surface;
         final long timestamp;
+        final Runnable checkFrame = this::checkFrame;
         FlutterUiDisplayListener callback;
 
         Pending(FlutterView root, TextureView texture, TextureView.SurfaceTextureListener delegate,
@@ -58,6 +59,7 @@ public final class FlutterRootFrameHandoff {
         void cancel() {
             callback = null;
             root.removeCallbacks(this);
+            root.removeCallbacks(checkFrame);
             root.removeOnAttachStateChangeListener(this);
             if (texture.getSurfaceTextureListener() == this) {
                 texture.setSurfaceTextureListener(delegate);
@@ -72,11 +74,17 @@ public final class FlutterRootFrameHandoff {
 
         @Override public void onSurfaceTextureUpdated(SurfaceTexture value) {
             if (delegate != null) delegate.onSurfaceTextureUpdated(value);
-            if (callback != null && value == surface && value.getTimestamp() != timestamp) {
-                // Texture updates run inside ViewGroup drawing; defer child removal.
-                root.removeCallbacks(this);
-                root.post(this);
+            if (callback != null && value == surface) {
+                // RenderThread may latch the new timestamp after this drawing callback.
+                root.removeCallbacks(checkFrame);
+                root.postOnAnimation(checkFrame);
             }
+        }
+
+        private void checkFrame() {
+            if (callback == null) return;
+            if (surface.getTimestamp() != timestamp) run();
+            else root.postOnAnimation(checkFrame);
         }
 
         @Override public void onSurfaceTextureAvailable(SurfaceTexture value, int width, int height) {

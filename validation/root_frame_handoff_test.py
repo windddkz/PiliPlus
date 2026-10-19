@@ -14,13 +14,15 @@ public class SurfaceTexture { public long timestamp=1; public long getTimestamp(
 import java.util.*;
 public class View {
  public interface OnAttachStateChangeListener { void onViewAttachedToWindow(View v); void onViewDetachedFromWindow(View v); }
- public boolean attached=true; public List<Runnable> tasks=new ArrayList<>(); public List<OnAttachStateChangeListener> listeners=new ArrayList<>();
+ public boolean attached=true; public List<Runnable> tasks=new ArrayList<>(); public List<Runnable> animationTasks=new ArrayList<>(); public List<OnAttachStateChangeListener> listeners=new ArrayList<>();
  public boolean isAttachedToWindow(){return attached;}
  public void addOnAttachStateChangeListener(OnAttachStateChangeListener l){listeners.add(l);}
  public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){listeners.remove(l);}
  public void postDelayed(Runnable r,long ms){if(ms<=0||ms>1000)throw new AssertionError();tasks.add(r);}
- public void removeCallbacks(Runnable r){tasks.remove(r);}
+ public void removeCallbacks(Runnable r){tasks.remove(r);animationTasks.remove(r);}
  public void post(Runnable r){tasks.add(r);}
+ public void postOnAnimation(Runnable r){animationTasks.add(r);}
+ public void frame(){List<Runnable> pending=new ArrayList<>(animationTasks);animationTasks.clear();for(Runnable r:pending)r.run();}
  public void timeout(){for(Runnable r:new ArrayList<>(tasks))r.run();}
  public void detach(){attached=false;for(OnAttachStateChangeListener l:new ArrayList<>(listeners))l.onViewDetachedFromWindow(this);}
 }''',
@@ -62,7 +64,7 @@ public class Check {
  }
  static void waitForFrame(){FlutterRootFrameHandoff.awaitFrame(new FlutterRenderer(),()->callbacks++,root);}
  static void check(boolean value){if(!value)throw new AssertionError();}
- static void clean(){check(root.tasks.isEmpty()&&root.listeners.isEmpty()&&texture.listener==original);}
+ static void clean(){check(root.tasks.isEmpty()&&root.animationTasks.isEmpty()&&root.listeners.isEmpty()&&texture.listener==original);}
  public static void main(String[] args){
   setup();waitForFrame();check(callbacks==0);texture.listener.onSurfaceTextureUpdated(texture.surface);check(callbacks==0&&forwarded==1);
   texture.surface.timestamp++;texture.listener.onSurfaceTextureUpdated(texture.surface);check(callbacks==0&&forwarded==2);root.timeout();check(callbacks==1);clean();root.timeout();check(callbacks==1);
@@ -75,7 +77,11 @@ public class Check {
   setup();waitForFrame();root.timeout();check(callbacks==1);clean();
   setup();root.children.clear();waitForFrame();check(callbacks==1);clean();
   setup();waitForFrame();texture.listener.onSurfaceTextureAvailable(texture.surface,1,1);texture.listener.onSurfaceTextureSizeChanged(texture.surface,2,2);check(forwarded==2);root.timeout();clean();
-  System.out.println("9 handoff ownership and callback scenarios passed");
+  setup();waitForFrame();texture.listener.onSurfaceTextureUpdated(texture.surface);check(callbacks==0);texture.surface.timestamp++;root.frame();check(callbacks==1);clean();
+  setup();waitForFrame();texture.listener.onSurfaceTextureUpdated(texture.surface);root.frame();check(callbacks==0&&root.animationTasks.size()==1);root.timeout();check(callbacks==1);clean();
+  setup();waitForFrame();texture.listener.onSurfaceTextureUpdated(texture.surface);root.detach();texture.surface.timestamp++;root.frame();check(callbacks==0);clean();
+  setup();waitForFrame();texture.listener.onSurfaceTextureUpdated(texture.surface);waitForFrame();texture.surface.timestamp++;root.frame();check(callbacks==0);texture.listener.onSurfaceTextureUpdated(texture.surface);root.frame();check(callbacks==1);clean();
+  System.out.println("13 handoff ownership, deferred timestamp and callback scenarios passed");
  }
 }''',
 }
