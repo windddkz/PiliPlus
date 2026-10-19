@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-20T00:01:45+08:00",
+  "as_of": "2026-10-20T00:56:22+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5776,6 +5776,16 @@
       "public_text_sha256": "15b84ef29e232d4ed3f2a68ca72acea3db378b6b0e53e044635f6738ac59746e",
       "redacted": false,
       "text": "# 横竖屏灰块的录屏投影归因\n\n## 对照范围\n\n本轮沿用已安装并核验的普通378，产品提交e0f769d，未修改产品代码或重新打包。小米14/API36上以BV1sq94BnEPn对照官方9.14.0。378完成三轮横屏进入和返回竖屏，另做三轮带SurfaceFlinger状态采样的诊断；官方完成三轮同视频旋转。378使用OfficialPlayer、120档4K AV1与AAC30280、扬声器，播放位置持续前进，无回退。官方视频由页面身份与画面确认，实际轨道及解码分支未采集，因此本组只比较旋转显示行为。\n\n两组正常采样各六个旋转窗口的全部录制帧已审查：378为442帧，官方为479帧。378第二次退出横屏时出现一帧灰色矩形，官方三轮未见相同矩形；旋转后的页面均恢复完整布局，视频持续播放。两组都有系统旋转期间的新旧画面合成。诊断组保存了三个退出过程各八份SurfaceFlinger完整状态，其录像尚未作全窗口视觉验收。\n\n## 录屏与实际显示的时间差\n\n378异常帧保存为gray378.png，解码索引798，screenrecord画面标注为23:17:03.089、f=799(1)。同一手机的SurfaceFlinger日志显示：23:17:03.082已将物理显示画布设为1200×2670的竖屏，而录屏虚拟显示直到23:17:03.091才更新投影。异常帧处于这两个记录之间。\n\n此时录屏仍按2670×1200的横屏区域取图，缩放到600像素宽，目标矩形为[0,533,600,802]。新竖屏实际宽度只有1200，换算到录屏中的右边界为600×1200÷2670=269.66像素。异常图的灰色矩形恰好从x≈270开始，一直延伸到右侧；它对应新物理画布右边界以外的源坐标。projection-proof.json保存公式、原始日志、图像区域统计和断言，避免仅凭相似颜色归因。\n\n这一特定矩形来自录屏仍使用旧横屏投影的瞬间，可以从播放器缺陷中排除。录屏角落时间只有毫秒精度，日志也不是面板扫描时刻，因此上述9ms只用于说明投影更新存在先后差异，不能当作用户看到的卡顿时长。376反例具有相同边界形态，但缺少同轮投影日志，作为与该机制一致的历史观察保留。\n\n## 系统背景层与官方资料\n\n诊断组确认了由系统UID1000创建的BackColorSurface和RotationLayer。前者在旋转过程中改变灰度，播放器SurfaceView自身背景为黑色。AOSP Android16的ScreenRotationAnimation也使用截图边缘亮度生成旋转背景层；这些源码支持背景层机制，具体厂商动画仍以手机记录为准。参考地址为 https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android16-release/libs/WindowManager/Shell/src/com/android/wm/shell/transition/ScreenRotationAnimation.java ，本地读取副本及SHA见aosp-reference.json。\n\nAndroid的screenrecord说明明确列出旋转录制限制，旋转时部分画面可能被裁掉，见 https://developer.android.com/tools/adb#screenrecord 。因此跨方向录像中的单帧裁切、错误留边和灰块，需要先检查物理显示与录屏显示各自的投影。实际方向保持不变的进退录像仍沿用原有检查方法。\n\n## 采集故障与资源清理\n\n最初VM读取因旧端点日志被覆盖且凭据缓存已清理而失败，随后重新启动自有开发版取得有效端点。一次固定3秒读状态早于控制器创建，采集在点击和录屏前停止；稍后页面已经播放。失败目录layers378和before-read.log均保留，这些是采集前提不足。官方控制栏对瞬时tap没有响应，改用150ms同点按下抬起后稳定触发，未修改产品点击逻辑或系统权限。\n\n图像中性灰阈值只用于寻找候选帧，normal378/gray-candidates.json的一条候选并非目标灰块。最终定位依据完整窗口审查、原分辨率异常图与投影坐标，原候选文件保留为方法限制。\n\n本轮停止专用Gradle daemon、核实无活动构建后，仅清理execution/toolchain/gradle-cache/caches/9.5.0/transforms。约3.3GB逻辑缓存对应实际可用空间189689856→1014575104字节，源码状态未变；APK、回退和原始证据均保留。测试未修改用户设置，收尾设置核验及端口、录屏、VM凭据清理另见session-cleanup.json。手机回到桌面，378继续留装，云盘保持375。\n\n## 后续工作\n\n本轮排除了一个会误导修改方向的录屏反例，完整转场目标仍未完成。未知尺寸晚到后的横竖分段扩高、PGC/PUGV等入口逐项三轮覆盖、合集切集与关联列表更新仍需继续。物理显示帧率和用户感知的旋转顺滑程度保持原证据范围，不能从这一次矩形归因推广为所有旋转问题都已解决。\n"
+    },
+    {
+      "id": "E368",
+      "source_ref": "execution/20261020-geometry379/RESULTS-PARTIAL.md",
+      "source_sha256": "126c70fd76c5c1e2570bdd768b79be0ddce681ee1f0351ce210325d79c3ef508",
+      "source_bytes": 5302,
+      "title": "晚到视频尺寸与首帧覆盖层的同步布局",
+      "public_text_sha256": "126c70fd76c5c1e2570bdd768b79be0ddce681ee1f0351ce210325d79c3ef508",
+      "redacted": false,
+      "text": "# 晚到视频尺寸与首帧覆盖层的同步布局\n\n## 根因与修改\n\n进入详情页时，VideoEntryTransition只记录一次播放区域矩形。详情控制器收到真实宽高后，会用已有200ms高度动画调整播放区域；封面仍使用初始矩形，形成两者错位。E358的受控实验已观察到这一现象，旧单测也明确允许目标高度500、封面高度400。\n\n379在共用转场中将几何读取移到绘制阶段。播放器完成当帧布局后，覆盖层按当前目标矩形绘制黑色背景与等比图片；详情页的SizeChangedLayoutNotifier只通知重绘，播放器布局和解码生命周期保持原有路径。相比在build中读取RenderBox，这样可以避免读到上一帧尺寸，也能覆盖路由动画结束后才到达的宽高信息。提交85f9cce8690c787046b05fb1b4089b3cef18d385涉及共用转场、详情页目标区域和转场测试。\n\n参照机制来自E260：官方AutoPlayService首帧层挂在实际video area内，以fillMaxSize和ContentScale.Fit显示。本项目仍使用已绘制列表卡片作为来源，保留120ms首帧淡出；这两项是适配实现。返回开始后冻结最后绘制的矩形，迟到的布局更新不会拉动正在退出的图片。首帧、失败、手动操作、禁用动画和释放沿用378已修复的生命周期。\n\n## 自动检查\n\n先修改旧几何断言，复现500与400的差异；再用屏幕像素检查复现旧实现：路由动画结束后连续改变目标高度，目标460时仍能看到封面以下的蓝色播放器底层。新实现覆盖420、460、500、440、360五个连续高度，每次仅推进一次布局帧，验证封面内部像素和区域外页面像素同时正确。另检查等比绘制、首次入场中的尺寸更新、加载超过5秒、淡出、触摸透传、加载中返回且收到新尺寸、旋转及减少动态效果。\n\n转场、页面高度、嵌套路由和首帧/取流控制器共33项检查通过；修正重绘通知API后再次执行12项转场检查及三个文件静态检查，全部通过。像素检查最初把Color与MaterialColor直接比较，颜色值相同仍因类型不同失败，随后按ARGB值比较；原始失败日志保留为测试工具问题。旧实现的几何和像素失败分别保存在before-no-pub.log与pixel-before.log。\n\n## 真机验证\n\n小米14上，从观看记录进入BV1vwh769Eqq再返回，正常379和受控实验各三轮。两组均为OfficialPlayer、112档1080×1920 AV1、AAC30280，AudioEngine协商44.1kHz双声道；原生日志确认扬声器路由。实际播放持续前进，断点逐轮恢复，无后端回退。正常组最后位置635.821秒，实验组666.833秒。\n\n实验包只对该视频强制初始方向为横向，并把URL查询延后350ms，沿用E358的实验条件。三轮状态均确认initialVertical=false，最终播放区高度578.5；正常组初始方向为竖向。实验验证的是初始尺寸缺失后的交接，媒体缓存仍然存在，不能计为冷网络首开测速。\n\n正常组六个进入/返回窗口共547个录制帧，实验组六个窗口共585帧，均完整审查，窗口与帧索引见各组review-windows.json。正常组封面、视频及返回衔接正常；实验组可见播放区域由横向高度扩成竖向，封面随区域同步移动、保持等比，随后交给真实画面。六次返回未见旧整页闪回或播放器整块黑区。实验组后两轮短暂显示原有缓冲图标，视频画面保留，后续位置检查持续前进。\n\n这次补齐了封面停在旧矩形的缺陷。完全没有初始宽高时，页面先按默认横向布局、再依据真实数据扩高的过程仍然可见；其进一步改善需要入口提前提供可靠尺寸，或另行调整布局策略。379尚未重新完成全部入口、多层切换和快速30轮验收；此前378的快速30轮以及357/369的帧耗时对照继续保留原版本范围。\n\n## 构建、恢复与清理\n\n普通379构建130.0秒，受控实验构建72.6秒。两者分开归档，实验源码构建后立即恢复。普通包SHA256为2f34ceb1ace74dc22d2710d5176bc30dc7fb57f02b9c63302c45bed8817db23b；357代码、安装号379回退包SHA256为008eda716efe86594fe362565489d1a579353ff41d3a7a49b7c3fa388c0412e3。包名com.example.piliplus.audio.dev，ARM64/profile，同签名；回退只调整Manifest安装号，其他条目与原357一致。\n\n真机实验结束后已恢复普通379，整包哈希及实际运行库核验通过，11项用户设置及键存在性保持。手机回到桌面，录屏、端口转发和VM临时凭据清理。构建时将app、flutter_build和Gradle transforms放到RAM；结束后停止项目Gradle daemon，按清单删除RAM目录、对应链接及本轮fork/build派生缓存，保留源码、实验录像、普通/实验APK及357回退。路径和保留文件SHA见session-cleanup.json。夸克仍为上次交付的375，本轮没有上传。\n\n一次自动导航脚本误把无子节点的XML Element当作false，导致重复进入个人页；改为显式判空后正常进入观看记录。此失败发生于正式实验采集前，lab-navigation.log和原脚本保存。当前完整转场目标继续，PGC/PUGV剩余入口、合集同页切换、关联列表变化和多层回归仍待完成。\n"
     }
   ],
   "current_preload_validation": {
@@ -5818,12 +5828,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E366",
-    "version": 378,
-    "source_commit": "e0f769dbc26d5e57c20fa1cbec68e490c8c9a806",
-    "normal_apk_sha256": "3c6a8f3ef081ed3c4bac10e2772b5e00540f7fb844fc96ef28c3840ecf2008a6",
-    "status": "partial; normal378 installed and verified; slow first-frame cover handoff repaired",
-    "scope": "Three PGC home rounds, six route windows and all recorded handoff frames reviewed; rapid30 navigation, all2728 recorded frames and final official playback passed. Rotation, late geometry and remaining entrances pending. Earlier matrix and performance evidence retain their original scope. Additional378 and official914 three-rotation comparison: one gray rectangle maps outside the new physical canvas while screenrecord retains old projection. This recorded rectangle is a capture artifact; late geometry and remaining entrances remain open.",
+    "evidence": "E368",
+    "version": 379,
+    "source_commit": "85f9cce8690c787046b05fb1b4089b3cef18d385",
+    "normal_apk_sha256": "2f34ceb1ace74dc22d2710d5176bc30dc7fb57f02b9c63302c45bed8817db23b",
+    "status": "partial; normal379 installed and verified; late-size cover mismatch repaired",
+    "scope": "33 related automated checks. Same portrait video/history entry normal3 and controlled late-size3, all12 windows (547+585 recorded frames) reviewed; official AV1/AAC speaker playback and resume passed. Unknown initial dimensions still cause a horizontal-to-portrait expansion. Remaining entrances, nested regression and latest rapid coverage pending; earlier rapid/performance results keep their version scope.",
     "rotation_evidence": "E367"
   }
 }

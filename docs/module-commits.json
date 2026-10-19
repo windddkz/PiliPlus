@@ -1480,6 +1480,17 @@
         "validation/video_quality_recovery_test.dart"
       ],
       "validation": "E366"
+    },
+    {
+      "commit": "85f9cce8690c787046b05fb1b4089b3cef18d385",
+      "title": "fix(video): follow late player dimensions during entry handoff",
+      "source_candidate": 379,
+      "files": [
+        "lib/pages/video/view.dart",
+        "lib/router/video_entry_transition.dart",
+        "validation/video_entry_transition_test.dart"
+      ],
+      "validation": "E368"
     }
   ]
 }
