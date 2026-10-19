@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-20T06:11:08+08:00",
+  "as_of": "2026-10-20T07:15:36+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5836,6 +5836,16 @@
       "public_text_sha256": "baad1c62a42a8059cfa04ec65de35617ebe0de2600ed5036fcfe6fb714830e30",
       "redacted": false,
       "text": "# 384 普通画质换集的渲染器保留\n\n## 结果与适用范围\n\n384修复了E372中普通画质换集时出现的短暂黑底。小米14上，第195、196集两次112档AV1换集保持原SurfaceView及SDR渲染器，旧画面持续到新集图像出现。两次切换、必要尾段及返回共21张图、661个录制帧已完整检查，未见空白黑底、比例拉伸或旧整页闪回。\n\n另以第195集验证普通AV1转HDR HEVC，再转普通HEVC。两次切档及返回共20张图、663个录制帧已完整检查，旧图保留与新图替换正常。HDR输出层在125档存在，回112档后释放。上述结果属于同页16:9素材交接验证；跨比例、最新快速点击和全入口矩阵仍需继续。\n\n## 根因与修改\n\n383的release会在每次媒体更换时销毁IjkExternalRenderThread，configureOutput再创建新对象。E372原始日志及官方9.14 classes25字节码确认：新对象尺寸为零时，renderOneFrame无效尺寸分支仍执行glClear/swapBuffers，即使已经设置setDisableFlashBlack=true也会刷黑。页面Surface身份保持和禁止attach清屏均无法覆盖该分支。\n\n384在既有preserveOutput条件内保留externalRenderer与externalOutput。该条件由插件核对同页、同代、有效且已出帧的窗口，沿用原有audioOnly排除规则。下一普通媒体复用渲染器，通过官方resetFirstFrame/resetHasCallFirstFrame重置媒体状态；只有未初始化窗口才createWindowSurface。原有尺寸和纹理在新输入到达前继续存在。\n\n转HDR时，旧SDR渲染器保留到新HDR视频首帧回调，再统一退出；HDR尺寸回调不会修改等待退出的旧SDR渲染器。普通release、错误处理与非保留open继续清理对象。回调仍由generation检查归属。修改集中在OfficialRuntime及OfficialOutputWaitCheck，未改音频算法、时钟、预载数量或视频转场时长。\n\n官方字节码参考沿用E371的renderer-bytecode.txt和E372的sdr-clear-bytecode.txt。官方同页切集保留旧画面的有效录像见E370。当前方案使用其渲染器接口实现相同交接目标；官方APP所有同页业务是否采用相同对象复用路径仍待进一步确认。\n\n## 自动检查与构建\n\n新增生命周期检查覆盖连续两次release(true)保持同一对象，以及最终连续两次release()仅退出一次、清空两项引用。原383 Runtime搭配新测试在OfficialOutputWaitCheck第104行断言失败；Android崩溃缓冲确认是AssertionError，app_process随后退出137，不能误归为内存不足。384候选通过该检查及原有无窗口等待、取消和迟到回调检查。\n\n首次独立javac检查缺少无关FlutterRootFrameHandoff依赖，已从独立Runtime检查的输入集合排除；Android完整构建仍包含该类并成功。编译日志保留。五个检查类虽一起编译，本轮执行范围为OfficialOutputWaitCheck；其余旧检查未重复计为通过。\n\nprofile ARM64构建显式开启officialAudio，耗时238.2秒，APK约250.3MB。身份、签名、运行库资产和fresh实际运行镜像均已核验。打包补丁与提交前工作树一致，产品提交为b8c6265（fix(player): retain SDR renderer across same-page media changes）。\n\n## 真机样本与证据\n\n设备为小米14（7a2fba65），应用com.example.piliplus.audio.dev，versionCode384，底层官方9.14运行库。两组均实际OfficialPlayer，无mpv回退和初始定位超时；AAC30280，经AudioEngine输出48kHz双声道扬声器，原生日志记录SPEAKER。\n\n| 场景 | 轨道及结果 | 证据目录 |\n|---|---|---|\n| 第196集→195集→196集 | 两个目标均112档1920×1080 AV1；位置850.411→855.772秒、1164.762→1170.123秒；SurfaceView#8013保持 | sdr-verified/ |\n| 第195集112→125→112 | 初始AV1，125为3840×2160 HDR HEVC，最终112为1920×1080 HEVC；位置872.758→876.798秒、884.469→888.753秒；HDR层#8042随后释放 | formats-verified/ |\n\n第195集为BV1JLpY6DEWU/ep3854819，第196集为BV1YXJ46nEY9/ep3854820。两组events.json、播放器状态JSON、原生日志、SurfaceFlinger列表和screen.mp4共同记录实际路径；visual-verdict.json明确全部已审图与帧数。\n\n录像PTS通过屏幕时间校准，各组alignment.json保存对应点及偏移，仅用于确定视觉窗口。SDR覆盖点击前120ms至点击后4秒，返回至900ms；切档覆盖实际选档前120ms至选档后4秒及返回。旧图等待期间媒体仍在准备，本轮没有重测首开时延或物理显示帧率，录屏颜色也不能作为HDR色彩验收。\n\n## 交付与环境恢复\n\n正常包：artifacts/piliplus-transition384-20261020/piliplus-transition384-arm64.apk，SHA256为09deef08718b88c3a431bf1d53969abc214eea30849b1b67c606a63832445959。\n\n回退包：artifacts/piliplus-rollback357-for384-20261020/piliplus-rollback357-for384-arm64.apk，SHA256为00b57840261dfea017e88d1d16d9b56e52edf0119b606f719fbad1a9b331e344。它保留357代码，仅调整同签Manifest安装号。两包位于/data/fast归档，原artifacts路径通过链接访问；本轮未做云上传，夸克仍为375。\n\n临时画质设置officialAutoVideo/defaultVideoQa原本均不存在。沿用E372已验证恢复方法，通过同代码同签临时debuggable Manifest包读取Hive，在同版本Hive中仅删除这两个测试键，其余10键语义保持，原子回写后逐字节核验。随后装回正常384，整包SHA及11项设置快照均与预期一致。临时APK和设置副本已删除。\n\n专用Gradle daemon已停止，RAM构建目录、四个构建链接和临时VM凭据已清理；正常及回退APK重新校验一致。手机回到桌面，自有播放NONE，官方播放PAUSED，无录屏和端口转发残留。cleanup-final.json记录精确清理路径。另将约2.1GiB Gradle模块依赖缓存迁到/data/fast，通过全部文件SHA核验后保留原路径链接，避免重新下载；实际根盘余量仍约201MB，迁移未显著增加可用空间，见gradle-cache-relocation.json。后续构建继续使用RAM中间目录并检查磁盘。\n\n## 待完成项\n\n本次完成SDR换集根因修复及跨格式局部回归，完整目标保持进行中。继续验证不同宽高比之间的同页交接、加载中取消与最新快速/多层往返，再完成尚有有效数据的入口和最终呈现对照。既有379、383及更早版本的通过结果保留各自范围。\n"
+    },
+    {
+      "id": "E374",
+      "source_ref": "execution/20261020-navigation384/RESULTS-PARTIAL.md",
+      "source_sha256": "f810175dd1c943c6840126018bad03d2c3e4954b1213ea33bfad471686b854c2",
+      "source_bytes": 5210,
+      "title": "384多层导航与快速返回回归",
+      "public_text_sha256": "f810175dd1c943c6840126018bad03d2c3e4954b1213ea33bfad471686b854c2",
+      "redacted": false,
+      "text": "# 384 多层导航与快速返回回归\n\n本轮沿用正常 384，产品提交 b8c62659436437d3c576a4883dcfa39e907c0e39，开始时仓库 HEAD 为 15217ff。安装包 SHA-256 为 09deef08718b88c3a431bf1d53969abc214eea30849b1b67c606a63832445959。设备为已授权的小米 14（7a2fba65），包名 com.example.piliplus.audio.dev。没有修改产品代码、重新构建或上传云盘。\n\n## 三层推荐的恢复行为\n\n`nested384-distinct-five` 保存五轮 A→B→C→B→A 的实际推荐点击、媒体身份、播放状态和录像。A 为 BV1VPBYBVEhy，B 为 BV1zF7W6GExc，C 为 BV1Ac411M7cG，三条均为 1920×1080。A 使用 112 档 AVC，B 使用 112 档 AV1，C 使用 116 档 AV1；音频均为 AAC，A 输出 48 kHz，B、C 输出 44.1 kHz，双声道。原生 AudioTrack 日志记录了扬声器路由。\n\n五轮功能断言全部通过：逐级返回的 BV 正确，OfficialPlayer 持续播放，没有回退或初始定位超时；恢复位置没有超过检查容差的倒退。A 从第一轮开始的 591.429 秒推进到第五轮返回的 642.145 秒，B 第五轮返回为 59.890 秒。原始状态汇总见 `nested384-distinct-five-summary.json`。本组只覆盖同为 16:9 的多页面导航，同页更换不同画幅媒体仍需单独测试。\n\n首轮两个进入和两个返回窗口的 24 张联系表、793 个录制帧已全部审查。封面展开、首帧淡入和返回未见空白黑区、旧整页闪回或强制拉伸。其余四轮共 85 张、2746 帧已经生成联系表，尚未全部审查，五轮整体视觉结果保持待定。`review-*/alignment.json` 依据录屏显示的设备时间与帧 PTS 对齐，仅用于查找画面窗口。\n\n## 快速进入与加载中返回\n\n`rapid384-thirty` 完成首页四个卡片位置交替点击、返回 30 轮，共 60 次输入，最后额外进入第一条视频。计划停留为 20、60、120 ms 交替，实际间隔还包含 adb 命令开销；本轮没有将输入等待值当作物理响应耗时。脚本持续检查自有进程和前台应用，整段没有退出或切到其他应用。\n\n全部 2778 个录制帧、41 张联系表已审查，30 次往返及最后一次持续播放中，未见快照提前撤除造成的整块黑闪、旧详情页整页重现或图片拉伸往返。最后 BV1UjnJ6RERn 为 1080×1920、112 档 AV1/AAC，OfficialPlayer 正常播放到 7.692 秒，44.1 kHz 双声道扬声器输出；采样的 30 个转场快照均已释放图片，包括未等到视频就返回的快照。各轮没有逐一读取完整媒体身份，这组结果用于快速导航及取消行为。\n\n卡片移动期间，图片外侧仍能露出部分黑色播放背景。最终竖屏视频的横向封面会按原比例居中，待真实竖屏画面出现后淡出；留黑与提前撤图造成的黑闪分别记录。源码中的详情页 `videoPlayer` 始终绘制最终尺寸的黑底，`VideoEntryTransition` 只移动上层图片，整页另做滑入，因此图片尚未覆盖的区域可见。后续应对照官方背景层的几何和出现时机验证改善方式，不能直接隐藏真实播放器，导致 Surface 无法准备。\n\n官方参照仍使用 `20261018-official-transition` 的 Story 快照分支：图像和黑色 FrameLayout 分别持有矩形参数，由同一个 ValueAnimator 更新，在预绘制后启动。该分支不是本机官方首页实际启用的路径；现有静态材料可指导分层与几何处理，不能据此认定一加首页的完整实现。\n\n## 竖屏推荐与测试前置条件\n\n第一组 `vertical-nested384-three` 在首次点击前发现源视频已经播放结束，position 与 duration 都为 757.066 秒，按脚本前置条件停止。通过现有深链的 t 参数重新定位后，`vertical-nested384-retry` 完成两轮 A→B→C→B→A：A 为 BV1vwh769Eqq，B 为 BV1TN1KBVEJx，C 为 BV1hz421i76g，实际均为 1080×1920、112 档 AV1/AAC。前两轮返回身份、播放及断点断言通过，录像尚待视觉审查。\n\n第三轮进入 B 后，短片已经播放到 30.208 秒结尾，completed=true、position=duration，触发要求 playing=true 的断言。记录保留在 `r2-B.json` 和 `failed-round.mp4`；这次停止不计作播放故障，也不计作三轮通过。后续多轮夹具应选择有足够剩余时长的推荐视频，完播行为另设判定，避免把自然结束误记为播放器失效。\n\n## 收尾与验证边界\n\n三组自有日志均未检出 FATAL EXCEPTION、Fatal signal、ANR in、native process died 或 unexpected_exit，具体模式和结果见各组 `error-audit.json`。这项检查只覆盖采集日志。测试前后 11 个设置的值及存在状态完全一致，未清除登录或修改用户列表。手机返回桌面，自有媒体会话为 NONE，官方会话仍为 PAUSED，录屏与日志采集已经结束，端口转发为空。\n\n本轮未重新测量帧耗时、迟呈或音画同步。下一步先利用现有录像完成余下多层画面的判断，再补同页跨比例、尚未完成的入口与最终同条件呈现对照；普通快速进退已经取得本版本结果，除非出现新改动或失败，不重复采集同组样本。完整目标保持进行中。\n"
     }
   ],
   "current_preload_validation": {
@@ -5878,7 +5888,7 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E373",
+    "evidence": "E374",
     "version": 384,
     "source_commit": "b8c62659436437d3c576a4883dcfa39e907c0e39",
     "normal_apk_sha256": "09deef08718b88c3a431bf1d53969abc214eea30849b1b67c606a63832445959",
@@ -5889,6 +5899,18 @@
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Cross-aspect same-page handoff, loading cancellation and latest navigation/rapid/multilevel matrix; final comparable presentation measurements remain."
+    "next": "Finish existing nested recordings review; cross-aspect same-page handoff, uncovered entry paths, background geometry during card expansion, and final comparable presentation measurements remain.",
+    "latest_navigation_validation": {
+      "evidence": "E374",
+      "nested_functional_rounds": 5,
+      "nested_visual_reviewed_rounds": 1,
+      "nested_visual_pending_rounds": 4,
+      "rapid_rounds": 30,
+      "rapid_reviewed_sheets": 41,
+      "rapid_reviewed_frames": 2778,
+      "portrait_functional_rounds": 2,
+      "portrait_visual_reviewed": false,
+      "limitations": "Card expansion exposes part of the final player black background outside the moving thumbnail. Portrait third round stopped at a naturally completed short video."
+    }
   }
 }
