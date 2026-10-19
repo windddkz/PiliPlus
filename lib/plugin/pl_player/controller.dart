@@ -865,6 +865,7 @@ class PlPlayerController
     VideoType? videoType,
     VoidCallback? onInit,
     VoidCallback? onFirstVideoFrame,
+    String? frameKey,
     Volume? volume,
     bool autoFullScreenFlag = false,
   }) {
@@ -915,6 +916,7 @@ class PlPlayerController
           seekTo,
           volume,
           onFirstVideoFrame: onFirstVideoFrame,
+          frameKey: frameKey,
         );
 
         if (_playerCount == 0) {
@@ -1153,6 +1155,7 @@ class PlPlayerController
     Duration? seekTo,
     Volume? volume, {
     VoidCallback? onFirstVideoFrame,
+    String? frameKey,
   }) async {
     final revision = _sourceRevision;
     isBuffering.value = false;
@@ -1183,6 +1186,7 @@ class PlPlayerController
       try {
         await player.openSource(
           dataSource,
+          frameKey: frameKey,
           onFirstVideoFrame: () {
             if (_currentSource(revision) &&
                 identical(_videoPlayerController, player)) {

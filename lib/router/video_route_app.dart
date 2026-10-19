@@ -59,12 +59,15 @@ class _LiveVideoRoute extends GetPageRoute<dynamic> {
   @override
   bool get allowSnapshotting => false;
 
+  @override
+  bool canTransitionTo(TransitionRoute<dynamic> nextRoute) =>
+      (nextRoute is _LiveVideoRoute && !nextRoute.fullscreenDialog) ||
+      super.canTransitionTo(nextRoute);
+
   final VideoEntrySnapshot? entry;
 
   @override
-  Duration get transitionDuration => entry == null
-      ? super.transitionDuration
-      : const Duration(milliseconds: 200);
+  Duration get transitionDuration => const Duration(milliseconds: 200);
 
   @override
   Widget buildTransitions(
@@ -74,13 +77,28 @@ class _LiveVideoRoute extends GetPageRoute<dynamic> {
     Widget child,
   ) {
     final snapshot = entry;
-    return snapshot == null
-        ? super.buildTransitions(context, animation, secondaryAnimation, child)
+    final content = snapshot == null
+        ? child
         : VideoEntryTransition(
             snapshot: snapshot,
             animation: animation,
             child: child,
           );
+    final disabled =
+        MediaQuery.disableAnimationsOf(context) ||
+        Get.defaultTransition == Transition.noTransition;
+    // Move the page as a layer; keep the native player's layout size unchanged.
+    return SlideTransition(
+      position: disabled
+          ? const AlwaysStoppedAnimation(Offset.zero)
+          : animation.drive(
+              Tween(
+                begin: const Offset(1, 0),
+                end: Offset.zero,
+              ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+            ),
+      child: content,
+    );
   }
 
   @override

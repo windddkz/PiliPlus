@@ -25,6 +25,21 @@ public final class OfficialPlayerPlugin
             new Messenger(new Handler(Looper.getMainLooper(), this::receive));
     private Context context;
     private SurfaceView hostView;
+    private OfficialVideoFrames videoFrames;
+    private OfficialVideoFrames.Window frameWindow;
+    private String frameKey;
+    private long frameLoad;
+    private boolean frameRendered;
+    private boolean matchingFrameWindow(String key) {
+        return key == null || (frameWindow != null && key.equals(frameWindow.key));
+    }
+    private static String frameKey(Object value) {
+        if (value == null) return null;
+        if (!(value instanceof String) || ((String) value).isEmpty()
+                || ((String) value).length() > 256)
+            throw new IllegalArgumentException("Invalid frame owner");
+        return (String) value;
+    }
     private Surface surface;
     private Bundle windowData(Surface output) {
         Bundle data = new Bundle();
@@ -68,7 +83,7 @@ public final class OfficialPlayerPlugin
     private void flushWaitingOpen() {
         WaitingOpen opening = waitingOpen;
         if (opening == null || opening.attaching || closing || remote == null || surface == null
-                || !surface.isValid())
+                || !surface.isValid() || !matchingFrameWindow(opening.data.getString("frameKey")))
             return;
         int generation = surfaceGeneration;
         opening.attaching = true;
@@ -192,6 +207,7 @@ public final class OfficialPlayerPlugin
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
         context = binding.getApplicationContext();
+        videoFrames = new OfficialVideoFrames(context, ui);
         binding.getPlatformViewRegistry().registerViewFactory("piliplus/official_surface",
                 new PlatformViewFactory(StandardMessageCodec.INSTANCE) {
                     @Override
@@ -200,11 +216,14 @@ public final class OfficialPlayerPlugin
                                 || !(((Map<?, ?>) args).get("session") instanceof Number))
                             throw new IllegalArgumentException("Missing session");
                         long token = ((Number) ((Map<?, ?>) args).get("session")).longValue();
-                        SurfaceView view = new SurfaceView(viewContext);
+                        String owner = frameKey(((Map<?, ?>) args).get("frameKey"));
+                        OfficialVideoFrames.Window window = videoFrames.new Window(viewContext, owner);
+                        SurfaceView view = window.surface;
                         // A delayed Flutter mount must never attach to a newer playback session.
                         boolean current = token != 0 && token == session && !closing;
                         if (current) {
                             hostView = view;
+                            frameWindow = window;
                             surface = null;
                             surfaceGeneration++;
                         }
@@ -220,13 +239,13 @@ public final class OfficialPlayerPlugin
                                 emit(values("session", session, "event", "platform_surface_ready"));
                                 if (waitingOpen != null)
                                     flushWaitingOpen();
-                                else if (remote != null) {
+                                else if (remote != null && matchingFrameWindow(frameKey)) {
                                     send("surface", windowData(surface), null, null);
                                 }
                             }
                             public void surfaceChanged(
                                     SurfaceHolder holder, int format, int width, int height) {
-                                if (owns() && remote != null) {
+                                if (owns() && remote != null && matchingFrameWindow(frameKey)) {
                                     Bundle data = windowData(surface);
                                     data.remove("surface");
                                     send("resize", data, null, null);
@@ -247,12 +266,14 @@ public final class OfficialPlayerPlugin
                         view.getHolder().addCallback(callback);
                         return new PlatformView() {
                             public View getView() {
-                                return view;
+                                return window;
                             }
                             public void dispose() {
+                                window.dispose();
                                 view.getHolder().removeCallback(callback);
                                 if (token == session && hostView == view) {
                                     hostView = null;
+                                    frameWindow = null;
                                     surface = null;
                                     surfaceGeneration++;
                                     if (remote != null && !closing) {
@@ -273,6 +294,7 @@ public final class OfficialPlayerPlugin
     }
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
+        videoFrames.close();
         retiringIdle = false;
         terminate();
         died("engine_detached");
@@ -350,9 +372,24 @@ public final class OfficialPlayerPlugin
             }, 15000);
             return;
         }
+        if (call.method.equals("releaseVideoFrame")) {
+            videoFrames.release(frameKey(call.argument("frameKey")));
+            result.success(null);
+            return;
+        }
         Number token = call.argument("session");
         if (session == 0 || token == null || token.longValue() != session || remote == null) {
             result.error("stale_session", "No matching official player", null);
+            return;
+        }
+        if (call.method.equals("retainVideoFrame")) {
+            String key = frameKey(call.argument("frameKey"));
+            long load = number(call, "load", -1).longValue();
+            long captureSession = session;
+            videoFrames.capture(frameWindow, key,
+                    () -> !closing && session == captureSession && frameRendered
+                            && frameLoad == load && Objects.equals(frameKey, key),
+                    () -> result.success(null));
             return;
         }
         Bundle data = new Bundle();
@@ -393,6 +430,10 @@ public final class OfficialPlayerPlugin
                 }
                 if (BuildConfig.DEBUG)
                     data.putBoolean("videoTrace", Boolean.TRUE.equals(call.argument("videoTrace")));
+                frameKey = frameKey(call.argument("frameKey"));
+                frameLoad = number(call, "load", 1).longValue();
+                frameRendered = false;
+                data.putString("frameKey", frameKey);
                 data.putBoolean("audioOnly", Boolean.TRUE.equals(call.argument("audioOnly")));
                 data.putBoolean("isLive", Boolean.TRUE.equals(call.argument("isLive")));
                 data.putBoolean("flipX", Boolean.TRUE.equals(call.argument("flipX")));
@@ -503,14 +544,15 @@ public final class OfficialPlayerPlugin
                 return;
         }
         if (call.method.equals("open") && !data.getBoolean("audioOnly")
-                && !OfficialRuntime.canPrepareWithoutSurface(data)) {
+                && (!OfficialRuntime.canPrepareWithoutSurface(data)
+                        || (surface != null && surface.isValid() && matchingFrameWindow(frameKey)))) {
             waitingOpen = new WaitingOpen(data, result);
             ui.postDelayed(waitingOpen.timeout, 20000);
             flushWaitingOpen();
             return;
         }
         if (call.method.equals("open"))
-            data.putBoolean("awaitOutput", surface == null || !surface.isValid());
+            data.putBoolean("awaitOutput", surface == null || !surface.isValid() || !matchingFrameWindow(frameKey));
         send(call.method, data, result, null);
     }
     private static Bundle streamBundle(OfficialStream track) {
@@ -672,6 +714,11 @@ public final class OfficialPlayerPlugin
                                     : null);
             }
         } else if (message.what == OfficialPlaybackService.EVENT) {
+            if ("first_video_frame".equals(data.getString("event"))
+                    && data.getLong("load") == frameLoad) {
+                frameRendered = true;
+                if (frameWindow != null && matchingFrameWindow(frameKey)) frameWindow.reveal();
+            }
             if ("preparation_stage".equals(data.getString("event")))
                 lastStage = data.getString("stage", "unknown");
             Map<String, Object> event = new HashMap<>();
@@ -757,6 +804,10 @@ public final class OfficialPlayerPlugin
         ui.removeCallbacks(retireIdle);
         retiringIdle = false;
         session = 0;
+        frameKey = null;
+        frameLoad = 0;
+        frameRendered = false;
+        frameWindow = null;
         hostView = null;
         surface = null;
         surfaceGeneration++;

@@ -7,11 +7,13 @@ class OfficialVideo extends StatelessWidget {
   const OfficialVideo({
     super.key,
     required this.player,
+    this.frameKey,
     this.aspectRatio,
     this.fit = BoxFit.contain,
     this.alignment = Alignment.center,
   });
   final OfficialPlayer player;
+  final String? frameKey;
   final double? aspectRatio;
   final BoxFit fit;
   final Alignment alignment;
@@ -66,7 +68,7 @@ class OfficialVideo extends StatelessWidget {
               width: fitted.destination.width,
               height: fitted.destination.height,
               child: PlatformViewLink(
-                key: ValueKey(player.session),
+                key: ValueKey((player.session, frameKey)),
                 viewType: 'piliplus/official_surface',
                 surfaceFactory: (context, controller) => AndroidViewSurface(
                   controller: controller as AndroidViewController,
@@ -79,7 +81,10 @@ class OfficialVideo extends StatelessWidget {
                           id: params.id,
                           viewType: 'piliplus/official_surface',
                           layoutDirection: TextDirection.ltr,
-                          creationParams: {'session': player.session},
+                          creationParams: {
+                            'session': player.session,
+                            'frameKey': frameKey,
+                          },
                           creationParamsCodec: const StandardMessageCodec(),
                         )
                         ..addOnPlatformViewCreatedListener(

@@ -839,7 +839,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       },
                       child: Text(
                         '${item.newDesc ?? item.quality}${enabled ? '' : ' · 重新获取'}',
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
                       ),
                     );
                   },
@@ -2047,6 +2050,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       // Playback gestures belong to the surrounding Flutter controls.
                       child: OfficialVideo(
                         player: player,
+                        frameKey: widget.videoDetailController?.frameKey,
                         aspectRatio: videoFit.aspectRatio,
                         fit: videoFit.boxFit,
                         alignment: widget.alignment,

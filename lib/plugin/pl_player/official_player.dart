@@ -58,6 +58,30 @@ class OfficialPlayer extends PlatformPlayer {
   late StreamSubscription<dynamic> _events;
   int session = 0;
   int _load = 0;
+  Future<void>? _frameCapture;
+
+  Future<void> retainVideoFrame(String frameKey) {
+    if (_disposed || _disposing != null || _dead) return Future.value();
+    return _frameCapture ??=
+        _send('retainVideoFrame', {
+              'load': _load,
+              'frameKey': frameKey,
+            })
+            .timeout(const Duration(milliseconds: 80))
+            .catchError((Object _) {})
+            .whenComplete(() => _frameCapture = null);
+  }
+
+  static Future<void> releaseVideoFrame(String frameKey) async {
+    try {
+      await _channel.invokeMethod<void>('releaseVideoFrame', {
+        'frameKey': frameKey,
+      });
+    } on Exception {
+      /* A missing output must not prevent route disposal. */
+    }
+  }
+
   void Function()? _onFirstVideoFrame;
   NetworkSource? _networkSource;
   bool _isLive = false;
@@ -494,7 +518,10 @@ class OfficialPlayer extends PlatformPlayer {
     List<num?>? loudnessValues,
     Map<String, String>? loudnessScenes,
     void Function()? onFirstVideoFrame,
+    String? frameKey,
   }) async {
+    final capture = _frameCapture;
+    if (capture != null) await capture;
     if (_disposed || _disposing != null) {
       throw StateError('Official player is disposing or disposed');
     }
@@ -559,6 +586,7 @@ class OfficialPlayer extends PlatformPlayer {
         try {
           await _send('open', {
             'load': load,
+            'frameKey': frameKey,
             'audioOnly': audioOnly,
             'isLive': isLive,
             'flipX': flipX,

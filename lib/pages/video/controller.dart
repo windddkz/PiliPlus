@@ -120,6 +120,7 @@ class VideoDetailController extends GetxController
   // 请求返回的视频信息
   late PlayUrlModel data;
   final RxBool videoState = false.obs;
+  String get frameKey => '$heroTag/$bvid/${cid.value}';
 
   /// 播放器配置 画质 音质 解码格式
   final Rxn<VideoQuality> currentVideoQa = Rxn<VideoQuality>();
@@ -967,6 +968,7 @@ class VideoDetailController extends GetxController
       pgcType: isUgc ? null : pgcType,
       videoType: videoType,
       onFirstVideoFrame: entrySnapshot?.revealVideo,
+      frameKey: frameKey,
       onInit: () {
         if (plPlayerController.videoPlayerController is! OfficialPlayer ||
             plPlayerController.onlyPlayAudio.value ||

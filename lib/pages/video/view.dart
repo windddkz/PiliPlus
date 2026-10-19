@@ -1,3 +1,4 @@
+import 'package:PiliPlus/plugin/pl_player/official_player.dart';
 import 'package:PiliPlus/router/video_entry_transition.dart';
 
 import 'dart:async' show unawaited;
@@ -129,6 +130,42 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.plPlayerController.pipNoDanmaku;
 
   bool isShowing = true;
+  bool _retainVideoOutput = false;
+  Animation<double>? _departureAnimation;
+  int _departureEpoch = 0;
+
+  void _cancelOutputRetention() {
+    _departureEpoch++;
+    _departureAnimation?.removeStatusListener(_departureStatus);
+    _departureAnimation = null;
+    _retainVideoOutput = false;
+  }
+
+  void _holdOutputDuring(Animation<double>? animation) {
+    final player =
+        videoDetailController.plPlayerController.videoPlayerController;
+    if (player is OfficialPlayer) {
+      unawaited(player.retainVideoFrame(videoDetailController.frameKey));
+    }
+    _cancelOutputRetention();
+    if (animation == null) return;
+    _retainVideoOutput = true;
+    _departureAnimation = animation..addStatusListener(_departureStatus);
+    final epoch = _departureEpoch;
+    // Route observers can run before the new route starts its animation.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && epoch == _departureEpoch) {
+        _departureStatus(animation.status);
+      }
+    });
+  }
+
+  void _departureStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      if (mounted) setState(_cancelOutputRetention);
+    }
+  }
 
   bool get isFullScreen =>
       videoDetailController.plPlayerController.isFullScreen.value;
@@ -348,6 +385,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
+    unawaited(OfficialPlayer.releaseVideoFrame(videoDetailController.frameKey));
+    _cancelOutputRetention();
     plPlayerController
       ?..removeStatusLister(playerListener)
       ..removePositionListener(positionListener);
@@ -388,6 +427,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 离开当前页面时
   void didPushNext() {
     super.didPushNext();
+    _holdOutputDuring(ModalRoute.of(context)?.secondaryAnimation);
     setState(() => isShowing = false);
 
     removeObserverMobile(this);
@@ -416,6 +456,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 返回当前页面时
   Future<void> didPopNext() async {
     super.didPopNext();
+    _cancelOutputRetention();
 
     if (videoDetailController.plPlayerController.isCloseAll) {
       return;
@@ -471,6 +512,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void didPop() {
+    _holdOutputDuring(ModalRoute.of(context)?.animation);
     setState(() => isShowing = false);
     super.didPop();
   }
@@ -1241,10 +1283,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         final controller = videoDetailController.plPlayerController;
         final hasOutput = controller.hasVideoOutput;
         final mountOfficial = controller.needsOfficialVideoSurface;
-        return !isShowing ||
+        return (!isShowing && !_retainVideoOutput) ||
                 ((!videoDetailController.videoState.value ||
                         !videoDetailController.autoPlay) &&
-                    !mountOfficial) ||
+                    !mountOfficial &&
+                    !_retainVideoOutput) ||
                 !hasOutput
             ? const SizedBox.shrink()
             : PLVideoPlayer(

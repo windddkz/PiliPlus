@@ -1,0 +1,82 @@
+import 'package:PiliPlus/router/video_route_app.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _DeparturePage extends StatefulWidget {
+  const _DeparturePage(this.observer, this.statuses);
+  final RouteObserver<GetPageRoute> observer;
+  final List<AnimationStatus> statuses;
+  @override
+  State<_DeparturePage> createState() => _DeparturePageState();
+}
+
+class _DeparturePageState extends State<_DeparturePage> with RouteAware {
+  Animation<double>? departure;
+  void record(AnimationStatus status) => widget.statuses.add(status);
+  @override
+  void initState() {
+    super.initState();
+    widget.observer.subscribe(this, Get.routing.route as GetPageRoute);
+  }
+
+  @override
+  void didPushNext() {
+    departure = ModalRoute.of(context)!.secondaryAnimation!
+      ..addStatusListener(record);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) record(departure!.status);
+    });
+  }
+
+  @override
+  void dispose() {
+    departure?.removeStatusListener(record);
+    widget.observer.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+}
+
+void main() {
+  testWidgets('departure follows the next video through enter and return', (
+    tester,
+  ) async {
+    final observer = RouteObserver<GetPageRoute>();
+    final statuses = <AnimationStatus>[];
+    await tester.pumpWidget(
+      VideoRouteApp(
+        initialRoute: '/',
+        navigatorObservers: [observer],
+        getPages: [
+          GetPage(name: '/', page: () => const SizedBox.expand()),
+          GetPage(
+            name: '/videoV',
+            page: () => _DeparturePage(observer, statuses),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    Get.toNamed<dynamic>('/videoV');
+    await tester.pumpAndSettle();
+    Get.toNamed<dynamic>('/videoV', preventDuplicates: false);
+    await tester.pump();
+    await tester.pump();
+    expect(statuses.last, AnimationStatus.forward);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(statuses.last, AnimationStatus.forward);
+    await tester.pumpAndSettle();
+    expect(statuses.last, AnimationStatus.completed);
+    Get.back<dynamic>();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(statuses.last, AnimationStatus.reverse);
+    await tester.pumpAndSettle();
+    expect(statuses.last, AnimationStatus.dismissed);
+    await tester.pumpWidget(const SizedBox.shrink());
+    Get.reset();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+}

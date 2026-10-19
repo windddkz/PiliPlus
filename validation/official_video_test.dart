@@ -60,6 +60,7 @@ void main() {
       Future<Rect> layout(
         BoxFit fit, {
         double? ratio,
+        String owner = 'page-A',
         Alignment alignment = Alignment.center,
       }) async {
         await tester.pumpWidget(
@@ -73,6 +74,7 @@ void main() {
                   height: 300,
                   child: OfficialVideo(
                     player: player,
+                    frameKey: owner,
                     fit: fit,
                     aspectRatio: ratio,
                     alignment: alignment,
@@ -150,6 +152,12 @@ void main() {
       );
       await tester.pump();
       expect((await layout(BoxFit.scaleDown)).size, const Size(100, 50));
+      final previous = tester.state(find.byType(PlatformViewLink));
+      await layout(BoxFit.contain, owner: 'page-B');
+      expect(
+        tester.state(find.byType(PlatformViewLink)),
+        isNot(same(previous)),
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       debugDefaultTargetPlatformOverride = null;
     },
