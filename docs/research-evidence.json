@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-20T05:18:51+08:00",
+  "as_of": "2026-10-20T06:11:08+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5826,6 +5826,16 @@
       "public_text_sha256": "f001facad9229826c6798efec8738d6669864331f1e791dd9067f9f02b4b290e",
       "redacted": false,
       "text": "# 383 跨格式切档与普通画质换集验证\n\n## 结论与验证范围\n\n383在小米14完成HDR→1080P→HDR→1080P的三次实际切档，播放、断点和输出图层检查通过，26张逐帧图、888个录制帧覆盖切档与最终返回，未见空白黑底。切档过程中仍会停留旧图，结论限于这些交接窗口的视觉连续性。\n\n普通1080P下195/196两次换集的功能检查通过，但视觉验收失败。已审的6张图、216帧中，第一次换集在旧图保留之后出现黑底，再进入新集画面。其余已生成图尚未完整审查。该反例说明，383的HDR同页修复不能外推到普通画质换集，完整目标继续进行。\n\n## 素材与实际输出\n\n正常383 APK的SHA256为990d0acb0ce19cbf0c50e300b726b7df8f08c222bd9d20739d7c2a2593848270，产品96115b8，测试开始时文档HEAD为9a56948，工作树干净。设备7a2fba65，实际后端OfficialPlayer，AAC30280、48kHz双声道扬声器，无mpv回退或初始定位超时。\n\n跨格式样本为第196集BV1YXJ46nEY9/ep3854820，112档HEVC、125档HDR HEVC。三次切换末次位置分别902.125、912.993、923.633秒；SDR时HDR层不存在，HDR时仅一层。证据为formats-ui/events.json、各rN-playing.json、图层列表、native.log和screen.mp4。这是实际画质切换回归，不能代替不同媒体open的生命周期测试。\n\n普通画质换集使用第195集BV1JLpY6DEWU/ep3854819与第196集，实际112档AV1/AAC。位置分别837.827→843.116秒、996.694→1001.987秒，SurfaceView7913在同页内保持。sdr-ui-verified为有效录屏；sdr-ui因把Background子层重复统计为窗口，在点击前停止。已审图为tap-0-2、tail-0-0、tail-0-2、tap-1-2、tail-1-0、tail-1-3，其中tail-0-0第470帧起出现黑底。\n\n录像时间标记与PTS校准保存于各目录calibration.json。跨格式审查窗口实际采用0.20555秒偏移，与校准值0.216139秒相差约10.6ms，窗口预留120ms边界并覆盖完整交接；本轮所有时间均用于定位帧，不作为首开耗时或物理帧率指标。\n\n## 普通画质黑屏定位\n\n日志记录第一次新渲染器在设备时间04:46:16.775设置setDisableFlashBlack=true，16.780和16.784进入“iWidth or iHeight is invalite”分支，到17.165才接收1920×1080尺寸和首帧。第二次在32.648、32.652出现相同日志，32.957才回报尺寸。第一处时间与录像黑屏对应。\n\n官方9.14 classes25字节码已保存在E371，本轮提取sdr-clear-bytecode.txt：renderOneFrame的无效尺寸分支执行glClearColor、glClear，再swapBuffers；该分支只判断isCallReleased，没有检查isDisableFlashBlack。另一个“attachWindow glClear : true”日志的布尔值实际上来自Surface.isValid，不能据日志字面解释为执行了清屏。\n\n当前OfficialRuntime.release每次结束普通媒体都会quitExternalRender，configureOutput随后新建IjkExternalRenderThread。新对象尺寸尚为零时，窗口刷新可以走上述黑帧分支。因此保留Android窗口及跳过attach清屏仍不足以保证旧画面留到下一帧。下一轮应优先核对官方同页复用渲染器及首帧重置的调用契约，再选择保留渲染器或延迟呈现的最小方案；需覆盖不同尺寸、SDR/HDR转换、取消和释放，避免把旧纹理或回调带入错误媒体。本轮未修改产品代码。\n\n## 工具故障与设置恢复\n\nProfile AOT未暴露selectVideoQuality，直接调试调用以NoSuchMethodError失败。随后通过VM安排已有按钮回调后，自有主进程SIGSEGV退出，堆栈包含libapp.so并跳入不可执行内存；因发生于调试调用路径，原始崩溃和exit-info另存，原因尚未完全确认。正常触屏路径完成三次选档与两次换集，未复现退出。\n\n切档写入officialAutoVideo=false、defaultVideoQa=112；两键在原快照中均不存在。AOT中的Hive.delete及String.split也不可调用，因此临时生成同代码、同签名的383可调试包，仅Manifest将fullBackupContent替为debuggable，allowBackup仍关闭。APK内容差异和签名均验证。停APP后复制setting.hive到权限700的RAM目录，用同版本Hive删除上述两键，重开校验其他10键语义一致；设备侧临时文件逐字节核验后原子替换。随后装回原383，整包SHA与11项设置逐项核验通过。账号等其他box保持原样，临时APK和设置副本已删除。\n\n## 当前状态\n\n正常383留装，手机桌面；录屏、日志采集、转发与VM凭据已清理。cleanup.json记录根盘余286650368字节，后续构建仍须使用RAM或大容量数据盘。原始证据、源码、正常383和357回退保留。本轮没有新交付包或云上传，夸克最近上传版本仍375。\n\n后续先修复普通画质无尺寸阶段刷黑，再继续原目标的快速操作、多层返回、跨比例和入口覆盖矩阵；现有通过项保持各自版本、素材及测试范围。\n"
+    },
+    {
+      "id": "E373",
+      "source_ref": "execution/20261020-sdr384/RESULTS-PARTIAL.md",
+      "source_sha256": "baad1c62a42a8059cfa04ec65de35617ebe0de2600ed5036fcfe6fb714830e30",
+      "source_bytes": 6408,
+      "title": "384普通画质换集的渲染器保留与跨格式回归",
+      "public_text_sha256": "baad1c62a42a8059cfa04ec65de35617ebe0de2600ed5036fcfe6fb714830e30",
+      "redacted": false,
+      "text": "# 384 普通画质换集的渲染器保留\n\n## 结果与适用范围\n\n384修复了E372中普通画质换集时出现的短暂黑底。小米14上，第195、196集两次112档AV1换集保持原SurfaceView及SDR渲染器，旧画面持续到新集图像出现。两次切换、必要尾段及返回共21张图、661个录制帧已完整检查，未见空白黑底、比例拉伸或旧整页闪回。\n\n另以第195集验证普通AV1转HDR HEVC，再转普通HEVC。两次切档及返回共20张图、663个录制帧已完整检查，旧图保留与新图替换正常。HDR输出层在125档存在，回112档后释放。上述结果属于同页16:9素材交接验证；跨比例、最新快速点击和全入口矩阵仍需继续。\n\n## 根因与修改\n\n383的release会在每次媒体更换时销毁IjkExternalRenderThread，configureOutput再创建新对象。E372原始日志及官方9.14 classes25字节码确认：新对象尺寸为零时，renderOneFrame无效尺寸分支仍执行glClear/swapBuffers，即使已经设置setDisableFlashBlack=true也会刷黑。页面Surface身份保持和禁止attach清屏均无法覆盖该分支。\n\n384在既有preserveOutput条件内保留externalRenderer与externalOutput。该条件由插件核对同页、同代、有效且已出帧的窗口，沿用原有audioOnly排除规则。下一普通媒体复用渲染器，通过官方resetFirstFrame/resetHasCallFirstFrame重置媒体状态；只有未初始化窗口才createWindowSurface。原有尺寸和纹理在新输入到达前继续存在。\n\n转HDR时，旧SDR渲染器保留到新HDR视频首帧回调，再统一退出；HDR尺寸回调不会修改等待退出的旧SDR渲染器。普通release、错误处理与非保留open继续清理对象。回调仍由generation检查归属。修改集中在OfficialRuntime及OfficialOutputWaitCheck，未改音频算法、时钟、预载数量或视频转场时长。\n\n官方字节码参考沿用E371的renderer-bytecode.txt和E372的sdr-clear-bytecode.txt。官方同页切集保留旧画面的有效录像见E370。当前方案使用其渲染器接口实现相同交接目标；官方APP所有同页业务是否采用相同对象复用路径仍待进一步确认。\n\n## 自动检查与构建\n\n新增生命周期检查覆盖连续两次release(true)保持同一对象，以及最终连续两次release()仅退出一次、清空两项引用。原383 Runtime搭配新测试在OfficialOutputWaitCheck第104行断言失败；Android崩溃缓冲确认是AssertionError，app_process随后退出137，不能误归为内存不足。384候选通过该检查及原有无窗口等待、取消和迟到回调检查。\n\n首次独立javac检查缺少无关FlutterRootFrameHandoff依赖，已从独立Runtime检查的输入集合排除；Android完整构建仍包含该类并成功。编译日志保留。五个检查类虽一起编译，本轮执行范围为OfficialOutputWaitCheck；其余旧检查未重复计为通过。\n\nprofile ARM64构建显式开启officialAudio，耗时238.2秒，APK约250.3MB。身份、签名、运行库资产和fresh实际运行镜像均已核验。打包补丁与提交前工作树一致，产品提交为b8c6265（fix(player): retain SDR renderer across same-page media changes）。\n\n## 真机样本与证据\n\n设备为小米14（7a2fba65），应用com.example.piliplus.audio.dev，versionCode384，底层官方9.14运行库。两组均实际OfficialPlayer，无mpv回退和初始定位超时；AAC30280，经AudioEngine输出48kHz双声道扬声器，原生日志记录SPEAKER。\n\n| 场景 | 轨道及结果 | 证据目录 |\n|---|---|---|\n| 第196集→195集→196集 | 两个目标均112档1920×1080 AV1；位置850.411→855.772秒、1164.762→1170.123秒；SurfaceView#8013保持 | sdr-verified/ |\n| 第195集112→125→112 | 初始AV1，125为3840×2160 HDR HEVC，最终112为1920×1080 HEVC；位置872.758→876.798秒、884.469→888.753秒；HDR层#8042随后释放 | formats-verified/ |\n\n第195集为BV1JLpY6DEWU/ep3854819，第196集为BV1YXJ46nEY9/ep3854820。两组events.json、播放器状态JSON、原生日志、SurfaceFlinger列表和screen.mp4共同记录实际路径；visual-verdict.json明确全部已审图与帧数。\n\n录像PTS通过屏幕时间校准，各组alignment.json保存对应点及偏移，仅用于确定视觉窗口。SDR覆盖点击前120ms至点击后4秒，返回至900ms；切档覆盖实际选档前120ms至选档后4秒及返回。旧图等待期间媒体仍在准备，本轮没有重测首开时延或物理显示帧率，录屏颜色也不能作为HDR色彩验收。\n\n## 交付与环境恢复\n\n正常包：artifacts/piliplus-transition384-20261020/piliplus-transition384-arm64.apk，SHA256为09deef08718b88c3a431bf1d53969abc214eea30849b1b67c606a63832445959。\n\n回退包：artifacts/piliplus-rollback357-for384-20261020/piliplus-rollback357-for384-arm64.apk，SHA256为00b57840261dfea017e88d1d16d9b56e52edf0119b606f719fbad1a9b331e344。它保留357代码，仅调整同签Manifest安装号。两包位于/data/fast归档，原artifacts路径通过链接访问；本轮未做云上传，夸克仍为375。\n\n临时画质设置officialAutoVideo/defaultVideoQa原本均不存在。沿用E372已验证恢复方法，通过同代码同签临时debuggable Manifest包读取Hive，在同版本Hive中仅删除这两个测试键，其余10键语义保持，原子回写后逐字节核验。随后装回正常384，整包SHA及11项设置快照均与预期一致。临时APK和设置副本已删除。\n\n专用Gradle daemon已停止，RAM构建目录、四个构建链接和临时VM凭据已清理；正常及回退APK重新校验一致。手机回到桌面，自有播放NONE，官方播放PAUSED，无录屏和端口转发残留。cleanup-final.json记录精确清理路径。另将约2.1GiB Gradle模块依赖缓存迁到/data/fast，通过全部文件SHA核验后保留原路径链接，避免重新下载；实际根盘余量仍约201MB，迁移未显著增加可用空间，见gradle-cache-relocation.json。后续构建继续使用RAM中间目录并检查磁盘。\n\n## 待完成项\n\n本次完成SDR换集根因修复及跨格式局部回归，完整目标保持进行中。继续验证不同宽高比之间的同页交接、加载中取消与最新快速/多层往返，再完成尚有有效数据的入口和最终呈现对照。既有379、383及更早版本的通过结果保留各自范围。\n"
     }
   ],
   "current_preload_validation": {
@@ -5868,17 +5878,17 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E372",
-    "version": 383,
-    "source_commit": "96115b8725f605afd7e6823d64ecf03e5c6337f2",
-    "normal_apk_sha256": "990d0acb0ce19cbf0c50e300b726b7df8f08c222bd9d20739d7c2a2593848270",
-    "status": "partial; normal383 restored and verified; SDR episode handoff visual failure remains",
-    "scope": "Three actual HEVC SDR/HDR quality switches and return:26 sheets/888 frames reviewed, no empty black. Two SDR AV1 episode switches functionally pass; six sheets/216 frames inspected reveal black gap. Official bytecode and logs identify zero-image-size render branch clearing and swapping without flash-black guard. Product unchanged.",
+    "evidence": "E373",
+    "version": 384,
+    "source_commit": "b8c62659436437d3c576a4883dcfa39e907c0e39",
+    "normal_apk_sha256": "09deef08718b88c3a431bf1d53969abc214eea30849b1b67c606a63832445959",
+    "status": "partial; SDR renderer retention verified on same-page episodes and mixed-format quality changes",
+    "scope": "Two 112 AV1 episode switches plus return:21 sheets/661 frames fully reviewed, no empty black. SDR AV1 to HDR HEVC to SDR HEVC plus return:20 sheets/663 frames fully reviewed; HDR layer released after returning to SDR. Official backend, AAC 48kHz stereo speaker. New lifecycle check fails with383 Runtime and passes384. Normal384 and11 settings verified restored.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Resolve SDR renderer zero-size presentation before expanding latest navigation matrix"
+    "next": "Cross-aspect same-page handoff, loading cancellation and latest navigation/rapid/multilevel matrix; final comparable presentation measurements remain."
   }
 }

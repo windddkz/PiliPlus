@@ -1519,6 +1519,16 @@
         "validation/official_video_test.dart"
       ],
       "validation": "E371"
+    },
+    {
+      "commit": "b8c62659436437d3c576a4883dcfa39e907c0e39",
+      "title": "fix(player): retain SDR renderer across same-page media changes",
+      "source_candidate": 384,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/validation/OfficialOutputWaitCheck.java"
+      ],
+      "validation": "E373"
     }
   ]
 }
