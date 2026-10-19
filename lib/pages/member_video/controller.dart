@@ -120,18 +120,24 @@ class MemberVideoCtr
     count = type == .season ? data.item?.length : data.count;
     if (page != 0) {
       if (loadingState.value case Success(:final response)) {
-        data.item ??= <SpaceArchiveItem>[];
+        final incoming = data.item ?? <SpaceArchiveItem>[];
         if (isLoadPrevious) {
-          data.item!.addAll(response!);
+          response!.insertAll(0, incoming);
         } else {
-          data.item!.insertAll(0, response!);
+          response!.addAll(incoming);
         }
+        data.item = response;
       }
     }
     firstAid = data.item?.firstOrNull?.param;
     lastAid = data.item?.lastOrNull?.param;
     isLoadPrevious = false;
-    loadingState.value = Success(data.item);
+    if (loadingState.value case Success(:final response)
+        when identical(response, data.item)) {
+      loadingState.refresh();
+    } else {
+      loadingState.value = Success(data.item);
+    }
     return true;
   }
 
