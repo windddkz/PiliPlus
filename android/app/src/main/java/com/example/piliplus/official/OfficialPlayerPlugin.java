@@ -462,6 +462,7 @@ public final class OfficialPlayerPlugin
                 frameKey = nextFrameKey;
                 frameLoad = number(call, "load", 1).longValue();
                 frameRendered = false;
+                if (Boolean.TRUE.equals(call.argument("audioOnly"))) videoFrames.release(frameKey);
                 data.putString("frameKey", frameKey);
                 data.putBoolean("audioOnly", Boolean.TRUE.equals(call.argument("audioOnly")));
                 data.putBoolean("isLive", Boolean.TRUE.equals(call.argument("isLive")));
@@ -723,6 +724,7 @@ public final class OfficialPlayerPlugin
             }
             ui.removeCallbacks(operation.timeout);
             if (!data.getBoolean("ok")) {
+                if (operation.op.equals("open")) videoFrames.release(frameKey);
                 if (operation.op.equals("close")) {
                     pending.put(message.arg1, operation);
                     ui.postDelayed(operation.timeout, 3000);
@@ -748,6 +750,8 @@ public final class OfficialPlayerPlugin
                                     : null);
             }
         } else if (message.what == OfficialPlaybackService.EVENT) {
+            if ("error".equals(data.getString("event"))
+                    && data.getLong("load") == frameLoad) videoFrames.release(frameKey);
             if ("first_video_frame".equals(data.getString("event"))
                     && data.getLong("load") == frameLoad) {
                 frameRendered = true;
@@ -814,6 +818,7 @@ public final class OfficialPlayerPlugin
         }
         long token = session;
         String diagnostic = exitDiagnostic();
+        videoFrames.release(frameKey);
         cancelWaitingOpen(reason, diagnostic);
         if (creating != null) {
             creating.error(reason, "Official process unavailable", diagnostic);

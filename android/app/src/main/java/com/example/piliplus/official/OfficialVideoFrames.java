@@ -37,7 +37,6 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         final SurfaceView surface;
         private final ImageView still;
         private boolean disposed;
-        private final Runnable expire = this::reveal;
         Window(Context context, int id, String key, String windowKey) {
             super(context);
             this.id = id;
@@ -62,11 +61,9 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             if (disposed || bitmap == null) return;
             still.setImageBitmap(bitmap);
             still.setVisibility(VISIBLE);
-            ui.removeCallbacks(expire);
-            ui.postDelayed(expire, 2000);
+            // Slow returns retain this image until a first frame or explicit lifecycle cleanup.
         }
         void reveal() {
-            ui.removeCallbacks(expire);
             still.setImageDrawable(null);
             still.setVisibility(GONE);
         }
