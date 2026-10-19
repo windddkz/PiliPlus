@@ -122,6 +122,7 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_active) VideoHttp.preloadQueue.pause(this);
     final scroll = Scrollable.maybeOf(context)?.position;
     if (!identical(_scroll, scroll)) {
       _scroll?.removeListener(_schedule);
