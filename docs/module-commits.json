@@ -1363,6 +1363,23 @@
         "lib/pages/rcmd/preload_candidates.dart",
         "validation/library_preload_candidates_test.dart"
       ]
+    },
+    {
+      "commit": "684fcd49e51b2d23057329069e888e10bea76bae",
+      "title": "fix: keep hybrid video visible until the root frame takes over",
+      "source_candidate": 374,
+      "files": [
+        "android/app/build.gradle.kts",
+        "android/app/src/main/java/com/example/piliplus/official/FlutterRootFrameHandoff.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialVideoFrames.java",
+        "lib/plugin/pl_player/official_player.dart",
+        "lib/plugin/pl_player/widgets/official_video.dart",
+        "lib/plugin/pl_player/widgets/official_view_controller.dart",
+        "validation/official_player_test.dart",
+        "validation/official_view_controller_test.dart",
+        "validation/root_frame_handoff_test.py"
+      ]
     }
   ]
 }

@@ -584,6 +584,8 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 
 根纹理的更新通知与时间戳可读到新值也存在先后差异。小米14的三次诊断都显示：`onSurfaceTextureUpdated` 内立即调用 `getTimestamp()` 得到旧值，稍后已经变新。原先的保护因而一直等到250ms兜底。373改为在下一次Android动画回调检查，并保留超时和取消清理；同一入口三轮交接等待均值从250.3ms降到35.0ms。这个数字只衡量根层交接，录屏仍有短暂黑区，后续需要继续处理原生窗口撤除与列表呈现的衔接。[E360](research-evidence.json)
 
+374继续追到父层的可见性：窗口与截图都保留住以后，Flutter的后续`onEndFrame`仍会执行`finishFrame(false)`，提前隐藏`FlutterMutatorView`。真机记录中，这个隐藏动作比新根帧接管早41ms。修复同时约束父层隐藏、平台窗口销毁、保留帧释放与播放器关闭；销毁请求早于交接登记时，也会等待显示层进入可清理状态。等待保留250ms上限，Dart控制器另有350ms异常释放保护。普通374在小米14的普通动画、关闭动画各三次返回中，完整录像及交接的全部录制帧均未见整块黑区或旧页闪回。快速30轮功能通过；全入口、旋转和快速录像的完整视觉验收仍需补齐。[E361](research-evidence.json)
+
 
 ## 原始结果报告索引
 
@@ -791,3 +793,4 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 |E358|`execution/20261019-handoff371/RESULTS-PARTIAL.md`|首帧渐变、371受控回归及关闭动画返回黑区|
 |E359|`execution/20261019-reduced372/RESULTS-PARTIAL.md`|372正常返回验证与关闭动画黑区反例|
 |E360|`execution/20261019-root373/RESULTS-PARTIAL.md`|根纹理时间戳延后可见、373修复和短黑区边界|
+|E361|`execution/20261019-handoff374/RESULTS-PARTIAL.md`|父层提前隐藏与窗口释放竞态、374修复及回归边界|
