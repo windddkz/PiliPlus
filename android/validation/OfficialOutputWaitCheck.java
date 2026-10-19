@@ -13,6 +13,10 @@ public final class OfficialOutputWaitCheck {
             releases++;
         }
     }
+    public static final class Renderer {
+        int releases;
+        public void quitExternalRender() { releases++; }
+    }
     private static void check(boolean value) {
         if (!value)
             throw new AssertionError();
@@ -89,7 +93,21 @@ public final class OfficialOutputWaitCheck {
         field(mediaType, "item").set(late, stale);
         consume.invoke(runtime, late, 7L, new Bundle());
         check(stale.releases == 1 && field(type, "awaitingOutput").get(runtime) == null);
+        Renderer renderer = new Renderer();
+        Object renderOutput = new Object();
+        field(type, "externalRenderer").set(runtime, renderer);
+        field(type, "externalOutput").set(runtime, renderOutput);
+        Method retain = type.getDeclaredMethod("release", boolean.class);
+        retain.setAccessible(true);
+        retain.invoke(runtime, true);
+        retain.invoke(runtime, true);
+        check(renderer.releases == 0 && field(type, "externalRenderer").get(runtime) == renderer
+                && field(type, "externalOutput").get(runtime) == renderOutput);
+        runtime.release();
+        runtime.release();
+        check(renderer.releases == 1 && field(type, "externalRenderer").get(runtime) == null
+                && field(type, "externalOutput").get(runtime) == null);
         System.out.println(
-                "Source eligibility, no-window hold, null window, cancel release and late callback passed");
+                "Source eligibility, no-window hold, null window, cancel release late callback, retained renderer and exactly-once release passed");
     }
 }

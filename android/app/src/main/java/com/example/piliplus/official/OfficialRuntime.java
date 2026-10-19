@@ -579,6 +579,8 @@ final class OfficialRuntime {
                     case "first_frame":
                         if (Integer.valueOf(0).equals(args[0])) {
                             releaseRetainedHdrSurface();
+                            if (hdrSurface != null)
+                                releaseExternalRenderer();
                             emit("first_video_frame");
                         }
                         break;
@@ -612,7 +614,8 @@ final class OfficialRuntime {
                         width = (Integer) args[1];
                         height = (Integer) args[2];
                         updateDisplaySize();
-                        if (externalRenderer != null && displayWidth > 0 && displayHeight > 0)
+                        if (externalRenderer != null && hdrSurface == null
+                                && displayWidth > 0 && displayHeight > 0)
                             invoke(externalRenderer, "setVideoSize", displayWidth, displayHeight);
                         if (width > 0 && height > 0 && outputSurface != null)
                             invoke(player, "setSurfaceSize", width, height);
@@ -1694,40 +1697,46 @@ final class OfficialRuntime {
         boolean audioOnly = request.getBoolean("audioOnly", false);
         boolean directHdr = hdr && Build.VERSION.SDK_INT >= 33;
         if (!audioOnly && surface != null && !directHdr) {
-            invoke(cls("tv.danmaku.ijk.media.player.render.core.BiliRenderContext"), "init",
-                    context);
-            cls("tv.danmaku.ijk.media.player.render.IjkExternalRenderThread")
-                    .getField("EXTERNAL_RENDER_TYPE")
-                    .setInt(null, 0);
-            externalRenderer =
-                    construct("tv.danmaku.ijk.media.player.render.IjkExternalRenderThread");
-            invoke(externalRenderer, "setDisableSurfaceAlign", true);
+            if (externalRenderer == null) {
+                invoke(cls("tv.danmaku.ijk.media.player.render.core.BiliRenderContext"), "init",
+                        context);
+                cls("tv.danmaku.ijk.media.player.render.IjkExternalRenderThread")
+                        .getField("EXTERNAL_RENDER_TYPE")
+                        .setInt(null, 0);
+                externalRenderer =
+                        construct("tv.danmaku.ijk.media.player.render.IjkExternalRenderThread");
+                invoke(externalRenderer, "setDisableSurfaceAlign", true);
+                Object render = externalOutput =
+                        construct("tv.danmaku.ijk.media.player.render.output.IJKPlayerExternalRender");
+                invoke(externalRenderer, "setRenderCallback", render);
+                // Preserve the source ratio while Flutter is still laying out its new window.
+                invoke(render, "aspectRatio", request.getBoolean("preserveAspect", true) ? 1 : 2);
+                Object pauseCallback = Proxy.newProxyInstance(loader,
+                        new Class<?>[] {cls(
+                                "tv.danmaku.ijk.media.player.render.IjkExternalRenderThread$GetPlayerPauseStateCallback")},
+                        (proxy, method, args) -> {
+                            switch (method.getName()) {
+                                case "toString":
+                                    return "PiliPlusPlayerPauseState";
+                                case "hashCode":
+                                    return System.identityHashCode(proxy);
+                                case "equals":
+                                    return proxy == args[0];
+                                case "isPlayerPause":
+                                    return !wantedPlaying;
+                                default:
+                                    throw new UnsupportedOperationException(method.getName());
+                            }
+                        });
+                invoke(externalRenderer, "setPlayerPauseStateCallback", pauseCallback);
+            }
+            // A new renderer refreshes zero-sized input to black before its first decoded frame.
+            invoke(externalRenderer, "resetFirstFrame");
+            invoke(externalRenderer, "resetHasCallFirstFrame");
             invoke(externalRenderer, "setDisableFlashBlack", request.getBoolean("preserveOutput"));
-            Object render = externalOutput =
-                    construct("tv.danmaku.ijk.media.player.render.output.IJKPlayerExternalRender");
-            invoke(externalRenderer, "setRenderCallback", render);
-            // Preserve the source ratio while Flutter is still laying out its new window.
-            invoke(render, "aspectRatio", request.getBoolean("preserveAspect", true) ? 1 : 2);
-            Object pauseCallback = Proxy.newProxyInstance(loader,
-                    new Class<?>[] {cls(
-                            "tv.danmaku.ijk.media.player.render.IjkExternalRenderThread$GetPlayerPauseStateCallback")},
-                    (proxy, method, args) -> {
-                        switch (method.getName()) {
-                            case "toString":
-                                return "PiliPlusPlayerPauseState";
-                            case "hashCode":
-                                return System.identityHashCode(proxy);
-                            case "equals":
-                                return proxy == args[0];
-                            case "isPlayerPause":
-                                return !wantedPlaying;
-                            default:
-                                throw new UnsupportedOperationException(method.getName());
-                        }
-                    });
-            invoke(externalRenderer, "setPlayerPauseStateCallback", pauseCallback);
             invoke(externalRenderer, "setAspectRatio", 1, 1);
-            if (!Boolean.TRUE.equals(invoke(externalRenderer, "createWindowSurface", surface)))
+            if (!Boolean.TRUE.equals(invoke(externalRenderer, "isInit"))
+                    && !Boolean.TRUE.equals(invoke(externalRenderer, "createWindowSurface", surface)))
                 throw new IOException("Official output window failed");
             mirror(request);
             Surface decoderSurface = (Surface) invoke(externalRenderer, "getAmcSurface");
@@ -1741,7 +1750,7 @@ final class OfficialRuntime {
             updateHdrSurface();
             invoke(player, "setSurface", hdrSurface.surface);
         }
-        if (externalRenderer != null && displayWidth > 0 && displayHeight > 0)
+        if (externalRenderer != null && !directHdr && displayWidth > 0 && displayHeight > 0)
             invoke(externalRenderer, "setVideoSize", displayWidth, displayHeight);
         if (width > 0 && height > 0 && surface != null)
             invoke(player, "setSurfaceSize", width, height);
@@ -2237,6 +2246,13 @@ final class OfficialRuntime {
     void release() throws Exception {
         release(false);
     }
+    private void releaseExternalRenderer() throws Exception {
+        if (externalRenderer != null) {
+            invoke(externalRenderer, "quitExternalRender");
+            externalRenderer = null;
+            externalOutput = null;
+        }
+    }
     private void release(boolean preserveOutput) throws Exception {
         cancelResourceRefresh();
         ++captureSerial;
@@ -2273,11 +2289,8 @@ final class OfficialRuntime {
             else hdrSurface.close();
             hdrSurface = null;
         }
-        if (externalRenderer != null) {
-            invoke(externalRenderer, "quitExternalRender");
-            externalRenderer = null;
-            externalOutput = null;
-        }
+        if (!preserveOutput)
+            releaseExternalRenderer();
         if (graphActive) {
             JSONObject result = new JSONObject((String) bridge("finishGraphAdapter"));
             graphActive = false;
