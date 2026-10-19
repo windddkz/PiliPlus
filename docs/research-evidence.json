@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-20T07:15:36+08:00",
+  "as_of": "2026-10-20T07:55:28+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5840,12 +5840,22 @@
     {
       "id": "E374",
       "source_ref": "execution/20261020-navigation384/RESULTS-PARTIAL.md",
-      "source_sha256": "f810175dd1c943c6840126018bad03d2c3e4954b1213ea33bfad471686b854c2",
-      "source_bytes": 5210,
+      "source_sha256": "22f3c23f56e1bfd14312afa49ac713cdb0e921235e94865c7c6648874c69ac92",
+      "source_bytes": 5645,
       "title": "384多层导航与快速返回回归",
-      "public_text_sha256": "f810175dd1c943c6840126018bad03d2c3e4954b1213ea33bfad471686b854c2",
+      "public_text_sha256": "22f3c23f56e1bfd14312afa49ac713cdb0e921235e94865c7c6648874c69ac92",
       "redacted": false,
-      "text": "# 384 多层导航与快速返回回归\n\n本轮沿用正常 384，产品提交 b8c62659436437d3c576a4883dcfa39e907c0e39，开始时仓库 HEAD 为 15217ff。安装包 SHA-256 为 09deef08718b88c3a431bf1d53969abc214eea30849b1b67c606a63832445959。设备为已授权的小米 14（7a2fba65），包名 com.example.piliplus.audio.dev。没有修改产品代码、重新构建或上传云盘。\n\n## 三层推荐的恢复行为\n\n`nested384-distinct-five` 保存五轮 A→B→C→B→A 的实际推荐点击、媒体身份、播放状态和录像。A 为 BV1VPBYBVEhy，B 为 BV1zF7W6GExc，C 为 BV1Ac411M7cG，三条均为 1920×1080。A 使用 112 档 AVC，B 使用 112 档 AV1，C 使用 116 档 AV1；音频均为 AAC，A 输出 48 kHz，B、C 输出 44.1 kHz，双声道。原生 AudioTrack 日志记录了扬声器路由。\n\n五轮功能断言全部通过：逐级返回的 BV 正确，OfficialPlayer 持续播放，没有回退或初始定位超时；恢复位置没有超过检查容差的倒退。A 从第一轮开始的 591.429 秒推进到第五轮返回的 642.145 秒，B 第五轮返回为 59.890 秒。原始状态汇总见 `nested384-distinct-five-summary.json`。本组只覆盖同为 16:9 的多页面导航，同页更换不同画幅媒体仍需单独测试。\n\n首轮两个进入和两个返回窗口的 24 张联系表、793 个录制帧已全部审查。封面展开、首帧淡入和返回未见空白黑区、旧整页闪回或强制拉伸。其余四轮共 85 张、2746 帧已经生成联系表，尚未全部审查，五轮整体视觉结果保持待定。`review-*/alignment.json` 依据录屏显示的设备时间与帧 PTS 对齐，仅用于查找画面窗口。\n\n## 快速进入与加载中返回\n\n`rapid384-thirty` 完成首页四个卡片位置交替点击、返回 30 轮，共 60 次输入，最后额外进入第一条视频。计划停留为 20、60、120 ms 交替，实际间隔还包含 adb 命令开销；本轮没有将输入等待值当作物理响应耗时。脚本持续检查自有进程和前台应用，整段没有退出或切到其他应用。\n\n全部 2778 个录制帧、41 张联系表已审查，30 次往返及最后一次持续播放中，未见快照提前撤除造成的整块黑闪、旧详情页整页重现或图片拉伸往返。最后 BV1UjnJ6RERn 为 1080×1920、112 档 AV1/AAC，OfficialPlayer 正常播放到 7.692 秒，44.1 kHz 双声道扬声器输出；采样的 30 个转场快照均已释放图片，包括未等到视频就返回的快照。各轮没有逐一读取完整媒体身份，这组结果用于快速导航及取消行为。\n\n卡片移动期间，图片外侧仍能露出部分黑色播放背景。最终竖屏视频的横向封面会按原比例居中，待真实竖屏画面出现后淡出；留黑与提前撤图造成的黑闪分别记录。源码中的详情页 `videoPlayer` 始终绘制最终尺寸的黑底，`VideoEntryTransition` 只移动上层图片，整页另做滑入，因此图片尚未覆盖的区域可见。后续应对照官方背景层的几何和出现时机验证改善方式，不能直接隐藏真实播放器，导致 Surface 无法准备。\n\n官方参照仍使用 `20261018-official-transition` 的 Story 快照分支：图像和黑色 FrameLayout 分别持有矩形参数，由同一个 ValueAnimator 更新，在预绘制后启动。该分支不是本机官方首页实际启用的路径；现有静态材料可指导分层与几何处理，不能据此认定一加首页的完整实现。\n\n## 竖屏推荐与测试前置条件\n\n第一组 `vertical-nested384-three` 在首次点击前发现源视频已经播放结束，position 与 duration 都为 757.066 秒，按脚本前置条件停止。通过现有深链的 t 参数重新定位后，`vertical-nested384-retry` 完成两轮 A→B→C→B→A：A 为 BV1vwh769Eqq，B 为 BV1TN1KBVEJx，C 为 BV1hz421i76g，实际均为 1080×1920、112 档 AV1/AAC。前两轮返回身份、播放及断点断言通过，录像尚待视觉审查。\n\n第三轮进入 B 后，短片已经播放到 30.208 秒结尾，completed=true、position=duration，触发要求 playing=true 的断言。记录保留在 `r2-B.json` 和 `failed-round.mp4`；这次停止不计作播放故障，也不计作三轮通过。后续多轮夹具应选择有足够剩余时长的推荐视频，完播行为另设判定，避免把自然结束误记为播放器失效。\n\n## 收尾与验证边界\n\n三组自有日志均未检出 FATAL EXCEPTION、Fatal signal、ANR in、native process died 或 unexpected_exit，具体模式和结果见各组 `error-audit.json`。这项检查只覆盖采集日志。测试前后 11 个设置的值及存在状态完全一致，未清除登录或修改用户列表。手机返回桌面，自有媒体会话为 NONE，官方会话仍为 PAUSED，录屏与日志采集已经结束，端口转发为空。\n\n本轮未重新测量帧耗时、迟呈或音画同步。下一步先利用现有录像完成余下多层画面的判断，再补同页跨比例、尚未完成的入口与最终同条件呈现对照；普通快速进退已经取得本版本结果，除非出现新改动或失败，不重复采集同组样本。完整目标保持进行中。\n"
+      "text": "# 384 多层导航与快速返回回归\n\n本轮沿用正常 384，产品提交 b8c62659436437d3c576a4883dcfa39e907c0e39，开始时仓库 HEAD 为 15217ff。安装包 SHA-256 为 09deef08718b88c3a431bf1d53969abc214eea30849b1b67c606a63832445959。设备为已授权的小米 14（7a2fba65），包名 com.example.piliplus.audio.dev。没有修改产品代码、重新构建或上传云盘。\n\n## 三层推荐的恢复行为\n\n`nested384-distinct-five` 保存五轮 A→B→C→B→A 的实际推荐点击、媒体身份、播放状态和录像。A 为 BV1VPBYBVEhy，B 为 BV1zF7W6GExc，C 为 BV1Ac411M7cG，三条均为 1920×1080。A 使用 112 档 AVC，B 使用 112 档 AV1，C 使用 116 档 AV1；音频均为 AAC，A 输出 48 kHz，B、C 输出 44.1 kHz，双声道。原生 AudioTrack 日志记录了扬声器路由。\n\n五轮功能断言全部通过：逐级返回的 BV 正确，OfficialPlayer 持续播放，没有回退或初始定位超时；恢复位置没有超过检查容差的倒退。A 从第一轮开始的 591.429 秒推进到第五轮返回的 642.145 秒，B 第五轮返回为 59.890 秒。原始状态汇总见 `nested384-distinct-five-summary.json`。本组只覆盖同为 16:9 的多页面导航，同页更换不同画幅媒体仍需单独测试。\n\n五轮四个转场窗口合计 109 张联系表、3539 个录制帧已全部审查。前四轮交接未见空白黑底、旧整页闪回或强制拉伸；第五轮返回 A 时，在 `review-4/back-4-3.jpg` 出现约 100ms 黑底及加载指示。录像 PTS 26.3064 秒首次见黑底，26.4062 秒恢复，显示时钟为 06:26:00.582—00.682。native 在 00.668 回报新首帧，之前仍在准备，故本轮视觉验收失败。\n\n返回窗口约在 06:25:58.58 创建，`OfficialVideoFrames.Window.show` 在 2000ms 后无条件撤除旧帧，撤图时刻与黑底对应。直接执行该产品类的可控事件循环检查也复现了超时提前撤图；后续修复与验证见 `execution/20261020-return385`。功能通过与画面交接失败分别保留。`review-*/alignment.json` 依据录屏显示时间与 PTS 对齐，作用为定位审查窗口。\n\n## 快速进入与加载中返回\n\n`rapid384-thirty` 完成首页四个卡片位置交替点击、返回 30 轮，共 60 次输入，最后额外进入第一条视频。计划停留为 20、60、120 ms 交替，实际间隔还包含 adb 命令开销；本轮没有将输入等待值当作物理响应耗时。脚本持续检查自有进程和前台应用，整段没有退出或切到其他应用。\n\n全部 2778 个录制帧、41 张联系表已审查，30 次往返及最后一次持续播放中，未见快照提前撤除造成的整块黑闪、旧详情页整页重现或图片拉伸往返。最后 BV1UjnJ6RERn 为 1080×1920、112 档 AV1/AAC，OfficialPlayer 正常播放到 7.692 秒，44.1 kHz 双声道扬声器输出；采样的 30 个转场快照均已释放图片，包括未等到视频就返回的快照。各轮没有逐一读取完整媒体身份，这组结果用于快速导航及取消行为。\n\n卡片移动期间，图片外侧仍能露出部分黑色播放背景。最终竖屏视频的横向封面会按原比例居中，待真实竖屏画面出现后淡出；留黑与提前撤图造成的黑闪分别记录。源码中的详情页 `videoPlayer` 始终绘制最终尺寸的黑底，`VideoEntryTransition` 只移动上层图片，整页另做滑入，因此图片尚未覆盖的区域可见。后续应对照官方背景层的几何和出现时机验证改善方式，不能直接隐藏真实播放器，导致 Surface 无法准备。\n\n官方参照仍使用 `20261018-official-transition` 的 Story 快照分支：图像和黑色 FrameLayout 分别持有矩形参数，由同一个 ValueAnimator 更新，在预绘制后启动。该分支不是本机官方首页实际启用的路径；现有静态材料可指导分层与几何处理，不能据此认定一加首页的完整实现。\n\n## 竖屏推荐与测试前置条件\n\n第一组 `vertical-nested384-three` 在首次点击前发现源视频已经播放结束，position 与 duration 都为 757.066 秒，按脚本前置条件停止。通过现有深链的 t 参数重新定位后，`vertical-nested384-retry` 完成两轮 A→B→C→B→A：A 为 BV1vwh769Eqq，B 为 BV1TN1KBVEJx，C 为 BV1hz421i76g，实际均为 1080×1920、112 档 AV1/AAC。前两轮返回身份、播放及断点断言通过，录像尚待视觉审查。\n\n第三轮进入 B 后，短片已经播放到 30.208 秒结尾，completed=true、position=duration，触发要求 playing=true 的断言。记录保留在 `r2-B.json` 和 `failed-round.mp4`；这次停止不计作播放故障，也不计作三轮通过。后续多轮夹具应选择有足够剩余时长的推荐视频，完播行为另设判定，避免把自然结束误记为播放器失效。\n\n## 收尾与验证边界\n\n三组自有日志均未检出 FATAL EXCEPTION、Fatal signal、ANR in、native process died 或 unexpected_exit，具体模式和结果见各组 `error-audit.json`。这项检查只覆盖采集日志。测试前后 11 个设置的值及存在状态完全一致，未清除登录或修改用户列表。手机返回桌面，自有媒体会话为 NONE，官方会话仍为 PAUSED，录屏与日志采集已经结束，端口转发为空。\n\n本轮未重新测量帧耗时、迟呈或音画同步。下一步先修复并验证返回留帧超时，再补同页跨比例、尚未完成的入口与最终同条件呈现对照；普通快速进退已经取得本版本结果，除非出现新改动或失败，不重复采集同组样本。完整目标保持进行中。\n"
+    },
+    {
+      "id": "E375",
+      "source_ref": "execution/20261020-return385/RESULTS-PARTIAL.md",
+      "source_sha256": "33f185d84286e68b5ba971066c5562913a424360d700b5f0a3feea07d7ca8c79",
+      "source_bytes": 3919,
+      "title": "返回留帧的首帧交接修复与385验证",
+      "public_text_sha256": "33f185d84286e68b5ba971066c5562913a424360d700b5f0a3feea07d7ca8c79",
+      "redacted": false,
+      "text": "# 返回留帧的首帧交接修复\n\n384 的多层回归在第五轮返回 A（BV1VPBYBVEhy）时出现约 100ms 黑底。原始证据在 E374：播放器画面从录像 PTS 26.3064 秒变黑，到 26.4062 秒恢复；新首帧日志发生于设备时间 06:26:00.668。返回窗口约在 06:25:58.58 创建，旧图的固定 2000ms 超时先于首帧触发。\n\n## 机制与修改\n\nOfficialVideoFrames 原先用两秒超时防止静态画面长期停留，但正常续播准备也可能超过这个时限。产品 c19f16f 移除显示图片的固定超时，继续由匹配 load 的 first_video_frame 事件撤图；播放错误、开片失败、进程死亡和仅音频模式明确清理对应图片。已有重定向、窗口销毁、退出页面、内存压力和配置变化清理继续生效。\n\n图片缓存仍独立于媒体预载池：最多五张，最长边 640 像素，PixelCopy 捕获继续采用 50ms 限制。此次只修改视觉交接，媒体缓存、音频算法、网络和清晰度选择保持原实现。官方同页保留旧画面至新媒体出现的视觉参照见 E370；这里的事件驱动实现是对当前页面生命周期的适配。\n\n## 自动验证\n\n`validation/video_frame_retention_test.py` 执行实际产品类，使用可控 Android 事件循环模拟返回后等待 2500ms。384 在“首帧未到达仍应保留图片”断言失败；385 候选通过，检查同时覆盖首帧撤图、失败清理、重定向、内存压力、迟到截图、窗口释放和五张缓存上限。已有 root_frame_handoff_test.py 的 26 个交接检查通过。\n\n正常385构建242.0秒，APK SHA-256为31182a5bcaac0b663799b3783576336d8efaab5e9078e17b77f4581ec93ea5d6；签名、运行库资源及实际安装整包SHA一致，fresh加载镜像核验通过。三轮返回测试已完成，以下按实际覆盖范围记录。普通 384 原包与 357 回退产物继续保留。完整导航目标仍进行中。\n\n\n## 真机返回验证与交付\n\n小米14上使用 A=BV1VPBYBVEhy（112档AVC、1920×1080、AAC48kHz双声道），推荐 B=BV1zF7W6GExc（112档AV1、1920×1080、AAC44.1kHz双声道），完成三轮 A→B→A。两者均实际 OfficialPlayer，原生 AudioTrack 路由为扬声器。A每轮起点与返回采样为637.108→644.894、649.030→656.709、659.779→667.311秒，身份、播放状态、初始定位与回退检查均通过。\n\n三个返回窗口从输入前0.2秒到输入后4秒，合计11张联系表、443个录制帧全部审查。旧图保留至新视频出现，未见384中的空白黑底，也未见整页重现或比例拉伸。依据录屏时间校准窗口，完整帧清单保存在return385-three/review-manifest.json；本次只对返回窗口做逐帧验收，进入和其他入口仍沿用各版本既有证据。超过两秒的确定性行为由前述产品类回归单独覆盖。\n\n正常包路径为artifacts/piliplus-transition385-20261020/piliplus-transition385-arm64.apk，SHA-256 31182a5bcaac0b663799b3783576336d8efaab5e9078e17b77f4581ec93ea5d6。357源码、相同签名和安装号385的回退包保留于artifacts/piliplus-rollback357-for385-20261020，SHA-256 9bd02b2e73082e7a4079ae29b6230a0f42995648b4512807156074ccc3ab5400；除Manifest安装号外内容与原357一致。\n\n测试前后11项设置值和存在状态一致。手机回桌面，自有及官方媒体均PAUSED；录屏、日志进程和端口转发结束，临时VM凭据清理。Gradle停止，RAM构建目录与四个链接删除，正常/回退APK哈希再验通过。采集的自有日志未检出列明的崩溃、ANR或原生退出模式。第一次设置读取因旧VM凭据已清理且启动日志覆盖而失败，重启自有应用后恢复读取，原失败日志保留。\n\n本轮未云上传，也未重测物理音画同步或帧耗时。卡片外围背景暴露、同页跨比例、其余入口覆盖和最终357/候选同条件呈现对照仍待完成。\n"
     }
   ],
   "current_preload_validation": {
@@ -5888,29 +5898,18 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E374",
-    "version": 384,
-    "source_commit": "b8c62659436437d3c576a4883dcfa39e907c0e39",
-    "normal_apk_sha256": "09deef08718b88c3a431bf1d53969abc214eea30849b1b67c606a63832445959",
-    "status": "partial; SDR renderer retention verified on same-page episodes and mixed-format quality changes",
-    "scope": "Two 112 AV1 episode switches plus return:21 sheets/661 frames fully reviewed, no empty black. SDR AV1 to HDR HEVC to SDR HEVC plus return:20 sheets/663 frames fully reviewed; HDR layer released after returning to SDR. Official backend, AAC 48kHz stereo speaker. New lifecycle check fails with383 Runtime and passes384. Normal384 and11 settings verified restored.",
+    "evidence": "E375",
+    "version": 385,
+    "source_commit": "c19f16fd81bb2bf49dd42dbe428b2abcc723b05e",
+    "normal_apk_sha256": "31182a5bcaac0b663799b3783576336d8efaab5e9078e17b77f4581ec93ea5d6",
+    "status": "partial; 384 return timeout regression fixed and checked on three385 returns",
+    "scope": "Actual frame-owner lifecycle check fails384/passes385;26 handoff checks pass. Three A-B-A returns,11 sheets/443 recorded frames fully reviewed without empty black; AVC/AV1,AAC speaker,official backend,resume correct.11 settings unchanged. Other entrances/cross-aspect/final presentation comparison remain pending.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
     "next": "Finish existing nested recordings review; cross-aspect same-page handoff, uncovered entry paths, background geometry during card expansion, and final comparable presentation measurements remain.",
-    "latest_navigation_validation": {
-      "evidence": "E374",
-      "nested_functional_rounds": 5,
-      "nested_visual_reviewed_rounds": 1,
-      "nested_visual_pending_rounds": 4,
-      "rapid_rounds": 30,
-      "rapid_reviewed_sheets": 41,
-      "rapid_reviewed_frames": 2778,
-      "portrait_functional_rounds": 2,
-      "portrait_visual_reviewed": false,
-      "limitations": "Card expansion exposes part of the final player black background outside the moving thumbnail. Portrait third round stopped at a naturally completed short video."
-    }
+    "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 pending validation. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure remains. Portrait nested2 functional pass, third short video completed; visual review pending."
   }
 }

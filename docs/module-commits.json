@@ -1529,6 +1529,17 @@
         "android/validation/OfficialOutputWaitCheck.java"
       ],
       "validation": "E373"
+    },
+    {
+      "commit": "c19f16fd81bb2bf49dd42dbe428b2abcc723b05e",
+      "title": "fix(player): retain return frame until playback handoff completes",
+      "source_candidate": 385,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialVideoFrames.java",
+        "validation/video_frame_retention_test.py"
+      ],
+      "validation": "E375"
     }
   ]
 }
