@@ -440,7 +440,10 @@ class VideoDetailController extends GetxController
         this.isVertical.value = isVertical;
         double videoHeight = isVertical ? maxVideoHeight : minVideoHeight;
         if (this.videoHeight != videoHeight) {
-          if (videoHeight > this.videoHeight) {
+          final expanding = videoHeight > this.videoHeight;
+          // forward(from:) notifies height listeners synchronously.
+          this.videoHeight = videoHeight;
+          if (expanding) {
             // current minVideoHeight
             if (_needAnimOnDimensionChanged(isVertical)) {
               isExpanding = true;
@@ -448,14 +451,12 @@ class VideoDetailController extends GetxController
                 from: (minVideoHeight - scrollCtr.offset) / maxVideoHeight,
               );
             }
-            this.videoHeight = maxVideoHeight;
           } else {
             // current maxVideoHeight
             final currentHeight = (maxVideoHeight - scrollCtr.offset)
                 .toPrecision(2);
             double minVideoHeightPrecise = minVideoHeight.toPrecision(2);
             if (currentHeight == minVideoHeightPrecise) {
-              this.videoHeight = minVideoHeight;
               if (_needAnimOnDimensionChanged(isVertical)) {
                 isExpanding = true;
                 animationController.forward(from: 1);
@@ -468,7 +469,6 @@ class VideoDetailController extends GetxController
                   from: currentHeight / minVideoHeight,
                 );
               }
-              this.videoHeight = minVideoHeight;
             } else {
               // collapse
               if (_needAnimOnDimensionChanged(isVertical)) {
@@ -477,7 +477,6 @@ class VideoDetailController extends GetxController
                   from: scrollCtr.offset / (maxVideoHeight - minVideoHeight),
                 );
               }
-              this.videoHeight = minVideoHeight;
             }
           }
         }
