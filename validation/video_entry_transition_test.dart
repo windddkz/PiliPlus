@@ -12,6 +12,7 @@ void main() {
     'late-target',
     'timeout',
     'cancel',
+    'cancel-loading',
     'cancel-handoff',
     'rotate',
   ]) {
@@ -126,8 +127,25 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 40));
         }
-        if (mode == 'cancel' || mode == 'cancel-handoff') {
+        if (mode == 'cancel-loading') {
+          await tester.pump(const Duration(milliseconds: 1800));
+        }
+        if (mode == 'cancel' ||
+            mode == 'cancel-loading' ||
+            mode == 'cancel-handoff') {
+          final imageSize = tester.getSize(find.byType(RawImage));
           Get.back<dynamic>(result: 42);
+          if (mode != 'cancel-handoff') {
+            await tester.pump();
+            await tester.pump(
+              Duration(milliseconds: mode == 'cancel-loading' ? 160 : 40),
+            );
+            expect(find.byType(RawImage), findsOneWidget);
+            final returningSize = tester.getSize(find.byType(RawImage));
+            expect(returningSize.width, closeTo(imageSize.width, 1e-6));
+            expect(returningSize.height, closeTo(imageSize.height, 1e-6));
+            expect(snapshot.image, isNotNull);
+          }
         }
         if (mode == 'rotate') {
           tester.view.physicalSize =
@@ -140,7 +158,9 @@ void main() {
         expect(find.byType(RawImage), findsNothing);
         expect(snapshot.image, isNull);
         snapshot.revealVideo(); // Late callbacks after cancellation/release are harmless.
-        if (mode != 'cancel' && mode != 'cancel-handoff') {
+        if (mode != 'cancel' &&
+            mode != 'cancel-loading' &&
+            mode != 'cancel-handoff') {
           expect(
             find.byWidgetPredicate(
               (widget) => widget is ColoredBox && widget.color == Colors.green,

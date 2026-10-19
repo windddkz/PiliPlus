@@ -84,6 +84,7 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
   Rect? _target;
   bool _finished = false;
   bool _revealing = false;
+  double? _returnProgress;
   Timer? _handoffTimeout;
 
   @override
@@ -113,8 +114,11 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
   }
 
   void _statusChanged(AnimationStatus status) {
-    if (status == AnimationStatus.reverse ||
-        status == AnimationStatus.dismissed) {
+    if (status == AnimationStatus.reverse) {
+      // Keep the loading image with the departing page until it is off screen.
+      _returnProgress = widget.animation.value;
+      _handoffTimeout?.cancel();
+    } else if (status == AnimationStatus.dismissed) {
       if (!_finished) setState(_finish);
     } else if (status == AnimationStatus.completed &&
         widget.snapshot.videoReady) {
@@ -150,7 +154,9 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
         _target =
             root.globalToLocal(target.localToGlobal(Offset.zero)) & target.size;
       }
-      final t = Curves.easeInOutCubic.transform(widget.animation.value);
+      final t = Curves.easeInOutCubic.transform(
+        _returnProgress ?? widget.animation.value,
+      );
       final image = snapshot.image;
       final begin = root is RenderBox && root.hasSize
           ? root.globalToLocal(snapshot.rect.topLeft) & snapshot.rect.size
