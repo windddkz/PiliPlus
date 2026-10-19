@@ -1,10 +1,47 @@
 import com.android.build.gradle.internal.api.ApkVariantOutputImpl
 import org.jetbrains.kotlin.konan.properties.Properties
+import com.android.build.api.instrumentation.*
+import org.objectweb.asm.*
 
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Flutter's hybrid return callback reports the previous surface's first frame.
+abstract class RootFrameVisitor : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) =
+        classData.className == "io.flutter.embedding.android.FlutterView"
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor =
+        object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            var replaced = 0
+            override fun visitMethod(access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?): MethodVisitor {
+                val visitor = super.visitMethod(access, name, descriptor, signature, exceptions)
+                if (name != "revertImageView" || descriptor != "(Ljava/lang/Runnable;)V") return visitor
+                return object : MethodVisitor(Opcodes.ASM9, visitor) {
+                    override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+                        if (opcode == Opcodes.INVOKEVIRTUAL && owner == "io/flutter/embedding/engine/renderer/FlutterRenderer" && name == "addIsDisplayingFlutterUiListener" && descriptor == "(Lio/flutter/embedding/engine/renderer/FlutterUiDisplayListener;)V") {
+                            replaced++
+                            super.visitVarInsn(Opcodes.ALOAD, 0)
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "com/example/piliplus/official/FlutterRootFrameHandoff", "awaitFrame", "(Lio/flutter/embedding/engine/renderer/FlutterRenderer;Lio/flutter/embedding/engine/renderer/FlutterUiDisplayListener;Lio/flutter/embedding/android/FlutterView;)V", false)
+                        } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+                    }
+                }
+            }
+            override fun visitEnd() {
+                check(replaced == 1) { "Flutter root handoff changed; review the SDK before building" }
+                super.visitEnd()
+            }
+        }
+}
+
+if (providers.gradleProperty("officialAudio").isPresent) {
+    androidComponents.onVariants { variant ->
+        variant.instrumentation.transformClassesWith(RootFrameVisitor::class.java, InstrumentationScope.ALL) {}
+        variant.instrumentation.setAsmFramesComputationMode(FramesComputationMode.COMPUTE_FRAMES_FOR_INSTRUMENTED_METHODS)
+    }
 }
 
 val agpMajorVersion = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION
