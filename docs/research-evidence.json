@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-19T14:52:59+08:00",
+  "as_of": "2026-10-19T15:34:20+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5666,6 +5666,16 @@
       "public_text_sha256": "699366ee313596cb77ff860a77ceb090e5de5586537c7eafb847a9bd9ba2d36c",
       "redacted": false,
       "text": "# 入口覆盖、三层返回与369呈现对照\n\n## 范围与实现\n\n小米14（7a2fba65），ARM64/profile，官方9.14播放运行库，普通Skia/TextureView。369继承367根纹理交接、368缓存尺寸复用和既有双向路由，本轮仅补SearchArchiveGrpc、MemberCoinLikeItem、SubVideoCardH、MusicVideoCardH的来源封面，提交0f6dbd3。新增RepaintBoundary包住已绘制图片，沿用entryCoverKey；三条异步cid解析路径增加mounted检查。16项路由/列表测试和四文件静态检查通过。\n\n列表替换渐变仍是构建中的未提交模块：旧列表80ms淡出，新列表120ms淡入；同一列表分页追加直接更新，过期列表暂停输入与预载所有权。它已在多个入口和本轮多层导航中运行，完整入口验收继续。\n\n## 单入口回归\n\n| 版本与入口 | 视频 | 轮次与结果 |\n|---|---|---|\n| 368全局搜索K | BV1Lb411F7UJ | 3轮身份、官方后端、连续进度、返回位置通过 |\n| 368UP投稿 | BV1LpMJ6BE4s | 同上3轮 |\n| 368UP主页 | BV1LpMJ6BE4s | 同上3轮，断点继续增长 |\n| 368UP合集 | BV1Ee4y197NE | 同上3轮 |\n| 369UP站内搜索n5 | BV1LpMJ6BE4s | 同上3轮 |\n\n每组window2/4/6共15个返回窗口逐帧检查，未见旧详情页闪回。369站内搜索首轮window0以及368全局搜索首轮window1检查过卡片入场，其余入场窗口保留待审。原始状态、录像和窗口索引位于对应场景子目录，汇总见entry-results.json。UP站内搜索补齐了动画来源，但该GRPC列表尚未接VideoPreloadScope；两种覆盖分别记录。\n\n## 三种素材五轮逐级返回\n\nA为BV1VPBYBVEhy（1920×1080），B为BV1yZti67Ep3（1920×1080），C为BV1Exen61E7A（1728×1080）。从A的真实推荐卡片进入B，再从B的推荐卡片进入C，依次系统返回B、A，重复五轮。各轮均以实际BV、OfficialPlayer、playing及恢复位置断言，三层素材互不相同；A从115.070s推进到166.908s，B每轮恢复后11.152s至59.389s。全部五轮通过，原始状态及五份录像在nested369-distinct-five。\n\n十个返回窗口、首轮与末轮四个进入窗口逐帧检查，窗口滑动期间保留相应画面，未见整块黑区或旧整页闪回。中间三轮的六个进入窗口还未逐帧复核。当前录像显示返回后仍会短暂显示离开前保存的静态画面及加载提示，直到续播；这是本轮保留的呈现行为，整体连续性仍需后续验收。summary.json区分功能断言和视觉审查范围。\n\n## 357与369同入口对照\n\n固定UP 20763118站内搜索gtx980的唯一结果BV1VPBYBVEhy。两包同签名、同安装号369，357对照只改原357的Manifest安装号；均使用profile、同账号/Wi-Fi/显示设置、1080p AVC及AAC。每组先预热，再十次进入及返回，采集顺序为369→357，结束恢复369。断点自然推进，并非相同媒体时间；此视频画面及网络状态也会随时间变化。系统thermalservice前后均报告状态0，其温度字段为缓存值。\n\n每个窗口200ms，进入取触摸分发后的首个Flutter Frame，返回取navigation回调后的首个Frame。Dart单调时钟经Perfetto clock_snapshot转换到系统时间；369偏移离散0ns，357为209ns，系统trace无记录错误。范围包括开始对齐约一帧的不确定性。\n\n| 版本/方向 | Flutter生成帧合计 | 平均raster耗时 | 根窗口实际帧/迟呈 |\n|---|---:|---:|---:|\n| 357进入 | 117 | 7.52ms | 85 / 16 |\n| 369进入 | 112 | 4.21ms | 70 / 9 |\n| 357返回 | 126 | 10.54ms | 102 / 26 |\n| 369返回 | 124 | 4.85ms | 111 / 0 |\n\n返回样本在保持生成帧数接近的同时降低了绘制耗时和迟呈。进入样本绘制耗时降低，但根窗口呈现数也少了，仍无法从这组数据得出整体帧率提高的结论。根TX在混合合成窗口切换时只覆盖部分输出，显示合成还包括视频和系统层。显示FrameTimeline分别为357进入87（迟呈7/丢弃2）、返回100（迟呈0/丢弃3）；369进入72（迟呈2/丢弃1）、返回107（迟呈0/丢弃0）。这些数值均不是独立Flutter图像的物理扫描帧率，更不能宣称达到120fps。组件效果也未做单因素拆分。\n\n有效文件在perf369-valid、perf357-valid及对应-return目录，matched-performance.json保存汇总。第一次perf369的Dart十轮有效，但脚本等待时长小于Perfetto采集长度，提前结束导致系统trace为零字节；该失败原样保留，修正等待后重新采集一次。\n\n## 产物与剩余工作\n\n普通369 APK SHA256为512e61d74829dae5775fc9fa74e0088ba1ec9bdb8252f9ad05b4af5fa5048098；357代码/安装号369回退包为59ec5bc473c1a95233e779c843f5b08b1e0e92d9e0bb02fcfff8f3dbd8415147。打包运行资产、签名、首次安装及恢复后设备整包核验通过，11项设置在候选、对照、恢复后三次一致。源码封存以6c7bc48为基点，source369-final.patch与untracked归档记录完整构建树。运行镜像与收尾见runtime369-verified.json和final-cleanup.json。\n\n剩余包括冷入口竖片的异步尺寸变化、未覆盖入口和列表替换、动画禁用/横竖切换/可用手势等边界，以及中间三轮进入录像。下载和私信分享卡片仍只有共用路由替代过渡，来源图片接线待处理；没有修改用户列表或发送消息。HDR+FLAC素材BV188JY68EhU在旧359也停播的独立问题继续保留。当前为已安装候选，尚未全目标验收，未上传云盘。\n"
+    },
+    {
+      "id": "E357",
+      "source_ref": "execution/20261019-geometry370/RESULTS-PARTIAL.md",
+      "source_sha256": "7365da389d90c3f808d3918826e14deaa975d4925fe9474f5b715152addd289b",
+      "source_bytes": 4068,
+      "title": "视频高度动画与370验证范围",
+      "public_text_sha256": "7365da389d90c3f808d3918826e14deaa975d4925fe9474f5b715152addd289b",
+      "redacted": false,
+      "text": "# 视频高度动画与370验证范围\n\n## 根因与修复\n\n`VideoDetailController._setVideoHeight` 在启动动画之后才写入目标 `videoHeight`。Flutter 的 `AnimationController.forward(from:)` 会同步通知监听者，`_calcAnimHeight` 因而用旧高度计算首个值。在真实控制器测试中，横向窗口225扩展到578.5时，旧代码首个高度为87.51080380293864，出现先缩后放。`geometry-before-valid.log` 保留失败；最早一次测试缺少 Hive localCache 初始化，属于夹具故障，另存于 `geometry-before.log`。\n\n提交8200c49将目标高度赋值移到启动动画前，保持原来的分支、曲线和滚动处理。测试通过真实 `initFileSource` 调用在线与本地共用的尺寸方法，覆盖展开、收起及滚动位置0、100、353.5、400的五种组合，检查首值、终值、单调性和释放。收起from=0时首次刷新在首个tick发生，夹具补一次pump后验证；未据此修改产品。五个尺寸用例与入场、路由测试共14项通过，2文件静态检查通过，见 `geometry-combined-fixed.log`、`analyze.log`。\n\n官方参照仍为E347/E355：有尺寸信息的官方Story分支传入宽高，在预绘制后确定插值目标。本修复解决同步回调读到旧目标的独立错误；固定入场快照的目标矩形保持现有策略。\n\n## 小米14真实回归\n\n正常370，设备7a2fba65，包名com.example.piliplus.audio.dev，官方后端。观看记录中的竖屏素材BV1vwh769Eqq三轮进入、连续播放、返回和再次进入均通过身份与进度断言；进度约4.7→10.5、15.622→21.75、26.925→32.795秒。各轮initialVertical=true、窗口高578.5、媒体1080×1920。录屏及状态见 `history-portrait370/`，进入窗口1/5/8与返回窗口4/7/10已审查，未见反向缩高、旧整页闪回或不等比拉伸。横向封面居中留黑后切到竖向视频仍有明显的内容切换，完整交接体验仍待改进。\n\n这三轮均已有尺寸缓存，覆盖的是修复后的常规回归。此前369深链观察也带initialVertical=true；源码 `AppScheme.videoPush` 先获取dimension，不能作为未知尺寸样本。为构造缓存未命中，曾尝试通过自有进程VM清空临时播放地址Map，profile AOT拒绝反射调用clear，点击未执行，失败保存在 `cold-metadata370/fixture.log`。未修改持久设置、登录和用户清单；冷未知尺寸的真实交接仍待验证。后续应采用可重复的缓存未命中入口或明确隔离的测试夹具，避免重复该反射方法。\n\n369三素材五轮剩余六个进入窗口已补审，至此十个进入、十个返回窗口审查齐全；这些窗口未见整块黑区、旧整页闪回或非等比拉伸。新增审查单独写入 `nested369-review-completion.json`，原始369报告和录像保持原样。推荐列表请求期间仍会显示骨架占位。\n\n## 产物与剩余工作\n\n正常370 APK SHA256：`4b61ab8bc9eda2dcc5433848d08024c792676a10e0b95ae544bfbafe082ba4eb`，设备整包校验一致。357代码、安装号370的回退包SHA256：`ca845897eb1e8d593287dfbf27b75618bce1c9486eaaaf1e228d4654e502a760`。构建日志、签名与运行资产清单、源码补丁和未跟踪文件归档均保存在本目录。两包位于项目artifacts目录，本轮未上传云盘。\n\n全入口双向转场目标继续进行：冷未知尺寸、不同封面与视频构图交接、剩余有数据入口、旋转和关闭动画等边界仍待补齐。列表渐变及部分来源卡片模块继续保留在工作树，尚未完成模块提交。本次未调整音视频解码算法、时钟或预载容量。\n\n运行镜像重新启动核验通过，11项设置的原值及键是否存在均保持；手机已回桌面，自有采集、端口转发和VM临时凭据清理。仅删除build/app与.dart_tool/flutter_build约1.94GB逻辑缓存，正常/回退产物哈希复核通过。当前磁盘可用2822307840字节，见runtime370-verified.json、settings-preserved370.json、final-cleanup.json和build-cache-cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -5708,12 +5718,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "source_ref": "execution/20261019-matrix368/RESULTS-PARTIAL.md",
-    "version": 369,
-    "source_commit": "0f6dbd3",
-    "source_snapshot_base": "6c7bc48",
-    "normal_apk_sha256": "512e61d74829dae5775fc9fa74e0088ba1ec9bdb8252f9ad05b4af5fa5048098",
-    "status": "candidate; all-entry acceptance pending",
-    "scope": "368 search/member posts/home/series3 each;369 member search3;15 return windows reviewed.369 three distinct assets nested5 identity/progress passed,10 return windows and first/last entry windows reviewed. Matched357/369 enter+return10 each captured: return root late26/102 vs0/111; enter root count lower, no overall FPS gain claimed. Cold geometry, remaining entries and disabled/rotation/gesture boundaries pending."
+    "source_ref": "execution/20261019-geometry370/RESULTS-PARTIAL.md",
+    "version": 370,
+    "source_commit": "8200c49",
+    "source_snapshot_base": "29a6260",
+    "normal_apk_sha256": "4b61ab8bc9eda2dcc5433848d08024c792676a10e0b95ae544bfbafe082ba4eb",
+    "status": "partial; installed and locally verified; full goal remains active",
+    "scope": "E357: target height assignment before synchronous animation listeners; five geometry cases and entry/route tests 14 total. Xiaomi14 portrait history three rounds cached dimensions passed. E356 remaining six entry windows reviewed. Cold unknown geometry and full entry/boundary coverage pending."
   }
 }

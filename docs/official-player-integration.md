@@ -570,6 +570,12 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 
 后续原则是优先查官方业务和底层真实实现，再选择复用、移植或适配；修改应落在共享根因，保留失败/取消/迟到/释放边界。局部指标接近、加载成功或一条视频通过，都不能缩小原目标。当前 fork 提供可审阅、可本地构建的研究实现及证据交接，整体验收范围以未完成清单为准。
 
+## 异步尺寸更新的动画顺序
+
+视频尺寸晚于页面布局到达时，播放区可能需要从横向高度扩到竖向高度。旧实现先调用 `AnimationController.forward(from:)`，再写入目标高度；同步监听回调会用旧高度计算第一步。真实控制器回归中，225扩到578.5的首值却是87.51，解释了先缩后放的异常。370将目标赋值前移，五种高度与滚动组合以及入场、路由共14项测试通过，修复位于 `lib/pages/video/controller.dart`，回归位于 `validation/video_geometry_test.dart`。[E357](research-evidence.json)
+
+小米14上同一竖片从观看记录进入、返回、再进入三轮，官方后端、断点和高度正常。各轮已有尺寸缓存；冷未知尺寸的交接仍待验证。录屏还能看见横向封面切换为竖向视频的内容变化，后续需继续处理这一衔接。369三素材五轮中剩余六个进入窗口也已补审，十个进入及十个返回窗口均已检查。
+
 ## 原始结果报告索引
 
 以下条目均可在 [研究证据库](research-evidence.json) 按编号检索全文和 SHA；路径是原研究工作区 source_ref，不是本 fork 内文件。失败、撤回和诊断轮仍保留，不计作成功交付。跨主题证据可从另一份指南索引检索。
@@ -772,3 +778,4 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 |E354|`execution/20261019-entrymatrix364/RETURN-INVESTIGATION.md`|返回旧页闪回、根纹理交接及367验证边界|
 |E355|`execution/20261019-geometry368/RESULTS.md`|缓存尺寸复用、官方竖屏对照及368回归范围|
 |E356|`execution/20261019-matrix368/RESULTS-PARTIAL.md`|扩展入口、三素材五轮与357/369同视频呈现对照|
+|E357|`execution/20261019-geometry370/RESULTS-PARTIAL.md`|目标高度赋值顺序修复、370竖屏回归及剩余交接问题|
