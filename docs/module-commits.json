@@ -1433,12 +1433,41 @@
     {
       "commit": "344bc705f8cc7741af64efe526834c0316942d89",
       "title": "fix: preserve upload list identity when loading adjacent pages",
-      "source_candidate": null,
+      "source_candidate": 376,
       "files": [
         "lib/pages/member_video/controller.dart",
         "validation/member_video_pagination_test.dart"
       ],
-      "validation": "E363"
+      "validation": "E363/E364"
+    },
+    {
+      "commit": "195c8ea67b960679363075ce6bfd9679ffd794dc",
+      "title": "fix(navigation): preserve source cards through PGC and course redirects",
+      "source_candidate": 377,
+      "files": [
+        "lib/common/widgets/video_card/video_card_h.dart",
+        "lib/common/widgets/video_card/video_card_v.dart",
+        "lib/pages/dynamics/widgets/module_panel.dart",
+        "lib/pages/fav/pgc/widget/item.dart",
+        "lib/pages/fav_detail/widget/fav_video_card.dart",
+        "lib/pages/history/widgets/item.dart",
+        "lib/pages/later/widgets/video_card_h_later.dart",
+        "lib/pages/member_cheese/widgets/item.dart",
+        "lib/pages/member_coin_arc/widgets/item.dart",
+        "lib/pages/member_home/widgets/video_card_v_member_home.dart",
+        "lib/pages/member_pgc/widgets/pgc_card_v_member_pgc.dart",
+        "lib/pages/member_search/child/widgets/search_archive_grpc.dart",
+        "lib/pages/member_video/widgets/video_card_h_member_video.dart",
+        "lib/pages/pgc/widgets/pgc_card_v.dart",
+        "lib/pages/pgc/widgets/pgc_card_v_timeline.dart",
+        "lib/pages/pgc_index/widgets/pgc_card_v_pgc_index.dart",
+        "lib/pages/rank/zone/widget/pgc_rank_item.dart",
+        "lib/pages/search_panel/pgc/widgets/item.dart",
+        "lib/pages/whisper_detail/widget/chat_item.dart",
+        "lib/utils/page_utils.dart",
+        "validation/pgc_entry_navigation_test.dart"
+      ],
+      "validation": "E365"
     }
   ]
 }

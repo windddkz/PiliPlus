@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-19T20:50:12+08:00",
+  "as_of": "2026-10-19T22:17:02+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5736,6 +5736,26 @@
       "public_text_sha256": "6d275153a83be5ea6629b4a4d96f32f6e31da01604fb3a1ed703c1cffb57fe2e",
       "redacted": false,
       "text": "# 列表替换、分页与分区转场验证\n\n## 列表更新规则\n\n视频列表使用同一个 `SliverContentTransition` 处理整批替换：旧内容用80ms淡出，再用120ms显示最新一批内容。淡出期间旧列表停止接收点击，其预载作用域随 `TickerMode` 失活并暂停调度；原有预载池继续按既有规则保留数据。连续到达的响应只显示最新一批。系统减少动态效果或应用关闭动画时，内容直接更新。\n\n分页使用已有列表对象追加数据，组件因此保持当前可见列表，避免加载下一页时整页淡出。组件测试覆盖分页立即更新、响应被更新响应取代、旧列表点击拦截、动画失活、取消替换、销毁和减少动态效果。\n\n本轮审查发现 `MemberVideoCtr.customHandleResponse` 是共用分页规则的例外：它把旧内容插入新的响应列表，追加和补前页都会改变对象身份，触发整页渐变。修复沿用 `CommonListController` 的原地合并方式，更新后继续发布原列表；真正刷新仍替换列表。三项真实控制器测试在旧代码的身份断言处失败，修复后通过，同时核对顺序、首尾游标、空尾页和刷新行为。第一次夹具遗漏模型必需的title字段造成解析失败，记录为测试工具错误，随后修正夹具才取得有效对照。\n\n继续审查发现 `Success` 按响应列表相等性比较，原地合并后再次赋值会被Rx过滤，导致界面收不到更新。新增订阅者测试确认旧写法没有通知；改为原列表合并后调用 `loadingState.refresh()`，真正刷新则发布新的 `Success`。修复后控制器与组件共7项测试通过；26个相关Dart文件静态检查通过，最终通知修复涉及的4个文件再次检查通过。第一次静态检查提示测试代码的级联写法和弃用API，已修正并重跑。证据为本目录的 `pagination-before-valid.log`、`pagination-notify-before.log`、`pagination-notify-final.log`、`analyze-final.log`、`analyze-pagination-final.log` 和 `analyze-files.json`。投稿分页修复尚未重新构建和真机验证，夸克375包保持原文件。\n\n## 模块提交\n\n| 提交 | 范围 | 交付状态 |\n|---|---|---|\n| `55a3aae` | 共用列表渐变、失活预载暂停及组件测试 | 产品代码已包含在375；本轮补充失活断言 |\n| `64e19c5` | 推荐、热门/分区、搜索、历史、收藏、UP、稍后再看等列表接入，以及自定义卡片来源参数 | 已包含在375，此次完成独立提交 |\n| `344bc70` | UP投稿相邻分页保持列表身份及控制器测试 | 新源码修复，待下一候选包真机验证 |\n\n卡片接线保留原来的视频、番剧和课程分流。带异步cid查询的入口先记录来源上下文，查询结束时若卡片已卸载便取消迟到导航。相应调用者已一并检查，源码工作树在三个提交后保持干净。\n\n## 分区入口\n\n小米14、正常375、视频 `BV1fZJ26mEiY`，实际为官方后端、112档AV1视频及30280 AAC音轨、扬声器输出。全站分区第一条卡片完成三轮进入、连续播放与系统返回，播放状态的六个采样点分别约4.154、9.597、14.961、20.540、25.560、31.393秒。三次返回均恢复同一列表卡片，预载作用域恢复为分区列表。\n\n`zone-rounds`保存状态、日志、输入顺序和录屏。六个转场窗口及两个进入后续窗口已检查，三个返回窗口未见旧整页闪回或整块播放区域露黑，进入窗口保持图片比例。后续窗口可见快照淡出；首轮快照在1.6秒时仍显示，完整首画交接的时间尚待补审。录屏用于观察画面连续性；帧率比较仍引用E356的同条件系统呈现结果。\n\n## 页面返回与系统手势\n\n`boundary-rounds`的前两轮分别使用播放器左上角返回按钮和小米系统侧滑返回；两轮均恢复原分区列表，官方播放状态与进度有效。对应 `window-2.jpg` 和 `window-4.jpg` 已逐录制帧检查，未见旧整页闪回或整块露黑。系统 `force_fsg_nav_bar` 当时为1，测试沿用原值。\n\n第三轮点击全屏后，运行状态仍为竖屏。另一次尝试同时遇到素材播放结束，完整失败证据保留在 `rotation-rounds`。后续只读检查显示 `_fsProcessing=false`、`isFullScreen=false`，尚未确认点击是否到达全屏回调。旋转仍列为未通过验证，下一步需要对齐触控、控件可见期与全屏回调，避免直接修改播放器。两次未触发全屏的尝试均未计入旋转覆盖。\n\n## 当前边界\n\n手机继续保留已核验的正常375及既有用户设置，本轮未上传新包。动态三轮证据仍在 `execution/20261019-handoff374/dynamic375-rounds`，前期其他入口、五轮多层详情和357/369各十轮对照保留原结论。稍后再看当前空列表/重试状态尚缺有效素材；下载、私信、PGC及同页合集仍需逐项补齐分类或数据条件。未知尺寸的横转竖分段观感继续保留，整体目标仍在进行。\n"
+    },
+    {
+      "id": "E364",
+      "source_ref": "execution/20261019-controls376/RESULTS-PARTIAL.md",
+      "source_sha256": "75ef24b264f896b37f62923ff5e52149bb6c176557fcd1470209714551f96514",
+      "source_bytes": 2992,
+      "title": "分页连续性与横竖屏操作验证",
+      "public_text_sha256": "75ef24b264f896b37f62923ff5e52149bb6c176557fcd1470209714551f96514",
+      "redacted": false,
+      "text": "# 分页连续性与横竖屏操作验证\n\n正常376以222e33c构建，包含344bc70的UP分页修复；与375相同签名、包名和官方运行库。APK、实际安装文件和新启动进程的运行镜像已分别核验，SHA256为5baec1b5dd805bab477b22209522b2cad474e50c114453f090bddc655c9cb6ad。同安装号的357回退包保留在artifacts/piliplus-rollback357-for376-20261019，SHA256为42344510627af80d218894fa1b14481b85074e07d8726de755e88e7326487665。\n\n## 全屏输入时序\n\n此前自动点击全屏没有生效，原因已定位到测试脚本：显示控制栏后抓取UI层级，再点击按钮，间隔达到3.468秒，控制栏已经自动隐藏。诊断日志表明第二次点击落到视频背景，未调用全屏按钮。改为取消旧触摸状态、显示控制栏后约491毫秒直接点击已核实的按钮位置，按钮与全屏入口回调均出现，设备切到横屏。诊断包只用于定位，三个临时日志点均已从正常376中移除，并检查了成包AOT内容。\n\n正常376使用BV1sq94BnEPn，实际官方内核、120档4K AV1、30280 AAC及扬声器输出，完成三轮进入、横屏、返回竖屏及返回首页。播放位置逐轮从4.465秒增长到40.101秒，三次列表返回窗口均保持视频直到页面离场。旋转期间仍需保留一个视觉反例：第三轮返回竖屏前出现短暂灰色矩形，其来源尚待对照系统旋转合成和原生窗口交接。首轮横屏窗口还需补审尾段。功能通过与旋转视觉验收分别记录，详见normal-rotation/visual-review.json。\n\n## UP投稿分页与返回位置\n\nUP20763118投稿列表经四次滚动从20条增加到39条。最终page=2、isLoading=false，原有20条顺序保留，新条目实际出现在界面。分页窗口显示新增行追加，已有行继续显示；封面图片自身的加载渐变仍按原组件处理。AOT读取的identityHashCode为0，不能据此认定列表对象相同；列表身份和通知契约由控制器测试证明。\n\n在新增的BV1Dp421S7b7卡片上完成三轮进入、连续播放和返回。实际使用OfficialPlayer，六次状态采样的播放位置为4.851、9.486、15.119、20.477、25.961、31.585秒。三次返回后卡片边界均为[0,2376][1200,2670]，与入场前一致。六个转场窗口已按全部录制帧检查，返回未见旧整页闪回或整个播放区域露黑。入场图片从底部向播放区域移动时，仍能看见上方部分加载区域；此结果用于确认比例和返回连续性，完整首画遮盖另作判断。\n\n## 状态与限制\n\n本轮设置的值和存在性与375收尾的11项基线一致，证据settings-final.json。正常376及其回退包保留本地；本轮没有云盘上传。PGC/PUGV入口审计发现中转函数未传递entryCoverKey，相关补齐转入下一候选。此前未知尺寸变化、独立HDR+FLAC停播和部分入口缺数据仍保留。录屏窗口证据不能替代物理显示帧率或末端音画同步测量。\n"
+    },
+    {
+      "id": "E365",
+      "source_ref": "execution/20261019-pgc377/RESULTS-PARTIAL.md",
+      "source_sha256": "47c96559d74f43c7debc2a8237b63bbb254cdb03f10cae5485ffdbc0cea011d5",
+      "source_bytes": 6117,
+      "title": "番剧与课程来源卡片接入及首帧交接缺口",
+      "public_text_sha256": "47c96559d74f43c7debc2a8237b63bbb254cdb03f10cae5485ffdbc0cea011d5",
+      "redacted": false,
+      "text": "# 番剧与课程来源卡片接入及首帧交接缺口\n\n## 实现与验证范围\n\n提交195c8ea将既有视频卡片转场扩展到PGC/PUGV入口。原来这些入口先查询剧集或课程信息，再调用toVideoPage，中间没有传递entryCoverKey，因此即使用户点击的是有效封面，也只能使用普通滑入。现在URI解析、正片、附加章节和课程分支均将来源key传到共用入口；最终捕获仍由VideoEntrySnapshot执行，按当前可见范围、Android平台和减少动态效果设置判断是否使用快照。失效图片继续使用替代转场。\n\n接线覆盖首页横竖卡片、动态及活动卡片、历史、收藏、稍后再看、UP主页/投稿/站内搜索/投币/番剧/课程列表、番剧首页/时间表/索引/搜索、排行榜和私信。新增加的捕获边界仅包住封面图片，徽标、文字和选择状态仍由原卡片绘制。外部链接、下载页更多菜单和当前详情重定向缺少直接来源封面，沿用既有替代转场。\n\nPGC/PUGV查询开始时保存来源上下文和路由。响应回来后，已卸载的来源或已被新页面覆盖的来源会取消后续导航，避免迟到响应把用户拉回播放页。此检查作用于带有效来源上下文的点击；无来源的外部跳转保留原行为。课程购买、会员权限、音轨选择、30项预载池和音频算法均保持原实现。\n\n正式PageUtils通过Dio受控响应测试正片、附加章节、课程、两种URI入口、断点和视频身份、来源被覆盖/移除、关闭动画及缺失/失效key；连同共用路由、快照释放和动画设置，共29项通过。21个相关Dart文件静态检查通过。最初的测试混用了Dio真实事件队列、SmartDialog真实退出计时和Flutter虚拟帧时钟，造成请求尚未发生便读取状态以及pumpAndSettle超时；修正测试调度后通过，保留原失败日志，未据此修改产品动画时长。\n\n## 安装身份\n\n377使用profile、ARM64和官方9.14运行库，从干净提交195c8ea构建，构建耗时78.5秒。包名com.example.piliplus.audio.dev，签名延续既有开发签名。运行资产清单、APK签名、整包实际安装SHA和新进程实际加载镜像均已核验；正常包未包含376的三个临时诊断日志标记。\n\n普通包：artifacts/piliplus-transition377-20261019/piliplus-transition377-arm64.apk，SHA256 c0ea8567aadbd23e9f6af002291f13fcfc9ea75a1d0f34fc8ff99ba04b0c7b92。\n\n回退包：artifacts/piliplus-rollback357-for377-20261019/piliplus-rollback357-for377-arm64.apk，SHA256 e1d2cd9cbe405cbde3bd2ac4df4e10afacf425a1dc9cd8e7166912dc5ee2e3aa。与原357相比，仅Manifest安装号调整到377，其余ZIP条目核验相同，沿用已验证的同签覆盖机制，未重复执行降级安装。\n\n## 番剧真机对照\n\n小米14在正常376先从番剧首页进入《颂乐人偶》第7集一次，确认OfficialPlayer和播放连续性，再返回列表。376的录屏显示普通滑入及黑底加载。安装377后，最近观看列表把该番剧移到第一位；原固定坐标检查发现目标尚未加载时退出，保留pgc-home377。下一次已进入详情，但固定3秒后读取时尚无播放器控制器，保留pgc-home377-valid；随后只读状态确认同一集已正常播放。最终采集pgc-home377-ready等待实际播放器创建，完成三轮进入、播放和返回。\n\n三轮素材均为BV1ZfNBeyE9S，实际视频为125档3840×2160 HEVC（hvc1.2.4.H150.90），音轨为30280 AAC，扬声器输出48000Hz。六次状态采样位置为176.841、183.174、185.863、192.214、192.016、198.344秒，各轮都有连续进度，返回后仍可找到原番剧卡片。快照检查均已释放。376与377的点击卡片位置和播放位置不同，因此本组只比较来源卡片是否接入和画面行为，未用于性能均值或帧率结论。\n\n六个进入/返回窗口的全部录制帧已审查。377的竖版封面保持等比，移动到横向播放区域后居中显示；三次返回期间视频画面随页面退出，未见整块露黑或旧详情整页闪回。首帧交接另行提取11张逐帧图，范围覆盖三轮转场后的播放区域，确认存在尚未修复的缺口。\n\n## 两秒兜底提前释放\n\n第一轮封面在录像PTS约2.956秒消失，随后黑底加载持续到约4.561秒才出现视频图像；第二轮约22.440秒消失，约22.684秒出现视频图像；第三轮约41.961秒消失，44.055秒时仍为加载区，所提取窗口尚未覆盖后续真实首画。时间均取同一录像PTS，端点有一帧量级的不确定性。\n\n源码VideoEntryTransition在创建约2秒后无条件执行_finish。运行状态中相应快照已释放而videoReady仍为false，原生日志也显示首视频帧稍后才到。证据共同指向既有兜底早于真实首帧，形成“封面—黑底加载—视频”的交接。后续应检查首帧事件、开片失败、暂停、音频模式和页面退出各自的释放条件，再调整共用生命周期。简单延长常量或只测试预载命中的快素材，仍可能漏掉同类问题。377的来源卡片接入和返回通过本组检查，首帧无黑区验收仍为失败。\n\n## 收尾与剩余范围\n\n11项设置值及存在性与376相同，手机回到桌面，无录屏和端口转发残留，当前VM凭据和本轮UI临时文件已清理。根盘空间不足时先对23份候选副本做SHA分组，对16份相同APK执行Btrfs无损块去重；每份文件SHA、大小和mtime保持，实际可用空间未增加。明确测试缓存清理后，本轮构建中间文件暂存在/dev/shm，普通包与回退归档后已删除RAM目录及链接，最终余量约0.8GB。\n\n本轮未上传云盘，夸克保持375。PGC首页之外的番剧/课程入口还需真实数据逐项验证，其他既有入口、三层返回、快速30轮和357/369同条件帧率对照保留原证据范围。旋转灰块、未知尺寸的横竖变化、部分旧入场尾段、稍后再看/下载/私信的数据条件和独立HDR+FLAC停播缺口继续保留，完整目标仍在进行。\n"
     }
   ],
   "current_preload_validation": {
@@ -5778,12 +5798,11 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E363",
-    "version": 375,
-    "source_commit": "344bc70",
-    "source_snapshot_base": "8c6a522",
-    "normal_apk_sha256": "9a4512d02499643095070c2f1525ff4c7b51bc6e3f9f5b296b47d4d36479bac4",
-    "status": "partial; normal375 installed; pagination correction source-only, awaiting next candidate",
-    "scope": "375 zone three rounds; page-back and system edge-gesture one each recorded/reviewed. Fullscreen injection failed; rotation unverified. Earlier rapid30 and 357/369 frame comparison remain scoped to their evidence."
+    "evidence": "E365",
+    "version": 377,
+    "source_commit": "195c8ea67b960679363075ce6bfd9679ffd794dc",
+    "normal_apk_sha256": "c0ea8567aadbd23e9f6af002291f13fcfc9ea75a1d0f34fc8ff99ba04b0c7b92",
+    "status": "partial; normal377 installed and verified; PGC handoff visual failure retained",
+    "scope": "376 pagination and rotation functional three rounds; 377 PGC home three rounds with stable aspect and returns, but 2s snapshot timeout precedes first video output. Remaining populated entrances and lifecycle fix pending; earlier performance and rapid-navigation evidence unchanged."
   }
 }
