@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-19T15:34:20+08:00",
+  "as_of": "2026-10-19T17:38:28+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5696,6 +5696,16 @@
       "public_text_sha256": "51ecbb277a2b754574fc4b512af1be26d7d1c2294d1bde112d516bcf3cc83ee7",
       "redacted": false,
       "text": "# 关闭动画的路由时长与372实测\n\n## 改动与检查\n\n_LiveVideoRoute在应用选择无动画、MediaQuery要求减少动画、或系统辅助功能关闭动画时，返回零转场时长。普通路径仍为200ms。27dc3d6包含产品修改与路由回归；旧码的三个关闭动画用例失败，修复后入场、路由、嵌套返回、尺寸和列表共24项通过，2文件静态检查通过。证据在上一轮handoff371的reduced-route-before.log和reduced-route-after.log。\n\n372还包含0276184的动态视频与转发卡片来源接线。六文件静态检查通过，真实动态卡片路径尚未补测。既有列表渐变模块仍在工作树，构建源码已归档，不能用当前HEAD单独复现APK。\n\n## 真机结果与反例\n\n小米14、包名com.example.piliplus.audio.dev、正常ARM64/profile372。观看记录BV1vwh769Eqq分别在transition_animation_scale=0及恢复1.0后各三轮。两组实际官方后端、连续播放、断点及返回原列表均通过。关闭动画组没有创建入口快照，系统设置恢复核验通过。\n\n普通组的三个返回窗口未见整块黑播放区或旧详情页闪回，见portrait372-normal-returns/window-0、1、2.jpg。按整段视频差分自动生成的窗口可能被视频运动截断，本轮结合操作事件重新提取了完整返回区间，原始录像保持原样。\n\n关闭动画组的三个返回仍存在黑色播放区，见portrait372-reduced-motion-returns/window-0、1、2.jpg：视频画面先撤掉，原详情文字还在，随后才出现历史列表。第一轮记录中可见约0.13秒黑区，另外两轮约0.2秒量级；这里只描述录屏PTS窗口，没有新增触摸到呈现的校准测速。视觉判定为失败。路由时长修正符合关闭动画语义，但它不足以解决真机黑区，后续需同时观察Flutter页面退出、原生Surface撤除、保留帧和根纹理恢复的真实时序。\n\n这是对单一根因假设的反例，不能把24项自动测试或六轮播放成功写成完整视觉验收。正常模式的三个入场窗口尚未全部审查；旋转、页面/手势返回及剩余入口继续保留。\n\n## 安装和收尾\n\n构建132.8秒成功。正常包SHA256为bcb8b587dd5e44e72937c7ccccb14af3ecc2904c9ff520a3a578ac5e4db5d83c；357代码、安装号372回退包为7da080fbb71e358597bf2b940f0c259ced2a03f755f1a72dd71e940f67ab8d4b。源码快照基于0276184，source372-final.patch及source372-untracked.tar.gz保存其余改动。打包资产、签名、实装整包、fresh实际运行镜像已核验，手机留装正常372，用于继续调试；不是完整验收后的新稳定交付。未上传云盘。\n\n11项应用设置的值和键存在性保持，临时系统动画开关已恢复。手机回系统桌面，无录屏或Perfetto进程，自有转发与VM凭据清理。先归档并核验产物，再清理build/app、flutter_build与停用的Gradle transforms缓存；保留原输入、有效证据及正常/回退包。最终空间和路径见final-resource-check.json。\n"
+    },
+    {
+      "id": "E360",
+      "source_ref": "execution/20261019-root373/RESULTS-PARTIAL.md",
+      "source_sha256": "7f6fc77836689775067d1c8dfa308ba391df8f00ed8a8c97974614f845ea07dc",
+      "source_bytes": 4040,
+      "title": "根纹理时间戳延后可见与373候选验证",
+      "public_text_sha256": "7f6fc77836689775067d1c8dfa308ba391df8f00ed8a8c97974614f845ea07dc",
+      "redacted": false,
+      "text": "# 根纹理时间戳延后可见与373候选验证\n\n## 现象与定位\n\n372在小米14关闭系统动画后，返回历史列表仍会出现黑播放区。先用普通372采集三次Dart时间线与系统Perfetto，确认真实路由正反时长都是0，主要返回帧的build约5ms；根窗口最后一次更新却落在交接开始后约250ms。随后仅在本应用增加诊断日志，对照同一历史视频BV1vwh769Eqq三次返回。\n\n三轮都收到onSurfaceTextureUpdated，但回调内getTimestamp仍等于切换前的值；250ms兜底执行时，时间戳已经变化。旧实现因此错过这次更新，并非没有生成列表帧。完整记录位于execution/20261019-return372，trace为普通372，root-probe-run为仅加日志的372；两者的证据范围分开记录。通过VM额外请求一帧的尝试被AOT拒绝，属于工具失败，没有用于判断产品。\n\n## 修改及对照\n\n128fecc将时间戳检查移到下一次Android动画回调。若值仍旧，则继续等待，原有250ms上限保留；收到新值后撤去混合合成旧层。所有延后检查随取消、替换、销毁和detach清理。新加的延后时间戳用例在旧实现失败，修改后13项Java生命周期检查通过。\n\n诊断候选与旧诊断包各三轮，均实际使用官方后端、连续播放并保留断点。由同一设备uptime日志计算，awaitFrame开始到回调放行：旧值251、250、250ms，候选39、35、31ms，均值250.3→35.0ms。候选每次在下一个检查点读到新时间戳，与“回调中读值过早”的解释一致。这是根层交接等待，不能写成点击耗时、首开加速或物理显示延迟。\n\n候选三个返回窗口逐帧检查仍能看到短黑区，发生在原生视频撤除与列表显示之间；没有再等待整个250ms。截图见root-probe-fixed-run/rounds-review/window-9、17、24.jpg。视觉结论为改善，完整消除闪烁仍未通过。下一步需继续验证视频窗口的撤除时机，保留当前防止旧整页闪回的保护。\n\n## 正常包回归与交付状态\n\n373构建70.5秒；普通APK、357代码/安装号373回退包、完整源补丁与未跟踪文件归档均已生成。源码基于128fecc，仍包含此前列表模块工作树改动。普通包SHA256为3b9b1204356f182b42ef104a1ab3b64f2e9ecefab63f649370c6474dc427690d；回退包为7d3322e21bdec8af22f1084cdc52520fe8e8b9f53b5703d0edacc7c14839b4b2。打包资产、签名和安装整包已核验。正常373普通动画与关闭动画各三轮，视频身份、实际官方后端、连续播放、断点与返回列表通过。普通三个完整返回窗口已审，无整块黑区或旧详情页闪回；关闭动画三个返回仍可见短黑区。截图以normal373-returns和reduced373-returns的三个完整窗口为准。\n\n这轮只修改显示交接；音频算法、时钟和媒体缓存规则沿用既有实现。剩余入口、加载中返回、旋转及其他机型限制仍按总目标保留。云盘没有新增上传。\n\n快速测试包含30次点击和30次返回，20/60/120ms三种短停留交替，进程与前台守卫均通过，最后实际OfficialPlayer连续播放。第一次30轮输入也完成，但末尾VM地址未提前缓存、启动日志已滚动丢失，状态读数失败；原始失败保留。修正采集前缓存连接信息后，rapid373-valid完整通过，三组日志未见Java崩溃或native process died。快速录像保留，尚未逐帧审完全部30轮，不能据此声称每一轮视觉通过。\n\nfresh运行库映射与安装身份核验通过，11项应用设置与371基线一致，系统transition_animation_scale恢复1.0，手机回桌面，自有转发与临时VM文件已清理。完成源码、资产与交付包归档后，清理当前工作树build/app和.dart_tool/flutter_build；原始输入、诊断证据、373普通包及357回退包均保留。清理结果见final-resource-check.json。目标继续active；普通373为继续调试候选，尚非全部转场场景验收完成后的稳定交付。\n"
     }
   ],
   "current_preload_validation": {
@@ -5738,12 +5748,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "source_ref": "execution/20261019-reduced372/RESULTS-PARTIAL.md",
-    "version": 372,
-    "source_commit": "27dc3d6",
-    "source_snapshot_base": "0276184",
-    "normal_apk_sha256": "bcb8b587dd5e44e72937c7ccccb14af3ecc2904c9ff520a3a578ac5e4db5d83c",
-    "status": "partial; installed and verified; reduced-motion return visual failure remains",
-    "scope": "Three normal and three reduced-motion functional rounds pass. Three normal returns visually reviewed; reduced-motion returns still have black player region. Route duration alone insufficient. New dynamic entries static only."
+    "evidence": "E360",
+    "version": 373,
+    "source_commit": "128fecc",
+    "source_snapshot_base": "128fecc",
+    "normal_apk_sha256": "3b9b1204356f182b42ef104a1ab3b64f2e9ecefab63f649370c6474dc427690d",
+    "status": "partial; installed and verified; root timestamp wait improved, short reduced-motion black region remains",
+    "scope": "Normal and reduced-motion 3 functional rounds each; normal 3 return windows pass visual review; reduced 3 remain visually incomplete. One valid rapid30 plus one method-failed run; rapid full visual review pending."
   }
 }

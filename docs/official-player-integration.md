@@ -582,6 +582,9 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 
 关闭动画还要同时缩短路由生命周期。371虽停用了位移和封面，返回仍等固定200ms，录屏显示这段时间视频区变黑。372将该时长归零后通过24项测试，但小米14关闭动画的三轮返回仍有短暂黑色播放区；普通动画的三次返回未见同样空档。说明路由时长只是其中一项，原生画面撤除和Flutter合成时序仍需继续排查。[E359](research-evidence.json)测试系统开关也应依据Flutter实际实现：此版本读取transition_animation_scale，调整animator_duration_scale不能代替减少动画测试。原始失败和设置恢复记录均已保存。
 
+根纹理的更新通知与时间戳可读到新值也存在先后差异。小米14的三次诊断都显示：`onSurfaceTextureUpdated` 内立即调用 `getTimestamp()` 得到旧值，稍后已经变新。原先的保护因而一直等到250ms兜底。373改为在下一次Android动画回调检查，并保留超时和取消清理；同一入口三轮交接等待均值从250.3ms降到35.0ms。这个数字只衡量根层交接，录屏仍有短暂黑区，后续需要继续处理原生窗口撤除与列表呈现的衔接。[E360](research-evidence.json)
+
+
 ## 原始结果报告索引
 
 以下条目均可在 [研究证据库](research-evidence.json) 按编号检索全文和 SHA；路径是原研究工作区 source_ref，不是本 fork 内文件。失败、撤回和诊断轮仍保留，不计作成功交付。跨主题证据可从另一份指南索引检索。
@@ -787,3 +790,4 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 |E357|`execution/20261019-geometry370/RESULTS-PARTIAL.md`|目标高度赋值顺序修复、370竖屏回归及剩余交接问题|
 |E358|`execution/20261019-handoff371/RESULTS-PARTIAL.md`|首帧渐变、371受控回归及关闭动画返回黑区|
 |E359|`execution/20261019-reduced372/RESULTS-PARTIAL.md`|372正常返回验证与关闭动画黑区反例|
+|E360|`execution/20261019-root373/RESULTS-PARTIAL.md`|根纹理时间戳延后可见、373修复和短黑区边界|
