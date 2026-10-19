@@ -1468,6 +1468,18 @@
         "validation/pgc_entry_navigation_test.dart"
       ],
       "validation": "E365"
+    },
+    {
+      "commit": "e0f769dbc26d5e57c20fa1cbec68e490c8c9a806",
+      "title": "fix: retain video entry cover until playback handoff or cancellation",
+      "source_candidate": 378,
+      "files": [
+        "lib/pages/video/controller.dart",
+        "lib/router/video_entry_transition.dart",
+        "validation/video_entry_transition_test.dart",
+        "validation/video_quality_recovery_test.dart"
+      ],
+      "validation": "E366"
     }
   ]
 }
