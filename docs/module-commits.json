@@ -1491,6 +1491,17 @@
         "validation/video_entry_transition_test.dart"
       ],
       "validation": "E368"
+    },
+    {
+      "commit": "dea6c98a3d70c5fe0c1ec2b2debf1b548b6c5b50",
+      "title": "fix(player): defer surface replacement until the source opens",
+      "source_candidate": 380,
+      "files": [
+        "lib/plugin/pl_player/official_player.dart",
+        "lib/plugin/pl_player/widgets/official_video.dart",
+        "validation/official_video_test.dart"
+      ],
+      "validation": "E370"
     }
   ]
 }
