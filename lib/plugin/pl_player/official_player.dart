@@ -58,6 +58,10 @@ class OfficialPlayer extends PlatformPlayer {
   late StreamSubscription<dynamic> _events;
   int session = 0;
   int _load = 0;
+  String? _frameKey;
+  String? get frameKey => _frameKey;
+  final _frameKeys = StreamController<String?>.broadcast();
+  Stream<String?> get frameKeys => _frameKeys.stream;
   Future<void>? _frameCapture;
 
   Future<void> retainVideoFrame(String frameKey) {
@@ -543,6 +547,8 @@ class OfficialPlayer extends PlatformPlayer {
     _subtitles = null;
     _updateSubtitle();
     var load = ++_load;
+    _frameKey = frameKey;
+    _frameKeys.add(frameKey);
     _onFirstVideoFrame = audioOnly ? null : onFirstVideoFrame;
     _isLive = isLive;
     final original = source;
@@ -1222,6 +1228,7 @@ class OfficialPlayer extends PlatformPlayer {
   }
 
   Future<void> _closeStreams() async {
+    await _frameKeys.close();
     await _rateUpdates.close();
     await _qualityUpdates.close();
     await super.dispose();
@@ -1233,6 +1240,7 @@ class OfficialPlayer extends PlatformPlayer {
     _stoppingPlayers.add(this);
     final disposal = _disposing = _dispose()
         .then((_) async {
+          await _frameKeys.close();
           await _rateUpdates.close();
           await _qualityUpdates.close();
           await super.dispose();

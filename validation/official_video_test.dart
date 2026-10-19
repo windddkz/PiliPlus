@@ -1,3 +1,4 @@
+import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/official_player.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/official_video.dart';
 import 'package:flutter/foundation.dart';
@@ -152,8 +153,43 @@ void main() {
       );
       await tester.pump();
       expect((await layout(BoxFit.scaleDown)).size, const Size(100, 50));
+      Future<void> open(String owner) async {
+        await tester.runAsync(() async {
+          final ready = player.openSource(
+            NetworkSource(
+              videoSource: 'https://example.invalid/video',
+              audioSource: null,
+            ),
+            userAgent: '',
+            referer: '',
+            audioOnly: false,
+            frameKey: owner,
+          );
+          await Future<void>.delayed(Duration.zero);
+          final load = calls
+              .lastWhere((c) => c.method == 'open')
+              .arguments['load'];
+          await messenger.handlePlatformMessage(
+            events.name,
+            const StandardMethodCodec().encodeSuccessEnvelope({
+              'session': 7,
+              'load': load,
+              'event': 'prepared',
+            }),
+            (_) {},
+          );
+          await ready;
+        });
+        await tester.pump();
+      }
+
+      await open('page-A');
+      await layout(BoxFit.contain);
       final previous = tester.state(find.byType(PlatformViewLink));
+      // A selected episode can still be waiting for its URL.
       await layout(BoxFit.contain, owner: 'page-B');
+      expect(tester.state(find.byType(PlatformViewLink)), same(previous));
+      await open('page-B');
       expect(
         tester.state(find.byType(PlatformViewLink)),
         isNot(same(previous)),
