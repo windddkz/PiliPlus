@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-20T00:56:22+08:00",
+  "as_of": "2026-10-20T01:47:36+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5786,6 +5786,16 @@
       "public_text_sha256": "126c70fd76c5c1e2570bdd768b79be0ddce681ee1f0351ce210325d79c3ef508",
       "redacted": false,
       "text": "# 晚到视频尺寸与首帧覆盖层的同步布局\n\n## 根因与修改\n\n进入详情页时，VideoEntryTransition只记录一次播放区域矩形。详情控制器收到真实宽高后，会用已有200ms高度动画调整播放区域；封面仍使用初始矩形，形成两者错位。E358的受控实验已观察到这一现象，旧单测也明确允许目标高度500、封面高度400。\n\n379在共用转场中将几何读取移到绘制阶段。播放器完成当帧布局后，覆盖层按当前目标矩形绘制黑色背景与等比图片；详情页的SizeChangedLayoutNotifier只通知重绘，播放器布局和解码生命周期保持原有路径。相比在build中读取RenderBox，这样可以避免读到上一帧尺寸，也能覆盖路由动画结束后才到达的宽高信息。提交85f9cce8690c787046b05fb1b4089b3cef18d385涉及共用转场、详情页目标区域和转场测试。\n\n参照机制来自E260：官方AutoPlayService首帧层挂在实际video area内，以fillMaxSize和ContentScale.Fit显示。本项目仍使用已绘制列表卡片作为来源，保留120ms首帧淡出；这两项是适配实现。返回开始后冻结最后绘制的矩形，迟到的布局更新不会拉动正在退出的图片。首帧、失败、手动操作、禁用动画和释放沿用378已修复的生命周期。\n\n## 自动检查\n\n先修改旧几何断言，复现500与400的差异；再用屏幕像素检查复现旧实现：路由动画结束后连续改变目标高度，目标460时仍能看到封面以下的蓝色播放器底层。新实现覆盖420、460、500、440、360五个连续高度，每次仅推进一次布局帧，验证封面内部像素和区域外页面像素同时正确。另检查等比绘制、首次入场中的尺寸更新、加载超过5秒、淡出、触摸透传、加载中返回且收到新尺寸、旋转及减少动态效果。\n\n转场、页面高度、嵌套路由和首帧/取流控制器共33项检查通过；修正重绘通知API后再次执行12项转场检查及三个文件静态检查，全部通过。像素检查最初把Color与MaterialColor直接比较，颜色值相同仍因类型不同失败，随后按ARGB值比较；原始失败日志保留为测试工具问题。旧实现的几何和像素失败分别保存在before-no-pub.log与pixel-before.log。\n\n## 真机验证\n\n小米14上，从观看记录进入BV1vwh769Eqq再返回，正常379和受控实验各三轮。两组均为OfficialPlayer、112档1080×1920 AV1、AAC30280，AudioEngine协商44.1kHz双声道；原生日志确认扬声器路由。实际播放持续前进，断点逐轮恢复，无后端回退。正常组最后位置635.821秒，实验组666.833秒。\n\n实验包只对该视频强制初始方向为横向，并把URL查询延后350ms，沿用E358的实验条件。三轮状态均确认initialVertical=false，最终播放区高度578.5；正常组初始方向为竖向。实验验证的是初始尺寸缺失后的交接，媒体缓存仍然存在，不能计为冷网络首开测速。\n\n正常组六个进入/返回窗口共547个录制帧，实验组六个窗口共585帧，均完整审查，窗口与帧索引见各组review-windows.json。正常组封面、视频及返回衔接正常；实验组可见播放区域由横向高度扩成竖向，封面随区域同步移动、保持等比，随后交给真实画面。六次返回未见旧整页闪回或播放器整块黑区。实验组后两轮短暂显示原有缓冲图标，视频画面保留，后续位置检查持续前进。\n\n这次补齐了封面停在旧矩形的缺陷。完全没有初始宽高时，页面先按默认横向布局、再依据真实数据扩高的过程仍然可见；其进一步改善需要入口提前提供可靠尺寸，或另行调整布局策略。379尚未重新完成全部入口、多层切换和快速30轮验收；此前378的快速30轮以及357/369的帧耗时对照继续保留原版本范围。\n\n## 构建、恢复与清理\n\n普通379构建130.0秒，受控实验构建72.6秒。两者分开归档，实验源码构建后立即恢复。普通包SHA256为2f34ceb1ace74dc22d2710d5176bc30dc7fb57f02b9c63302c45bed8817db23b；357代码、安装号379回退包SHA256为008eda716efe86594fe362565489d1a579353ff41d3a7a49b7c3fa388c0412e3。包名com.example.piliplus.audio.dev，ARM64/profile，同签名；回退只调整Manifest安装号，其他条目与原357一致。\n\n真机实验结束后已恢复普通379，整包哈希及实际运行库核验通过，11项用户设置及键存在性保持。手机回到桌面，录屏、端口转发和VM临时凭据清理。构建时将app、flutter_build和Gradle transforms放到RAM；结束后停止项目Gradle daemon，按清单删除RAM目录、对应链接及本轮fork/build派生缓存，保留源码、实验录像、普通/实验APK及357回退。路径和保留文件SHA见session-cleanup.json。夸克仍为上次交付的375，本轮没有上传。\n\n一次自动导航脚本误把无子节点的XML Element当作false，导致重复进入个人页；改为显式判空后正常进入观看记录。此失败发生于正式实验采集前，lab-navigation.log和原脚本保存。当前完整转场目标继续，PGC/PUGV剩余入口、合集同页切换、关联列表变化和多层回归仍待完成。\n"
+    },
+    {
+      "id": "E369",
+      "source_ref": "execution/20261020-entry379/RESULTS-PARTIAL.md",
+      "source_sha256": "c75fd49311ac9d536e2fea1b6e266ec2cd93dc1231be97756e6c542d897c0dd9",
+      "source_bytes": 3393,
+      "title": "番剧搜索入口的转场与播放验证",
+      "public_text_sha256": "c75fd49311ac9d536e2fea1b6e266ec2cd93dc1231be97756e6c542d897c0dd9",
+      "redacted": false,
+      "text": "# 番剧搜索入口的转场与播放验证\n\n## 验证范围\n\n本轮保持正常379及产品提交85f9cce，在已授权小米14上补测两个实际入口：搜索JOJO后综合页的横向番剧卡片，以及番剧标签页的纵向结果列表。两者均调用SearchPgcItem，经PageUtils.viewPgc查询剧集资料后进入详情。每个入口执行三次进入、连续播放和系统返回，共六轮；用户设置、音频算法及30项预载策略保持原值。\n\nAPK、签名与实际运行库沿用E368已核验产物，本轮重新确认安装号379、应用前台和进程身份，没有重新构建。验证目标是PGC异步资料查询后的来源图片、播放区域和真实视频交接，以及返回列表后的播放断点保留。\n\n## 播放与导航结果\n\n六轮均进入《JOJO的奇妙冒险 石之海》第17集，BV1mU4y167EX、ep675100；实际后端为OfficialPlayer，视频125档、3840×2160 HEVC，音频AAC。原生日志确认AudioEngine输出48kHz双声道，并在六次AudioTrack设备更新中报告扬声器。播放状态检查均持续前进，没有后端回退或初始定位超时。\n\n综合页三轮播放检查位置分别为9.454、18.175、25.382秒，番剧标签页随后为34.099、43.355、51.743秒。每次返回都重新核对来源列表标题，连续进入时保持同一BV与剧集身份，进度未重新从头开始。原始事件、两次播放器状态采样、返回后的列表XML与资源池快照分别保存在search-combined和search-pgc目录。\n\n## 视觉结果与等待阶段\n\n综合页六个进入/返回窗口及必要的首帧尾段共24张图、750个录制帧；番剧标签页对应28张图、864帧，全部已审查。每组visual-verdict.json列明实际审查的图、连续帧编号与PTS。生成但未使用的后续播放尾段不计入审查数量。\n\n六轮中，来源图片保持等比并移动到播放区域，加载期间继续显示，真实视频出现后淡出。返回时原有视频画面随页面退出，来源列表恢复；所审范围内未见封面拉伸、提前消失造成的整块黑区或旧整页闪回。\n\n番剧查询资料期间，列表仍会显示原有加载对话框；部分轮次入场两秒后仍保留封面。首次提取的两秒窗口没有覆盖全部视频接管过程，因此继续检查到真实画面出现，避免把动画前半段通过写成完整交接通过。这些录像包含在线资料查询、已有媒体缓存及录屏开销，只用于转场视觉与功能判断。首开耗时、物理屏幕帧率和音画同步仍沿用各自专项证据。\n\n## 状态恢复与剩余工作\n\n11项设置及键存在性与采集前一致。六轮结束后手机回到桌面，录屏和日志采集均已退出，远端临时录像核验拉取后删除，端口转发及本应用VM临时凭据清理。源码保持原状，本轮没有生成构建缓存；收尾磁盘可用398417920字节，后续大型构建仍需先检查空间并使用既有RAM中间目录方案。\n\n本次补齐综合搜索与番剧搜索两个入口，完整目标继续。番剧收藏、时间表、索引、排行、UP入口，以及合集同页切集、关联列表变化、最新版多层返回和快速回归仍需按矩阵逐项完成。完全缺少初始视频宽高时的分段扩高限制保留。正常379留装，357同签回退产物保留；夸克最后交付仍为375。\n"
     }
   ],
   "current_preload_validation": {
@@ -5828,12 +5838,13 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E368",
+    "evidence": "E369",
     "version": 379,
     "source_commit": "85f9cce8690c787046b05fb1b4089b3cef18d385",
     "normal_apk_sha256": "2f34ceb1ace74dc22d2710d5176bc30dc7fb57f02b9c63302c45bed8817db23b",
     "status": "partial; normal379 installed and verified; late-size cover mismatch repaired",
     "scope": "33 related automated checks. Same portrait video/history entry normal3 and controlled late-size3, all12 windows (547+585 recorded frames) reviewed; official AV1/AAC speaker playback and resume passed. Unknown initial dimensions still cause a horizontal-to-portrait expansion. Remaining entrances, nested regression and latest rapid coverage pending; earlier rapid/performance results keep their version scope.",
-    "rotation_evidence": "E367"
+    "rotation_evidence": "E367",
+    "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending."
   }
 }
