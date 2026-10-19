@@ -24,10 +24,11 @@ class VideoCardHLater extends StatelessWidget {
   final int index;
   final BaseLaterController ctr;
   final LaterItemModel videoItem;
-  final ValueChanged<int> onViewLater;
+  final void Function(int cid, GlobalKey? entryCoverKey) onViewLater;
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     final theme = Theme.of(context);
     final enableMultiSelect = ctr.enableMultiSelect.value;
 
@@ -44,7 +45,11 @@ class VideoCardHLater extends StatelessWidget {
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
         onTap: enableMultiSelect
             ? () => ctr.onSelect(videoItem)
-            : () => onPushLater(videoItem, onViewLater: onViewLater),
+            : () => onPushLater(
+                videoItem,
+                onViewLater: onViewLater,
+                entryCoverKey: coverKey,
+              ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: Style.safeSpace,
@@ -62,11 +67,14 @@ class VideoCardHLater extends StatelessWidget {
                     return Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        NetworkImgLayer(
-                          src: videoItem.pic,
-                          width: maxWidth,
-                          height: maxHeight,
-                          cacheWidth: videoItem.dimension?.cacheWidth,
+                        RepaintBoundary(
+                          key: coverKey,
+                          child: NetworkImgLayer(
+                            src: videoItem.pic,
+                            width: maxWidth,
+                            height: maxHeight,
+                            cacheWidth: videoItem.dimension?.cacheWidth,
+                          ),
                         ),
                         ?videoItem.label,
                         ...videoItem.progressIndicator(theme.colorScheme),
@@ -182,8 +190,10 @@ class VideoCardHLater extends StatelessWidget {
 
 Future<void> onPushLater(
   LaterItemModel item, {
-  ValueChanged<int>? onViewLater,
+  void Function(int cid, GlobalKey? entryCoverKey)? onViewLater,
+  GlobalKey? entryCoverKey,
 }) async {
+  final sourceContext = entryCoverKey?.currentContext;
   if (item.isPugv ?? false) {
     PageUtils.viewPugv(seasonId: item.aid);
     return;
@@ -203,9 +213,10 @@ Future<void> onPushLater(
           aid: item.aid,
           bvid: item.bvid,
         );
+    if (entryCoverKey != null && sourceContext?.mounted != true) return;
     if (cid != null) {
       if (onViewLater != null) {
-        onViewLater(cid);
+        onViewLater(cid, entryCoverKey);
       } else {
         await PageUtils.toVideoPage(
           bvid: item.bvid,
@@ -213,6 +224,7 @@ Future<void> onPushLater(
           cover: item.pic,
           title: item.title,
           dimension: item.dimension,
+          entryCoverKey: entryCoverKey,
           extraArguments: const {'viewLater': true},
         );
       }

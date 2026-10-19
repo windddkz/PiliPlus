@@ -28,6 +28,9 @@ class _HistorySearchPageState
   );
 
   @override
+  bool get animateVideoResults => true;
+
+  @override
   Widget buildList(List<HistoryItemModel> list) {
     return VideoPreloadScope(
       candidates: [for (final item in list) historyPreloadCandidate(item)],

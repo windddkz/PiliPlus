@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
 
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
@@ -85,95 +86,98 @@ class _RcmdPageState extends State<RcmdPage>
     ColorScheme colorScheme,
     LoadingState<List<dynamic>?> loadingState,
   ) {
-    return switch (loadingState) {
-      Loading() => _buildSkeleton,
-      Success(:final response) =>
-        response != null && response.isNotEmpty
-            ? VideoPreloadScope(
-                isActive: () => _canPrefetch,
-                activity: Listenable.merge([
-                  Get.find<HomeController>().tabController,
-                  Get.find<MainController>().controller as Listenable,
-                ]),
-                separator: controller.lastRefreshAt,
-                candidates: [
-                  for (final item in response)
-                    if (item is BaseRcmdVideoItemModel &&
-                        item.goto == 'av' &&
-                        item.cid != null &&
-                        item.cid! > 0 &&
-                        (item.bvid != null || item.aid != null))
-                      (
-                        bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
-                        cid: item.cid!,
-                      )
-                    else
-                      null,
-                ],
-                gridDelegate: gridDelegate,
-                child: SliverGrid.builder(
+    return SliverContentTransition(
+      scene: loadingState.dataOrNull ?? loadingState.runtimeType,
+      child: switch (loadingState) {
+        Loading() => _buildSkeleton,
+        Success(:final response) =>
+          response != null && response.isNotEmpty
+              ? VideoPreloadScope(
+                  isActive: () => _canPrefetch,
+                  activity: Listenable.merge([
+                    Get.find<HomeController>().tabController,
+                    Get.find<MainController>().controller as Listenable,
+                  ]),
+                  separator: controller.lastRefreshAt,
+                  candidates: [
+                    for (final item in response)
+                      if (item is BaseRcmdVideoItemModel &&
+                          item.goto == 'av' &&
+                          item.cid != null &&
+                          item.cid! > 0 &&
+                          (item.bvid != null || item.aid != null))
+                        (
+                          bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
+                          cid: item.cid!,
+                        )
+                      else
+                        null,
+                  ],
                   gridDelegate: gridDelegate,
-                  itemBuilder: (context, index) {
-                    if (index == response.length - 1) {
-                      controller.onLoadMore();
-                    }
-                    if (controller.lastRefreshAt != null) {
-                      if (controller.lastRefreshAt == index) {
-                        return GestureDetector(
-                          onTap: () => controller
-                            ..animateToTop()
-                            ..onRefresh(),
-                          child: Card(
-                            child: Container(
-                              alignment: Alignment.center,
-                              padding: const .symmetric(horizontal: 10),
-                              child: Text(
-                                '上次看到这里\n点击刷新',
-                                textAlign: .center,
-                                style: TextStyle(
-                                  color: colorScheme.onSurfaceVariant,
+                  child: SliverGrid.builder(
+                    gridDelegate: gridDelegate,
+                    itemBuilder: (context, index) {
+                      if (index == response.length - 1) {
+                        controller.onLoadMore();
+                      }
+                      if (controller.lastRefreshAt != null) {
+                        if (controller.lastRefreshAt == index) {
+                          return GestureDetector(
+                            onTap: () => controller
+                              ..animateToTop()
+                              ..onRefresh(),
+                            child: Card(
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding: const .symmetric(horizontal: 10),
+                                child: Text(
+                                  '上次看到这里\n点击刷新',
+                                  textAlign: .center,
+                                  style: TextStyle(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          );
+                        }
+                        final actualIndex = index > controller.lastRefreshAt!
+                            ? index - 1
+                            : index;
+                        return VideoCardV(
+                          videoItem: response[actualIndex],
+                          onRemove: () {
+                            if (controller.lastRefreshAt != null &&
+                                actualIndex < controller.lastRefreshAt!) {
+                              controller.lastRefreshAt =
+                                  controller.lastRefreshAt! - 1;
+                            }
+                            controller.loadingState
+                              ..value.data!.removeAt(actualIndex)
+                              ..refresh();
+                          },
+                        );
+                      } else {
+                        return VideoCardV(
+                          videoItem: response[index],
+                          onRemove: () => controller.loadingState
+                            ..value.data!.removeAt(index)
+                            ..refresh(),
                         );
                       }
-                      final actualIndex = index > controller.lastRefreshAt!
-                          ? index - 1
-                          : index;
-                      return VideoCardV(
-                        videoItem: response[actualIndex],
-                        onRemove: () {
-                          if (controller.lastRefreshAt != null &&
-                              actualIndex < controller.lastRefreshAt!) {
-                            controller.lastRefreshAt =
-                                controller.lastRefreshAt! - 1;
-                          }
-                          controller.loadingState
-                            ..value.data!.removeAt(actualIndex)
-                            ..refresh();
-                        },
-                      );
-                    } else {
-                      return VideoCardV(
-                        videoItem: response[index],
-                        onRemove: () => controller.loadingState
-                          ..value.data!.removeAt(index)
-                          ..refresh(),
-                      );
-                    }
-                  },
-                  itemCount: controller.lastRefreshAt != null
-                      ? response.length + 1
-                      : response.length,
-                ),
-              )
-            : HttpError(onReload: controller.onReload),
-      Error(:final errMsg) => HttpError(
-        errMsg: errMsg,
-        onReload: controller.onReload,
-      ),
-    };
+                    },
+                    itemCount: controller.lastRefreshAt != null
+                        ? response.length + 1
+                        : response.length,
+                  ),
+                )
+              : HttpError(onReload: controller.onReload),
+        Error(:final errMsg) => HttpError(
+          errMsg: errMsg,
+          onReload: controller.onReload,
+        ),
+      },
+    );
   }
 
   Widget get _buildSkeleton => SliverGrid(

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
 import 'package:PiliPlus/pages/rcmd/preload_candidates.dart';
 
@@ -109,28 +110,33 @@ class _MemberHomeState extends State<MemberHome>
                       padding: const EdgeInsets.symmetric(
                         horizontal: Style.safeSpace,
                       ),
-                      sliver: VideoPreloadScope(
-                        candidates: [
-                          for (final item in res.archive!.item!.take(
-                            isVertical ? 4 : 8,
-                          ))
-                            memberPreloadCandidate(item),
-                        ],
-                        gridDelegate: gridDelegateV,
-                        activity: _ctr.tabController,
-                        isActive: () =>
-                            _ctr.tab2?[_ctr.tabController?.index ?? 0].param ==
-                            'home',
-                        child: SliverGrid.builder(
+                      sliver: SliverContentTransition(
+                        scene: res.archive!.item,
+                        child: VideoPreloadScope(
+                          candidates: [
+                            for (final item in res.archive!.item!.take(
+                              isVertical ? 4 : 8,
+                            ))
+                              memberPreloadCandidate(item),
+                          ],
                           gridDelegate: gridDelegateV,
-                          itemBuilder: (context, index) {
-                            return VideoCardVMemberHome(
-                              videoItem: res.archive!.item![index],
-                            );
-                          },
-                          itemCount: min(
-                            isVertical ? 4 : 8,
-                            res.archive!.item!.length,
+                          activity: _ctr.tabController,
+                          isActive: () =>
+                              _ctr
+                                  .tab2?[_ctr.tabController?.index ?? 0]
+                                  .param ==
+                              'home',
+                          child: SliverGrid.builder(
+                            gridDelegate: gridDelegateV,
+                            itemBuilder: (context, index) {
+                              return VideoCardVMemberHome(
+                                videoItem: res.archive!.item![index],
+                              );
+                            },
+                            itemCount: min(
+                              isVertical ? 4 : 8,
+                              res.archive!.item!.length,
+                            ),
                           ),
                         ),
                       ),

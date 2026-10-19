@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
@@ -33,7 +34,13 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             ViewSliverSafeArea(
-              sliver: Obx(() => _buildBody(_controller.loadingState.value)),
+              sliver: Obx(() {
+                final state = _controller.loadingState.value;
+                return SliverContentTransition(
+                  scene: state.dataOrNull ?? state.runtimeType,
+                  child: _buildBody(state),
+                );
+              }),
             ),
           ],
         ),
@@ -51,11 +58,14 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
           itemCount: response!.length,
           itemBuilder: (context, index) {
             final item = response[index];
+            final coverKey = GlobalKey();
             return VideoCardH(
               videoItem: item,
+              entryCoverKey: coverKey,
               onTap: () {
                 PageUtils.toVideoPage(
                   bvid: item.bvid,
+                  entryCoverKey: coverKey,
                   cid: item.cid!,
                   dimension: item.dimension,
                   extraArguments: {

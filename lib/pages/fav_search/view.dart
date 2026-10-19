@@ -88,6 +88,9 @@ class _FavSearchPageState
   ];
 
   @override
+  bool get animateVideoResults => true;
+
+  @override
   Widget buildList(List<FavDetailItemModel> list) {
     return VideoPreloadScope(
       candidates: [for (final item in list) favoritePreloadCandidate(item)],

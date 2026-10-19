@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
 import 'package:PiliPlus/pages/rcmd/preload_candidates.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -214,41 +215,45 @@ class _MemberVideoState extends State<MemberVideo>
     ThemeData theme,
     LoadingState<List<SpaceArchiveItem>?> loadingState,
   ) {
-    return switch (loadingState) {
-      Loading() => gridSkeleton,
-      Success(:final response) =>
-        response != null && response.isNotEmpty
-            ? SliverMainAxisGroup(
-                slivers: [
-                  _buildHeader(theme),
-                  VideoPreloadScope(
-                    candidates: [
-                      for (final item in response) memberPreloadCandidate(item),
-                    ],
-                    gridDelegate: gridDelegate,
-                    child: SliverGrid.builder(
+    return SliverContentTransition(
+      scene: loadingState.dataOrNull ?? loadingState.runtimeType,
+      child: switch (loadingState) {
+        Loading() => gridSkeleton,
+        Success(:final response) =>
+          response != null && response.isNotEmpty
+              ? SliverMainAxisGroup(
+                  slivers: [
+                    _buildHeader(theme),
+                    VideoPreloadScope(
+                      candidates: [
+                        for (final item in response)
+                          memberPreloadCandidate(item),
+                      ],
                       gridDelegate: gridDelegate,
-                      itemBuilder: (context, index) {
-                        if (widget.type != .season &&
-                            index == response.length - 1) {
-                          _controller.onLoadMore();
-                        }
-                        return VideoCardHMemberVideo(
-                          videoItem: response[index],
-                          fromViewAid: _controller.fromViewAid,
-                        );
-                      },
-                      itemCount: response.length,
+                      child: SliverGrid.builder(
+                        gridDelegate: gridDelegate,
+                        itemBuilder: (context, index) {
+                          if (widget.type != .season &&
+                              index == response.length - 1) {
+                            _controller.onLoadMore();
+                          }
+                          return VideoCardHMemberVideo(
+                            videoItem: response[index],
+                            fromViewAid: _controller.fromViewAid,
+                          );
+                        },
+                        itemCount: response.length,
+                      ),
                     ),
-                  ),
-                ],
-              )
-            : HttpError(onReload: _controller.onReload),
-      Error(:final errMsg) => HttpError(
-        errMsg: errMsg,
-        onReload: _controller.onReload,
-      ),
-    };
+                  ],
+                )
+              : HttpError(onReload: _controller.onReload),
+        Error(:final errMsg) => HttpError(
+          errMsg: errMsg,
+          onReload: _controller.onReload,
+        ),
+      },
+    );
   }
 
   Widget _buildHeader(ThemeData theme) {

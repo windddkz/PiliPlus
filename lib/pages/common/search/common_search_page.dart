@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
@@ -13,6 +14,8 @@ import 'package:material_ui/material_ui.dart';
 abstract class CommonSearchPageState<S extends StatefulWidget, R, T>
     extends State<S> {
   CommonSearchController<R, T> get controller;
+
+  bool get animateVideoResults => false;
 
   List<Widget>? get extraActions => null;
 
@@ -46,7 +49,16 @@ abstract class CommonSearchPageState<S extends StatefulWidget, R, T>
           controller: controller.scrollController,
           slivers: [
             ViewSliverSafeArea(
-              sliver: Obx(() => _buildBody(controller.loadingState.value)),
+              sliver: Obx(() {
+                final state = controller.loadingState.value;
+                final child = _buildBody(state);
+                return animateVideoResults
+                    ? SliverContentTransition(
+                        scene: state.dataOrNull ?? state.runtimeType,
+                        child: child,
+                      )
+                    : child;
+              }),
             ),
           ],
         ),

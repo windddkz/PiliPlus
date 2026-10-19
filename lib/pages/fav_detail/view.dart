@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
 import 'package:PiliPlus/pages/rcmd/preload_candidates.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
@@ -492,49 +493,52 @@ class _FavDetailPageState extends State<FavDetailPage> with GridMixin {
     ThemeData theme,
     LoadingState<List<FavDetailItemModel>?> loadingState,
   ) {
-    return switch (loadingState) {
-      Loading() => gridSkeleton,
-      Success(:final response) =>
-        response != null && response.isNotEmpty
-            ? VideoPreloadScope(
-                candidates: [
-                  for (final item in response) favoritePreloadCandidate(item),
-                  null,
-                ],
-                gridDelegate: gridDelegate,
-                isActive: () => !enableMultiSelect,
-                child: SliverGrid.builder(
+    return SliverContentTransition(
+      scene: loadingState.dataOrNull ?? loadingState.runtimeType,
+      child: switch (loadingState) {
+        Loading() => gridSkeleton,
+        Success(:final response) =>
+          response != null && response.isNotEmpty
+              ? VideoPreloadScope(
+                  candidates: [
+                    for (final item in response) favoritePreloadCandidate(item),
+                    null,
+                  ],
                   gridDelegate: gridDelegate,
-                  itemBuilder: (context, index) {
-                    if (index == response.length) {
-                      _favDetailController.onLoadMore();
-                      return Container(
-                        height: 60,
-                        alignment: Alignment.center,
-                        child: Text(
-                          _favDetailController.isEnd ? '没有更多了' : '加载中...',
-                          style: TextStyle(
-                            color: theme.colorScheme.outline,
-                            fontSize: 13,
+                  isActive: () => !enableMultiSelect,
+                  child: SliverGrid.builder(
+                    gridDelegate: gridDelegate,
+                    itemBuilder: (context, index) {
+                      if (index == response.length) {
+                        _favDetailController.onLoadMore();
+                        return Container(
+                          height: 60,
+                          alignment: Alignment.center,
+                          child: Text(
+                            _favDetailController.isEnd ? '没有更多了' : '加载中...',
+                            style: TextStyle(
+                              color: theme.colorScheme.outline,
+                              fontSize: 13,
+                            ),
                           ),
-                        ),
+                        );
+                      }
+                      FavDetailItemModel item = response[index];
+                      return FavVideoCardH(
+                        item: item,
+                        index: index,
+                        ctr: _favDetailController,
                       );
-                    }
-                    FavDetailItemModel item = response[index];
-                    return FavVideoCardH(
-                      item: item,
-                      index: index,
-                      ctr: _favDetailController,
-                    );
-                  },
-                  itemCount: response.length + 1,
-                ),
-              )
-            : HttpError(onReload: _favDetailController.onReload),
-      Error(:final errMsg) => HttpError(
-        errMsg: errMsg,
-        onReload: _favDetailController.onReload,
-      ),
-    };
+                    },
+                    itemCount: response.length + 1,
+                  ),
+                )
+              : HttpError(onReload: _favDetailController.onReload),
+        Error(:final errMsg) => HttpError(
+          errMsg: errMsg,
+          onReload: _favDetailController.onReload,
+        ),
+      },
+    );
   }
 }

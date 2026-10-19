@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -60,7 +61,17 @@ abstract class CommonSearchPanelState<
             padding: EdgeInsets.only(
               bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
             ),
-            sliver: Obx(() => _buildBody(controller.loadingState.value)),
+            sliver: Obx(() {
+              final state = controller.loadingState.value;
+              final child = _buildBody(state);
+              return widget.searchType == SearchType.all ||
+                      widget.searchType == SearchType.video
+                  ? SliverContentTransition(
+                      scene: state.dataOrNull ?? state.runtimeType,
+                      child: child,
+                    )
+                  : child;
+            }),
           ),
         ],
       ),

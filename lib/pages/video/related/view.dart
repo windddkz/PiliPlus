@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
 
 import 'package:PiliPlus/utils/id_utils.dart';
@@ -33,42 +34,45 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
   }
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> loadingState) {
-    return switch (loadingState) {
-      Loading() => gridSkeleton,
-      Success(:final response) =>
-        response != null && response.isNotEmpty
-            ? VideoPreloadScope(
-                candidates: [
-                  for (final item in response)
-                    if (item.cid != null &&
-                        item.cid! > 0 &&
-                        (item.bvid != null || item.aid != null))
-                      (
-                        bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
-                        cid: item.cid!,
-                      )
-                    else
-                      null,
-                ],
-                gridDelegate: gridDelegate,
-                child: SliverGrid.builder(
+    return SliverContentTransition(
+      scene: loadingState.dataOrNull ?? loadingState.runtimeType,
+      child: switch (loadingState) {
+        Loading() => gridSkeleton,
+        Success(:final response) =>
+          response != null && response.isNotEmpty
+              ? VideoPreloadScope(
+                  candidates: [
+                    for (final item in response)
+                      if (item.cid != null &&
+                          item.cid! > 0 &&
+                          (item.bvid != null || item.aid != null))
+                        (
+                          bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
+                          cid: item.cid!,
+                        )
+                      else
+                        null,
+                  ],
                   gridDelegate: gridDelegate,
-                  itemBuilder: (context, index) {
-                    return VideoCardH(
-                      videoItem: response[index],
-                      onRemove: () => _relatedController.loadingState
-                        ..value.data!.removeAt(index)
-                        ..refresh(),
-                    );
-                  },
-                  itemCount: response.length,
-                ),
-              )
-            : const SliverToBoxAdapter(),
-      Error(:final errMsg) => HttpError(
-        errMsg: errMsg,
-        onReload: _relatedController.onReload,
-      ),
-    };
+                  child: SliverGrid.builder(
+                    gridDelegate: gridDelegate,
+                    itemBuilder: (context, index) {
+                      return VideoCardH(
+                        videoItem: response[index],
+                        onRemove: () => _relatedController.loadingState
+                          ..value.data!.removeAt(index)
+                          ..refresh(),
+                      );
+                    },
+                    itemCount: response.length,
+                  ),
+                )
+              : const SliverToBoxAdapter(),
+        Error(:final errMsg) => HttpError(
+          errMsg: errMsg,
+          onReload: _relatedController.onReload,
+        ),
+      },
+    );
   }
 }

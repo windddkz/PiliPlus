@@ -22,7 +22,8 @@ class VideoCardVMemberHome extends StatelessWidget {
     required this.videoItem,
   });
 
-  Future<void> onPushDetail() async {
+  Future<void> onPushDetail(GlobalKey coverKey) async {
+    final sourceContext = coverKey.currentContext;
     String? goto = videoItem.goto;
     switch (goto) {
       case 'bangumi':
@@ -53,13 +54,14 @@ class VideoCardVMemberHome extends StatelessWidget {
             dimension = res.dimension;
           }
         }
-        if (cid != null) {
+        if (cid != null && sourceContext?.mounted == true) {
           PageUtils.toVideoPage(
             bvid: bvid,
             cid: cid,
             cover: videoItem.cover,
             title: videoItem.title,
             dimension: dimension,
+            entryCoverKey: coverKey,
           );
         }
         break;
@@ -73,6 +75,7 @@ class VideoCardVMemberHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     void onLongPress() => imageSaveDialog(
       title: videoItem.title,
       cover: videoItem.cover,
@@ -81,7 +84,7 @@ class VideoCardVMemberHome extends StatelessWidget {
     );
     return Card(
       child: InkWell(
-        onTap: onPushDetail,
+        onTap: () => onPushDetail(coverKey),
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
         borderRadius: const .all(.circular(12)),
@@ -97,11 +100,14 @@ class VideoCardVMemberHome extends StatelessWidget {
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      NetworkImgLayer(
-                        src: videoItem.cover,
-                        width: maxWidth,
-                        height: maxHeight,
-                        borderRadius: const .vertical(top: .circular(12)),
+                      RepaintBoundary(
+                        key: coverKey,
+                        child: NetworkImgLayer(
+                          src: videoItem.cover,
+                          width: maxWidth,
+                          height: maxHeight,
+                          borderRadius: const .vertical(top: .circular(12)),
+                        ),
                       ),
                       if (videoItem.duration > 0)
                         PBadge(

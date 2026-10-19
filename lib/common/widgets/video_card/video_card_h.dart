@@ -22,11 +22,13 @@ class VideoCardH extends StatelessWidget {
     this.onTap,
     this.onViewLater,
     this.onRemove,
+    this.entryCoverKey,
   });
   final HorizontalVideoModel videoItem;
   final VoidCallback? onTap;
   final ValueChanged<int>? onViewLater;
   final VoidCallback? onRemove;
+  final GlobalKey? entryCoverKey;
 
   void onLongPress() => imageSaveDialog(
     bvid: videoItem.bvid,
@@ -36,7 +38,7 @@ class VideoCardH extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final coverKey = GlobalKey();
+    final coverKey = entryCoverKey ?? GlobalKey();
     final theme = Theme.of(context);
     return Material(
       type: .transparency,

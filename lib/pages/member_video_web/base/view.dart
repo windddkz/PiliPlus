@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
@@ -71,9 +72,13 @@ abstract class BaseVideoWebState<
               padding: .only(
                 bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
               ),
-              sliver: Obx(
-                () => buildBody(colorScheme, controller.loadingState.value),
-              ),
+              sliver: Obx(() {
+                final state = controller.loadingState.value;
+                return SliverContentTransition(
+                  scene: state.dataOrNull ?? state.runtimeType,
+                  child: buildBody(colorScheme, state),
+                );
+              }),
             ),
           ],
         ),

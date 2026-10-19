@@ -65,6 +65,9 @@ class _LaterSearchPageState
   }
 
   @override
+  bool get animateVideoResults => true;
+
+  @override
   Widget buildList(List<LaterItemModel> list) {
     return VideoPreloadScope(
       candidates: [for (final item in list) laterPreloadCandidate(item)],
@@ -85,10 +88,11 @@ class _LaterSearchPageState
             index: index,
             videoItem: item,
             ctr: controller,
-            onViewLater: (cid) {
+            onViewLater: (cid, entryCoverKey) {
               PageUtils.toVideoPage(
                 bvid: item.bvid,
                 cid: cid,
+                entryCoverKey: entryCoverKey,
                 cover: item.pic,
                 title: item.title,
                 dimension: item.dimension,

@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
+
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
@@ -46,7 +48,13 @@ class _PopularSeriesPageState extends State<PopularSeriesPage> with GridMixin {
           physics: ReloadScrollPhysics(controller: _controller),
           slivers: [
             ViewSliverSafeArea(
-              sliver: Obx(() => _buildBody(_controller.loadingState.value)),
+              sliver: Obx(() {
+                final state = _controller.loadingState.value;
+                return SliverContentTransition(
+                  scene: state.dataOrNull ?? state.runtimeType,
+                  child: _buildBody(state),
+                );
+              }),
             ),
           ],
         ),
@@ -66,12 +74,15 @@ class _PopularSeriesPageState extends State<PopularSeriesPage> with GridMixin {
             itemCount: response.length,
             itemBuilder: (context, index) {
               final item = response[index];
+              final coverKey = GlobalKey();
               return VideoCardH(
                 videoItem: item,
+                entryCoverKey: coverKey,
                 onTap: () {
                   final config = _controller.config.value;
                   PageUtils.toVideoPage(
                     bvid: item.bvid,
+                    entryCoverKey: coverKey,
                     cid: item.cid!,
                     dimension: item.dimension,
                     extraArguments: {

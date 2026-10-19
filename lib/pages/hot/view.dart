@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
@@ -124,61 +125,66 @@ class _HotPageState extends State<HotPage>
   }
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> loadingState) {
-    return switch (loadingState) {
-      Loading() => gridSkeleton,
-      Success(:final response) =>
-        response != null && response.isNotEmpty
-            ? VideoPreloadScope(
-                isActive: () {
-                  if (!widget.inHome) return true;
-                  final home = Get.find<HomeController>();
-                  final main = Get.find<MainController>();
-                  if (main.navigationBars[main.selectedIndex.value] != .home ||
-                      home.tabs[home.tabController.index] != HomeTabType.hot) {
-                    return false;
-                  }
-                  return true;
-                },
-                activity: widget.inHome
-                    ? Listenable.merge([
-                        Get.find<HomeController>().tabController,
-                        Get.find<MainController>().controller as Listenable,
-                      ])
-                    : null,
-                candidates: [
-                  for (final item in response)
-                    if (item.cid != null &&
-                        item.cid! > 0 &&
-                        (item.bvid != null || item.aid != null))
-                      (
-                        bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
-                        cid: item.cid!,
-                      )
-                    else
-                      null,
-                ],
-                gridDelegate: gridDelegate,
-                child: SliverGrid.builder(
-                  gridDelegate: gridDelegate,
-                  itemBuilder: (context, index) {
-                    if (index == response.length - 1) {
-                      controller.onLoadMore();
+    return SliverContentTransition(
+      scene: loadingState.dataOrNull ?? loadingState.runtimeType,
+      child: switch (loadingState) {
+        Loading() => gridSkeleton,
+        Success(:final response) =>
+          response != null && response.isNotEmpty
+              ? VideoPreloadScope(
+                  isActive: () {
+                    if (!widget.inHome) return true;
+                    final home = Get.find<HomeController>();
+                    final main = Get.find<MainController>();
+                    if (main.navigationBars[main.selectedIndex.value] !=
+                            .home ||
+                        home.tabs[home.tabController.index] !=
+                            HomeTabType.hot) {
+                      return false;
                     }
-                    return VideoCardH(
-                      videoItem: response[index],
-                      onRemove: () => controller.loadingState
-                        ..value.data!.removeAt(index)
-                        ..refresh(),
-                    );
+                    return true;
                   },
-                  itemCount: response.length,
-                ),
-              )
-            : HttpError(onReload: controller.onReload),
-      Error(:final errMsg) => HttpError(
-        errMsg: errMsg,
-        onReload: controller.onReload,
-      ),
-    };
+                  activity: widget.inHome
+                      ? Listenable.merge([
+                          Get.find<HomeController>().tabController,
+                          Get.find<MainController>().controller as Listenable,
+                        ])
+                      : null,
+                  candidates: [
+                    for (final item in response)
+                      if (item.cid != null &&
+                          item.cid! > 0 &&
+                          (item.bvid != null || item.aid != null))
+                        (
+                          bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
+                          cid: item.cid!,
+                        )
+                      else
+                        null,
+                  ],
+                  gridDelegate: gridDelegate,
+                  child: SliverGrid.builder(
+                    gridDelegate: gridDelegate,
+                    itemBuilder: (context, index) {
+                      if (index == response.length - 1) {
+                        controller.onLoadMore();
+                      }
+                      return VideoCardH(
+                        videoItem: response[index],
+                        onRemove: () => controller.loadingState
+                          ..value.data!.removeAt(index)
+                          ..refresh(),
+                      );
+                    },
+                    itemCount: response.length,
+                  ),
+                )
+              : HttpError(onReload: controller.onReload),
+        Error(:final errMsg) => HttpError(
+          errMsg: errMsg,
+          onReload: controller.onReload,
+        ),
+      },
+    );
   }
 }

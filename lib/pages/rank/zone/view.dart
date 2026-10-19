@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
@@ -62,69 +63,72 @@ class _ZonePageState extends State<ZonePage>
   }
 
   Widget _buildBody(LoadingState<List<dynamic>?> loadingState) {
-    return switch (loadingState) {
-      Loading() => gridSkeleton,
-      Success(:final response) =>
-        response != null && response.isNotEmpty
-            ? VideoPreloadScope(
-                isActive: () {
-                  if (widget.inHome) {
-                    final home = Get.find<HomeController>();
-                    final main = Get.find<MainController>();
-                    if (main.navigationBars[main.selectedIndex.value] !=
-                            .home ||
-                        home.tabs[home.tabController.index] !=
-                            HomeTabType.rank) {
-                      return false;
+    return SliverContentTransition(
+      scene: loadingState.dataOrNull ?? loadingState.runtimeType,
+      child: switch (loadingState) {
+        Loading() => gridSkeleton,
+        Success(:final response) =>
+          response != null && response.isNotEmpty
+              ? VideoPreloadScope(
+                  isActive: () {
+                    if (widget.inHome) {
+                      final home = Get.find<HomeController>();
+                      final main = Get.find<MainController>();
+                      if (main.navigationBars[main.selectedIndex.value] !=
+                              .home ||
+                          home.tabs[home.tabController.index] !=
+                              HomeTabType.rank) {
+                        return false;
+                      }
                     }
-                  }
-                  final zone = RankType
-                      .values[Get.find<RankController>().tabController.index];
-                  return zone.rid == widget.rid &&
-                      zone.seasonType == widget.seasonType;
-                },
-                activity: Listenable.merge([
-                  if (widget.inHome) Get.find<HomeController>().tabController,
-                  if (widget.inHome)
-                    Get.find<MainController>().controller as Listenable,
-                  Get.find<RankController>().tabController,
-                ]),
-                candidates: [
-                  for (final item in response)
-                    if (item is HotVideoItemModel &&
-                        item.cid != null &&
-                        item.cid! > 0 &&
-                        (item.bvid != null || item.aid != null))
-                      (
-                        bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
-                        cid: item.cid!,
-                      )
-                    else
-                      null,
-                ],
-                gridDelegate: gridDelegate,
-                child: SliverGrid.builder(
-                  gridDelegate: gridDelegate,
-                  itemBuilder: (context, index) {
-                    final item = response[index];
-                    if (item is HotVideoItemModel) {
-                      return VideoCardH(
-                        videoItem: item,
-                        onRemove: () => controller.loadingState
-                          ..value.data!.removeAt(index)
-                          ..refresh(),
-                      );
-                    }
-                    return PgcRankItem(item: item);
+                    final zone = RankType
+                        .values[Get.find<RankController>().tabController.index];
+                    return zone.rid == widget.rid &&
+                        zone.seasonType == widget.seasonType;
                   },
-                  itemCount: response.length,
-                ),
-              )
-            : HttpError(onReload: controller.onReload),
-      Error(:final errMsg) => HttpError(
-        errMsg: errMsg,
-        onReload: controller.onReload,
-      ),
-    };
+                  activity: Listenable.merge([
+                    if (widget.inHome) Get.find<HomeController>().tabController,
+                    if (widget.inHome)
+                      Get.find<MainController>().controller as Listenable,
+                    Get.find<RankController>().tabController,
+                  ]),
+                  candidates: [
+                    for (final item in response)
+                      if (item is HotVideoItemModel &&
+                          item.cid != null &&
+                          item.cid! > 0 &&
+                          (item.bvid != null || item.aid != null))
+                        (
+                          bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
+                          cid: item.cid!,
+                        )
+                      else
+                        null,
+                  ],
+                  gridDelegate: gridDelegate,
+                  child: SliverGrid.builder(
+                    gridDelegate: gridDelegate,
+                    itemBuilder: (context, index) {
+                      final item = response[index];
+                      if (item is HotVideoItemModel) {
+                        return VideoCardH(
+                          videoItem: item,
+                          onRemove: () => controller.loadingState
+                            ..value.data!.removeAt(index)
+                            ..refresh(),
+                        );
+                      }
+                      return PgcRankItem(item: item);
+                    },
+                    itemCount: response.length,
+                  ),
+                )
+              : HttpError(onReload: controller.onReload),
+        Error(:final errMsg) => HttpError(
+          errMsg: errMsg,
+          onReload: controller.onReload,
+        ),
+      },
+    );
   }
 }
