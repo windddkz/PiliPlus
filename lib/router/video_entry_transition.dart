@@ -83,6 +83,7 @@ class VideoEntryTransition extends StatefulWidget {
 class _VideoEntryTransitionState extends State<VideoEntryTransition> {
   Rect? _target;
   bool _finished = false;
+  bool _revealing = false;
   Timer? _handoffTimeout;
 
   @override
@@ -107,15 +108,17 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
 
   void _videoReady() {
     if (widget.animation.isCompleted && mounted && !_finished) {
-      setState(_finish);
+      setState(() => _revealing = true);
     }
   }
 
   void _statusChanged(AnimationStatus status) {
     if (status == AnimationStatus.reverse ||
-        status == AnimationStatus.dismissed ||
-        (status == AnimationStatus.completed && widget.snapshot.videoReady)) {
+        status == AnimationStatus.dismissed) {
       if (!_finished) setState(_finish);
+    } else if (status == AnimationStatus.completed &&
+        widget.snapshot.videoReady) {
+      _videoReady();
     }
   }
 
@@ -160,12 +163,19 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
           if (!_finished && image != null)
             Positioned.fromRect(
               rect: Rect.lerp(begin, _target ?? begin, t)!,
-              child: IgnorePointer(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12 * (1 - t)),
-                  child: ColoredBox(
-                    color: Colors.black,
-                    child: RawImage(image: image, fit: BoxFit.contain),
+              child: AnimatedOpacity(
+                opacity: _revealing ? 0 : 1,
+                duration: const Duration(milliseconds: 120),
+                onEnd: () {
+                  if (_revealing && !_finished) setState(_finish);
+                },
+                child: IgnorePointer(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12 * (1 - t)),
+                    child: ColoredBox(
+                      color: Colors.black,
+                      child: RawImage(image: image, fit: BoxFit.contain),
+                    ),
                   ),
                 ),
               ),

@@ -12,6 +12,7 @@ void main() {
     'late-target',
     'timeout',
     'cancel',
+    'cancel-handoff',
     'rotate',
   ]) {
     testWidgets(
@@ -96,7 +97,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 250));
           expect(
             find.byType(RawImage),
-            mode == 'early-frame' ? findsNothing : findsOneWidget,
+            findsOneWidget,
           );
           if (mode == 'late-target') {
             expect(tester.getSize(find.byKey(snapshot.targetKey)).height, 500);
@@ -105,10 +106,29 @@ void main() {
           if (mode == 'complete' || mode == 'late-target') {
             snapshot.revealVideo();
             await tester.pump();
+            expect(find.byType(RawImage), findsOneWidget);
+            await tester.pump(const Duration(milliseconds: 60));
+            final fade = tester.widget<FadeTransition>(
+              find
+                  .ancestor(
+                    of: find.byType(RawImage),
+                    matching: find.byType(FadeTransition),
+                  )
+                  .first,
+            );
+            expect(fade.opacity.value, closeTo(.5, .01));
           }
           if (mode == 'timeout') await tester.pump(const Duration(seconds: 2));
         }
-        if (mode == 'cancel') Get.back<dynamic>(result: 42);
+        if (mode == 'cancel-handoff') {
+          await tester.pump(const Duration(milliseconds: 250));
+          snapshot.revealVideo();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+        if (mode == 'cancel' || mode == 'cancel-handoff') {
+          Get.back<dynamic>(result: 42);
+        }
         if (mode == 'rotate') {
           tester.view.physicalSize =
               const Size(600, 800) * tester.view.devicePixelRatio;
@@ -120,7 +140,7 @@ void main() {
         expect(find.byType(RawImage), findsNothing);
         expect(snapshot.image, isNull);
         snapshot.revealVideo(); // Late callbacks after cancellation/release are harmless.
-        if (mode != 'cancel') {
+        if (mode != 'cancel' && mode != 'cancel-handoff') {
           expect(
             find.byWidgetPredicate(
               (widget) => widget is ColoredBox && widget.color == Colors.green,
