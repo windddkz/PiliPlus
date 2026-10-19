@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-19T13:30:42+08:00",
+  "as_of": "2026-10-19T13:59:48+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5646,6 +5646,16 @@
       "public_text_sha256": "471a9e02cdce64ca0ef3a5d5ec1ca0aa4863537f7b29ed58b972db6bce23e709",
       "redacted": false,
       "text": "# 返回闪帧调查\n\n正常364首页3轮，身份、进度和返回位置通过。逐帧复核前两轮返回末尾分别在12.864秒附近和32.061秒闪回旧的完整详情页（含初始加载占位），第三轮未见。热门3轮也通过身份/进度，首轮返回末尾有局部旧内容一帧。录屏不是物理屏摄。\n\n假设：Flutter混合合成恢复根TextureView时，旧缓冲先于新帧被显示。当前SDK FlutterTextureView.resume调用startRenderingToSurface(..., isPaused)，onlySwap不清isDisplayingFlutterUi；FlutterView.revertImageView注册的首画回调可能立即执行并释放ImageView。需要运行证据确认。\n\n365仅诊断：记录根TextureView实际更新计数和timestamp，与ImageView在树状态对照；最多保存6张低分辨率根纹理，在切换时确认其内容。截图增加负担，因此不计性能或频率。日志不改变同步/解码/绘制行为。\n\n常规364的am profile被系统以不允许shell profile拒绝，没有启动采样任务；此为工具条件，非产品失败。\n\n常规364首页目标BV1vr886QEEe、热门目标BV1ifJY66EjT，各三轮真实播放与返回通过；首页六个进入/返回窗口已定位，返回画面失败保留。365第一次构建诊断图片写私有cacheDir，未安装；因正常profile包没有run-as权限，调整为本应用external files方便只读拉取与定点清理后重新构建。不是运行失败或产品逻辑变更。\n\n365三次返回根TextureView更新计数和timestamp仍等于进入混合合成时的值，ImageView已移除。hot365/root365-1.png与第二轮返回33.588秒闪回内容吻合。普通364同路径先复现，诊断开销不用于性能结论。\n\n366候选通过AGP已有ASM接口只替换FlutterView.revertImageView内的一次首画监听注册，等待实际TextureView新timestamp后执行原清理回调；保留原Surface模式监听，超时250ms、销毁/脱离取消、重复交接覆盖旧等待。未修改Flutter SDK目录、未重建native engine、未改视频Surface或音频链路。SDK目标调用数量不为1时构建失败，避免升级后静默失效。原始DEX调用已核验（FlutterView366-dex.txt）。\n\n7项JVM事件/生命周期模拟通过（不代表像素输出）。366热门同BV三轮连续播放/断点/返回通过，逐帧看window-1/6/10：本次没有旧详情页闪回。首页及快速边界继续测。\n\n366：首页三轮身份/连续播放/断点通过，录像前两轮返回未见旧页面，第三轮返回超出55秒录制范围，视觉未计。快速场景失败：第一次进入期间原生TextureView更新回调同步撤除ImageView，Android ViewGroup遍历抛IllegalStateException（contains null child）。366禁止交付。补充回归先在旧实现失败，再将撤除提交到当前绘制遍历结束后的UI消息队列；367待验证。\n\n测试工具缺陷：rapid366在产品进程退出后仍发送剩余固定坐标，终态为系统天气欢迎页，未触碰同意按钮。本轮停止并新增每个触控前的原PID存活和前台焦点守卫；进程退出或失焦立即终止输入。不能把这轮计为30次有效快速进退。\n\n## 367 修复与回归结果\n\n367 将实际根纹理更新后的清理操作提交到 UI 消息队列，避开 Android 正在遍历 ViewGroup 的时段。9 项回调生命周期检查通过，包含绘制期间延迟清理、重复交接、待执行回调期间脱离窗口或新交接、纹理销毁、250ms 兜底和非 Texture 路径。测试直接编译实际 Java 实现；像素表现另由真机录像核验。实际 APK 的 FlutterView DEX 仅有目标调用接入新辅助类。\n\n小米14（7a2fba65）实装正常 ARM64/profile 367，包名 com.example.piliplus.audio.dev，APK SHA256 为 267db21ec06b552024da50368da7a71c5db2f4dccc707dd53c11953b1ebfd6be。设备整包、官方9.14运行镜像与原签名分别核验；11项配置的存在性和值保持。源码以 source367-final.patch 和 source367-untracked.tar.gz 封存。\n\n| 场景 | 状态与画面结果 | 证据 |\n|---|---|---|\n| 首页进入返回3轮，BV1MDJX6mEcq | 官方内核连续推进，断点保留，返回目标卡片仍在；三个返回窗口未再见旧详情页闪回 | home367，window1/3/5 |\n| 热门进入返回3轮，BV1ifJY66EjT，竖屏素材 | 官方内核连续推进，断点保留，三个返回窗口未再见旧详情页闪回 | hot367，window1/4/7 |\n| 快速进入返回30轮/60次输入 | 每次输入检查原PID与前台，完成后实际官方内核连续播放，无回退 | rapid367-verified |\n\n录屏检查适用于上述采集窗口，尚缺其余入口、多素材多层往返、动画关闭及357同条件帧率对照。当前367按候选管理；HDR+FLAC在旧版也出现的停播问题仍单独保留。\n\n工具失败记录一并保存：rapid367-thirty 因 MIUI 的 dumpsys window windows 缺少焦点字段，在零输入时被守卫停止；改读完整 dumpsys window。rapid367-guarded 完成30轮且无退出，但 VM 端点日志被覆盖，缺最终内部状态，未计完整通过。重新提前缓存端点后，rapid367-verified 获得完整结果。\n\n收尾已清除自有采集、端口转发与VM临时凭据，手机回到桌面。正常367留装，未上传云盘。364代码/安装号367回退包SHA256为 d5622fd69d8644d6003c67b568dc4649d7beebf2deca73c7a55da8ee21b5a6c6，逐文件核验仅Manifest版本变化，未重复覆盖降级。已交付357原包继续保留。清理本轮已归档构建的 build/app 与 .dart_tool/flutter_build，源码、证据及正常/失败/回退APK保留。\n"
+    },
+    {
+      "id": "E355",
+      "source_ref": "execution/20261019-geometry368/RESULTS.md",
+      "source_sha256": "c27d1ec5a3d44cfba6b54a9705a1325475136733df5665b4e6b06d7abaedb8bf",
+      "source_bytes": 3739,
+      "title": "竖屏导航初始几何与368回归",
+      "public_text_sha256": "c27d1ec5a3d44cfba6b54a9705a1325475136733df5665b4e6b06d7abaedb8bf",
+      "redacted": false,
+      "text": "# 竖屏导航初始几何与368回归\n\n## 原因与参照\n\n367历史与收藏入口可缺少dimension，但已有cid，因此直接进入详情。PageUtils默认横屏，随后_setVideoHeight根据播放轨道扩成竖屏；VideoEntryTransition保留首次测得的目标矩形，画面与页面几何分阶段变化。既有349曾尝试随目标变化而出现跳变，故本轮先处理已知尺寸未传入的源头。\n\n官方Snapshot转场参照仍是UnitedBizDetailsActivity的Story路径：带入player宽高/旋转，预绘制后开始插值。此机制见20261018-official-transition的DEX与Java证据。此次小米14官方9.14.0的深链对照BV1vwh769Eqq仍先横向占位再扩成竖屏；其无源卡片，不能外推官方所有入口均提前确定尺寸。BV1ifJY66EjT在官方APP提示仅自己可见，此样本从对照排除。\n\n## 实现\n\nPlayUrlPrefetch在响应完成或保存已播放响应时，在原条目中存一份不可变宽高。VideoHttp提供按当前账号、BV与cid的同步只读查询。PageUtils仅在普通UGC入口没有显式dimension时复用已有尺寸，初始布局沿用现有方向处理。显式dimension与extraArguments保持原优先级；不增加网络等待、缓存条目或新的清理周期，读取也不续期、不消费预读数据。无缓存、过期、账号不匹配或宽高无效时沿用原行为。\n\n代码提交358f7c0。测试先在返回null的旧能力桩上失败，再验证新实现；缓存与转场共34项通过，3文件静态检查通过。新增检查覆盖未完成响应、账号/BV/cid边界、播放模型修改后的尺寸独立性、过期不续期、remember写入和无效宽高。\n\n## 真实回归\n\n设备小米14 7a2fba65，正常ARM64/profile368，官方播放器9.14运行库。\n\n| 场景 | 结果 | 证据 |\n|---|---|---|\n| 收藏BV1vwh769Eqq，三轮进退 | 实际1080×1920；初始isVertical三次均true，videoHeight578.5与maxVideoHeight相同，minVideoHeight225。实际官方后端连续推进，断点保留 | favorite368/r*-entry.json、events.json |\n| 同组入场与返回 | 初始播放器高度稳定；入场window1与11中未再见先矮后高。返回window5、10及third-return逐帧未见旧页闪回 | favorite368录像 |\n| 收藏搜索AI结果BV1Ubeh6WE1r，三轮 | 身份、连续播放、断点及返回原目标通过；三个返回窗口未见旧页闪回 | favorite-search368/window1、3、5及状态JSON |\n\n收藏组第二轮曾出现标签接口错误Toast，播放状态和页面返回继续正常。记录该网络业务错误，未因状态通过而删除。封面与实际视频构图不同仍可见内容切换；本轮改善的是缓存命中时的初始几何，冷入口缺少尺寸时的重排和完整转场体验仍待处理。\n\n录屏非物理高速摄影，不能充当120Hz或音视频物理同步验收。其余入口、多层三素材五轮、动画禁用/旋转/手势，以及357同条件帧率对照继续保留。\n\n## 安装与回退\n\n368 APK SHA256：68ca4ecdc52bd471a172436caf30dba2ecd40454ace778e6a9b6651b6719c1f7。签名及打包运行资产、设备整包匹配，11项配置保持。source368-final.patch及source368-untracked.tar.gz保存构建源，构建基于3b7ee88。\n\n357代码/安装号368回退包SHA256：80fa001f26221c8fc7d14c9175961a5e17587d7def5ffd3700ecd98ba62f7c81，仅二进制Manifest版本变化，同签名；原357包保留，沿用已验证的保数据覆盖机制，本轮没有机械重复降级。\n\n构建归档后删除build/app和.dart_tool/flutter_build，路径清单与可用空间见cleanup-build368.json。官方/候选录像与失败证据保留，未上传云盘。运行镜像与采集收尾另见runtime368-verified.json/final-cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -5688,11 +5698,11 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "source_ref": "execution/20261019-entrymatrix364/RETURN-INVESTIGATION.md",
-    "version": 367,
-    "source_commit": "5e969c3",
-    "normal_apk_sha256": "267db21ec06b552024da50368da7a71c5db2f4dccc707dd53c11953b1ebfd6be",
+    "source_ref": "execution/20261019-geometry368/RESULTS.md",
+    "version": 368,
+    "source_commit": "358f7c0",
+    "normal_apk_sha256": "68ca4ecdc52bd471a172436caf30dba2ecd40454ace778e6a9b6651b6719c1f7",
     "status": "candidate; all-entry acceptance pending",
-    "scope": "Xiaomi14: nine root-frame lifecycle checks; guarded rapid30 pairs; home3 and hot3 identity, continuous progress and return position passed. All six reviewed return windows show no stale detail-page flash. Other entries, distinct-asset nested5, disabled-animation/rotation/gesture cases and matched357 frame-rate comparison pending. Separate HDR+FLAC stall also reproduced with359."
+    "scope": "Xiaomi14:367 guarded rapid30; home/hot/history/favorites3 each, return flash checks passed.368 favorites portrait3 initial geometry and resume passed; favorite search3 passed.34 cache/entry tests passed. Cold geometry, other entries, three-distinct-asset nested5, rotation/disabled/gesture and matched357 frame-rate comparison pending."
   }
 }
