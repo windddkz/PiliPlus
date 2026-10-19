@@ -1389,6 +1389,56 @@
         "lib/router/video_entry_transition.dart",
         "validation/video_entry_transition_test.dart"
       ]
+    },
+    {
+      "commit": "55a3aae95def0c71d82274aaadf408b6c5045357",
+      "title": "feat: fade replaced video lists and pause outgoing preload owners",
+      "source_candidate": 375,
+      "files": [
+        "lib/common/widgets/sliver_content_transition.dart",
+        "lib/common/widgets/video_preload_scope.dart",
+        "validation/sliver_content_transition_test.dart"
+      ],
+      "validation": "E363"
+    },
+    {
+      "commit": "64e19c5d9b0e53ef0b3457cdf39693262de6c768",
+      "title": "feat: connect video list fades and source cards across navigation entries",
+      "source_candidate": 375,
+      "files": [
+        "lib/common/widgets/video_card/video_card_h.dart",
+        "lib/pages/common/search/common_search_page.dart",
+        "lib/pages/fav_detail/view.dart",
+        "lib/pages/fav_search/view.dart",
+        "lib/pages/history/view.dart",
+        "lib/pages/history_search/view.dart",
+        "lib/pages/hot/view.dart",
+        "lib/pages/later/child_view.dart",
+        "lib/pages/later/widgets/video_card_h_later.dart",
+        "lib/pages/later_search/view.dart",
+        "lib/pages/member_home/view.dart",
+        "lib/pages/member_home/widgets/video_card_v_member_home.dart",
+        "lib/pages/member_video/view.dart",
+        "lib/pages/member_video/widgets/video_card_h_member_video.dart",
+        "lib/pages/member_video_web/base/view.dart",
+        "lib/pages/popular_precious/view.dart",
+        "lib/pages/popular_series/view.dart",
+        "lib/pages/rank/zone/view.dart",
+        "lib/pages/rcmd/view.dart",
+        "lib/pages/search_panel/view.dart",
+        "lib/pages/video/related/view.dart"
+      ],
+      "validation": "E363"
+    },
+    {
+      "commit": "344bc705f8cc7741af64efe526834c0316942d89",
+      "title": "fix: preserve upload list identity when loading adjacent pages",
+      "source_candidate": null,
+      "files": [
+        "lib/pages/member_video/controller.dart",
+        "validation/member_video_pagination_test.dart"
+      ],
+      "validation": "E363"
     }
   ]
 }

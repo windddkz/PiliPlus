@@ -588,6 +588,8 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 
 375的快速进退录像进一步暴露了加载中返回的问题：入场快照在`reverse`通知到达时就被释放，而详情页仍在退出途中，因此露出尚未出画的黑色播放区。修复将当前快照保持到页面退出，返回期间冻结其尺寸，并取消入场等待计时器。新增断言在374上失败，修改后15项快照与路由检查通过；小米14首页四张卡片的30轮快速返回、全部2648录制帧审查均未再出现这类提前撤图露黑。其余入口和旋转等边界继续补测。[E362](research-evidence.json)
 
+列表替换与分页需要分别处理。当前列表整批刷新采用80ms淡出、120ms淡入；旧列表淡出期间停止接收点击和安排预载，后续响应取最新一批。分页沿用原列表追加并显式通知界面更新，UP投稿原先创建新列表的例外已修正，相关7项回归通过。375还完成分区三轮进入、连续播放与返回，以及页面按钮、系统侧滑各一次返回录像检查。分页修复待下一候选包安装验证；全屏自动点击尚未取得有效旋转样本，保留原始失败与输入调查。[E363](research-evidence.json)
+
 
 ## 原始结果报告索引
 
@@ -797,3 +799,4 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 |E360|`execution/20261019-root373/RESULTS-PARTIAL.md`|根纹理时间戳延后可见、373修复和短黑区边界|
 |E361|`execution/20261019-handoff374/RESULTS-PARTIAL.md`|父层提前隐藏与窗口释放竞态、374修复及回归边界|
 |E362|`execution/20261019-handoff374/RESULTS375.md`|加载中返回提前撤图、375修复与快速30轮验证|
+|E363|`execution/20261019-final375/RESULTS-PARTIAL.md`|列表替换与分页通知、分区入口及返回边界补测|

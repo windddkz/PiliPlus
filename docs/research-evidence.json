@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-19T19:49:38+08:00",
+  "as_of": "2026-10-19T20:50:12+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5726,6 +5726,16 @@
       "public_text_sha256": "a58f489a298de248447689209a2aeb69751fa9b21401fee9f9be38c5296cdead",
       "redacted": false,
       "text": "# 加载中返回的快照生命周期\n\n## 现象与修改\n\n374修复了正常播放后返回列表的原生窗口交接，但快速进入、尚未出画便返回时仍会露黑。快速录像前9张连续帧表中可以看到，封面先消失，黑色播放区域随页面退出。两种现象需要分别验证：前者涉及Flutter混合合成父层，后者发生在Dart入场快照的释放路径。\n\n`VideoEntryTransition._statusChanged`原先在收到`reverse`时直接执行`_finish`。此时返回动画才开始，详情页还在屏幕内；若底层视频尚未出画，移除快照就会露出黑色播放区。375保留此刻快照的尺寸，让它随整页平移离场，在`dismissed`或组件销毁时释放。同时取消即将到期的入场等待计时器，避免它在返回途中撤图。首帧已到达的淡出、旋转、减少动态效果与原有资源收尾继续沿用已有处理。进入和返回的200ms整页平移仍参考官方9.14已核实的路径，见E352。\n\n修复提交为`13542b9`，仅包含入场快照组件及对应测试。音频算法、同步时钟、预载数量和媒体缓存策略保持原实现。\n\n## 验证结果\n\n先增加“快速返回中仍保留快照”和“接近等待超时时返回仍保留快照”的断言，374代码两项均失败。修复后快照与路由共15项测试通过，2个文件静态检查通过。中间一次尺寸比较因浮点尾差失败，已改为1e-6像素容差；原始失败日志保留。首次误用旧测试宿主产生的文件不存在错误另存，未作为产品结果。\n\n375已同包覆盖安装到小米14。首页前四张卡片轮流点击并立即返回，共30轮、60次输入，额外最后进入一次验证持续播放。四张卡片是本次首页实际返回的内容，与374那轮不同；两轮采用相同输入方法，此结果适用于加载中返回的生命周期，未用于比较首开耗时。\n\n`rapid375/visual-review`将录像全部2648帧分成40张连续帧表，已全部检查。30次返回均未再见提前撤图导致的整块黑色播放区，也未见旧页面整块闪回。最后实际后端为OfficialPlayer，BV1hHHC6YEBU播放位置约7.272秒，所有保留的30个入场快照均已释放。该视频开头为暗画面并有变化的片内字幕；这一段未与源文件逐帧比对，也未用于首个可见画面耗时验收。录屏帧数用于核查视觉连续性，帧率评价仍沿用E356的同条件系统呈现对照。\n\n完整原始输入、录像、播放器状态、帧清单与审查结果均保存在`execution/20261019-handoff374/rapid375/`。动态、分区、稍后再看等入口及旋转、页面返回和可用手势继续补测；整体验收保持进行中。\n\n## 安装与保留产物\n\n普通375：`artifacts/piliplus-transition375-20261019/piliplus-transition375-arm64.apk`，SHA256 `9a4512d02499643095070c2f1525ff4c7b51bc6e3f9f5b296b47d4d36479bac4`。构建用时80.8秒，签名、运行资产、安装整包和实际运行镜像均已核验；11项设置的值及存在性与371基线一致。\n\n357代码、安装号375的同签名回退包位于`artifacts/piliplus-rollback357-for375-20261019/`。此次沿用已验证覆盖回退机制，保留产物而未重复安装回退。源码完整状态由`source375-final.patch`及374归档的既有列表模块未跟踪文件共同保存；APK还包含后续单独提交的列表模块工作树改动。\n\n包和源码归档后清理了`PiliPlus-fork/build/app`与`.dart_tool/flutter_build`两处可重建缓存，源码状态及原始证据保留，清单见`cleanup375.json`。本轮未上传云盘。\n"
+    },
+    {
+      "id": "E363",
+      "source_ref": "execution/20261019-final375/RESULTS-PARTIAL.md",
+      "source_sha256": "6d275153a83be5ea6629b4a4d96f32f6e31da01604fb3a1ed703c1cffb57fe2e",
+      "source_bytes": 5056,
+      "title": "列表替换、分页与分区转场验证",
+      "public_text_sha256": "6d275153a83be5ea6629b4a4d96f32f6e31da01604fb3a1ed703c1cffb57fe2e",
+      "redacted": false,
+      "text": "# 列表替换、分页与分区转场验证\n\n## 列表更新规则\n\n视频列表使用同一个 `SliverContentTransition` 处理整批替换：旧内容用80ms淡出，再用120ms显示最新一批内容。淡出期间旧列表停止接收点击，其预载作用域随 `TickerMode` 失活并暂停调度；原有预载池继续按既有规则保留数据。连续到达的响应只显示最新一批。系统减少动态效果或应用关闭动画时，内容直接更新。\n\n分页使用已有列表对象追加数据，组件因此保持当前可见列表，避免加载下一页时整页淡出。组件测试覆盖分页立即更新、响应被更新响应取代、旧列表点击拦截、动画失活、取消替换、销毁和减少动态效果。\n\n本轮审查发现 `MemberVideoCtr.customHandleResponse` 是共用分页规则的例外：它把旧内容插入新的响应列表，追加和补前页都会改变对象身份，触发整页渐变。修复沿用 `CommonListController` 的原地合并方式，更新后继续发布原列表；真正刷新仍替换列表。三项真实控制器测试在旧代码的身份断言处失败，修复后通过，同时核对顺序、首尾游标、空尾页和刷新行为。第一次夹具遗漏模型必需的title字段造成解析失败，记录为测试工具错误，随后修正夹具才取得有效对照。\n\n继续审查发现 `Success` 按响应列表相等性比较，原地合并后再次赋值会被Rx过滤，导致界面收不到更新。新增订阅者测试确认旧写法没有通知；改为原列表合并后调用 `loadingState.refresh()`，真正刷新则发布新的 `Success`。修复后控制器与组件共7项测试通过；26个相关Dart文件静态检查通过，最终通知修复涉及的4个文件再次检查通过。第一次静态检查提示测试代码的级联写法和弃用API，已修正并重跑。证据为本目录的 `pagination-before-valid.log`、`pagination-notify-before.log`、`pagination-notify-final.log`、`analyze-final.log`、`analyze-pagination-final.log` 和 `analyze-files.json`。投稿分页修复尚未重新构建和真机验证，夸克375包保持原文件。\n\n## 模块提交\n\n| 提交 | 范围 | 交付状态 |\n|---|---|---|\n| `55a3aae` | 共用列表渐变、失活预载暂停及组件测试 | 产品代码已包含在375；本轮补充失活断言 |\n| `64e19c5` | 推荐、热门/分区、搜索、历史、收藏、UP、稍后再看等列表接入，以及自定义卡片来源参数 | 已包含在375，此次完成独立提交 |\n| `344bc70` | UP投稿相邻分页保持列表身份及控制器测试 | 新源码修复，待下一候选包真机验证 |\n\n卡片接线保留原来的视频、番剧和课程分流。带异步cid查询的入口先记录来源上下文，查询结束时若卡片已卸载便取消迟到导航。相应调用者已一并检查，源码工作树在三个提交后保持干净。\n\n## 分区入口\n\n小米14、正常375、视频 `BV1fZJ26mEiY`，实际为官方后端、112档AV1视频及30280 AAC音轨、扬声器输出。全站分区第一条卡片完成三轮进入、连续播放与系统返回，播放状态的六个采样点分别约4.154、9.597、14.961、20.540、25.560、31.393秒。三次返回均恢复同一列表卡片，预载作用域恢复为分区列表。\n\n`zone-rounds`保存状态、日志、输入顺序和录屏。六个转场窗口及两个进入后续窗口已检查，三个返回窗口未见旧整页闪回或整块播放区域露黑，进入窗口保持图片比例。后续窗口可见快照淡出；首轮快照在1.6秒时仍显示，完整首画交接的时间尚待补审。录屏用于观察画面连续性；帧率比较仍引用E356的同条件系统呈现结果。\n\n## 页面返回与系统手势\n\n`boundary-rounds`的前两轮分别使用播放器左上角返回按钮和小米系统侧滑返回；两轮均恢复原分区列表，官方播放状态与进度有效。对应 `window-2.jpg` 和 `window-4.jpg` 已逐录制帧检查，未见旧整页闪回或整块露黑。系统 `force_fsg_nav_bar` 当时为1，测试沿用原值。\n\n第三轮点击全屏后，运行状态仍为竖屏。另一次尝试同时遇到素材播放结束，完整失败证据保留在 `rotation-rounds`。后续只读检查显示 `_fsProcessing=false`、`isFullScreen=false`，尚未确认点击是否到达全屏回调。旋转仍列为未通过验证，下一步需要对齐触控、控件可见期与全屏回调，避免直接修改播放器。两次未触发全屏的尝试均未计入旋转覆盖。\n\n## 当前边界\n\n手机继续保留已核验的正常375及既有用户设置，本轮未上传新包。动态三轮证据仍在 `execution/20261019-handoff374/dynamic375-rounds`，前期其他入口、五轮多层详情和357/369各十轮对照保留原结论。稍后再看当前空列表/重试状态尚缺有效素材；下载、私信、PGC及同页合集仍需逐项补齐分类或数据条件。未知尺寸的横转竖分段观感继续保留，整体目标仍在进行。\n"
     }
   ],
   "current_preload_validation": {
@@ -5768,12 +5778,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E362",
+    "evidence": "E363",
     "version": 375,
-    "source_commit": "13542b9",
+    "source_commit": "344bc70",
     "source_snapshot_base": "8c6a522",
     "normal_apk_sha256": "9a4512d02499643095070c2f1525ff4c7b51bc6e3f9f5b296b47d4d36479bac4",
-    "status": "partial; installed/runtime verified; rapid30 loading-return visual review complete",
-    "scope": "Four homepage cards,30 returns,2648 recorded frames reviewed. Remaining entrance/rotation/return-method matrix pending; no overall FPS claim."
+    "status": "partial; normal375 installed; pagination correction source-only, awaiting next candidate",
+    "scope": "375 zone three rounds; page-back and system edge-gesture one each recorded/reviewed. Fullscreen injection failed; rotation unverified. Earlier rapid30 and 357/369 frame comparison remain scoped to their evidence."
   }
 }
