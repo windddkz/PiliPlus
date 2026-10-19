@@ -24,6 +24,7 @@ class MusicVideoCardH extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     void onLongPress() => imageSaveDialog(
       title: videoItem.title,
       cover: videoItem.cover,
@@ -42,10 +43,11 @@ class MusicVideoCardH extends StatelessWidget {
               dimension = res.dimension;
             }
           }
-          if (cid != null) {
+          if (cid != null && context.mounted) {
             PageUtils.toVideoPage(
               bvid: videoItem.bvid,
               cid: cid,
+              entryCoverKey: coverKey,
               cover: videoItem.cover,
               title: videoItem.title,
               dimension: dimension,
@@ -71,10 +73,13 @@ class MusicVideoCardH extends StatelessWidget {
                     return Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        NetworkImgLayer(
-                          src: videoItem.cover,
-                          width: maxWidth,
-                          height: maxHeight,
+                        RepaintBoundary(
+                          key: coverKey,
+                          child: NetworkImgLayer(
+                            src: videoItem.cover,
+                            width: maxWidth,
+                            height: maxHeight,
+                          ),
                         ),
                         PBadge(
                           text: DurationUtils.formatDuration(

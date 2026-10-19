@@ -24,6 +24,7 @@ class MemberCoinLikeItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     void onLongPress() => imageSaveDialog(
       title: item.title,
       cover: item.cover,
@@ -42,10 +43,11 @@ class MemberCoinLikeItem extends StatelessWidget {
           if (item.param != null) {
             final res = await SearchHttp.ab2cWithDimension(aid: item.param);
             final cid = res?.cid;
-            if (cid != null) {
+            if (cid != null && context.mounted) {
               PageUtils.toVideoPage(
                 aid: int.parse(item.param!),
                 cid: cid,
+                entryCoverKey: coverKey,
                 cover: item.cover,
                 title: item.title,
                 dimension: res!.dimension,
@@ -68,11 +70,14 @@ class MemberCoinLikeItem extends StatelessWidget {
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      NetworkImgLayer(
-                        src: item.cover,
-                        width: maxWidth,
-                        height: maxHeight,
-                        borderRadius: const .vertical(top: .circular(12)),
+                      RepaintBoundary(
+                        key: coverKey,
+                        child: NetworkImgLayer(
+                          src: item.cover,
+                          width: maxWidth,
+                          height: maxHeight,
+                          borderRadius: const .vertical(top: .circular(12)),
+                        ),
                       ),
                       if (item.isCooperation == true)
                         const PBadge(

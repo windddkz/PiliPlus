@@ -30,6 +30,7 @@ class SearchArchiveGrpc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     final arc = item.archive;
     final bvid = IdUtils.av2bv(arc.aid.toInt());
     final regTitle = Em.regTitle(arc.title);
@@ -59,6 +60,7 @@ class SearchArchiveGrpc extends StatelessWidget {
               PageUtils.toVideoPage(
                 bvid: bvid,
                 cid: arc.firstCid.toInt(),
+                entryCoverKey: coverKey,
                 cover: arc.pic,
                 title: titleStr,
                 isVertical: arc.dimension.isVertical,
@@ -81,10 +83,13 @@ class SearchArchiveGrpc extends StatelessWidget {
                         return Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            NetworkImgLayer(
-                              src: arc.pic,
-                              width: maxWidth,
-                              height: maxHeight,
+                            RepaintBoundary(
+                              key: coverKey,
+                              child: NetworkImgLayer(
+                                src: arc.pic,
+                                width: maxWidth,
+                                height: maxHeight,
+                              ),
                             ),
                             if (item.isPugv)
                               const PBadge(
