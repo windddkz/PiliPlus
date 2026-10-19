@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-18T19:13:04+08:00",
+  "as_of": "2026-10-19T11:01:36+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5616,6 +5616,16 @@
       "public_text_sha256": "6d6972ef7c5085c9c760998cb25ba7d16f8a6f61785f6d1c904fe214332b27c7",
       "redacted": false,
       "text": "# UP主与稍后再看预载接入\n\n## 修改范围\n\n357在UP主页的视频预览、投稿视频列表及复用MemberVideo的合集列表接入现有VideoPreloadScope。稍后再看的全部/未看完标签和搜索结果也使用同一调度。列表按布局排列候选，Wi-Fi、官方内核和预初始化条件沿用当前设置；前六个有效候选及可见项优先，返回列表重新补缺。全应用共用原30项驻留池，未增加池容量、网络并发或缓存预算。\n\n候选使用实际BV与cid，UP主页缺BV时仅在有效av号存在时转换；番剧、课堂、非视频跳转以及缺失cid的条目排除。稍后再看进度由秒换算为毫秒，已完成和达到时长的条目从0开始；未知进度保留为空，现有缓存中更新的实际观看位置优先。Web备用视频列表接口缺cid，本轮没有新增其元数据探测请求；该入口与默认投稿列表区分。\n\n## 小米14验证\n\n- `member-settled-pool.json`：UP 163637592投稿列表提供20个候选，owner为VideoPreloadScope，优先数6。\n- `member-rounds/`：首条BV12peP6kEnK连续三轮进入/播放/返回，三次原生OPEN均retained=true，起点依次0、16181、31918毫秒；实际OfficialPlayer播放，无回退，媒体位置持续前进。返回后候选仍为该UP列表，缓存按新断点更新。\n- `member-home-pool.json`：切到主页后由四张实际展示的视频卡片接管候选，数量4。这里的数量是页面展示数，池容量仍为30。\n- `member-hidden-pool.json`：切到动态标签后，隐藏视频列表退出调度，候选为空且enabled=false。\n- `later.xml`、`later-pool.json`：稍后再看接口当前展示全部(0)/没有数据，候选为空且未启用。未添加或删除账号清单条目，因此真实稍后再看视频命中与搜索结果尚未实测。\n\n## 自动化与交付\n\n候选过滤、av转换、稍后再看断点、既有可见序号、队列优先级与缓存更新共39项测试通过；六文件静态检查无问题。首轮检查的风格提示已修正，原日志保留。源码提交c16966645aac390f57fe0031185af13dc90dc8ed。\n\n正常包`artifacts/piliplus-library357-20261018/piliplus-library357-arm64.apk`，SHA256 f6e9af68825e010f337e54a210253334297e4c6913ba211609ecd78ebebafba3。ARM64/profile、原开发签名，官方运行资产锁定不变。356代码回退包仅调整安装版本号为357，SHA256 f33a9c0573b1551d99d960eb4ea049efebd8ac485c328093baf884c3f248e0fe，ZIP核验除Manifest外代码资源相同。\n\n安装后九项原设置值及键存在性与356一致，设备包哈希及新进程映射镜像核验。手机返回桌面、采集与转发清理；此次没有上传夸克。帧率专项继续按用户要求搁置。\n"
+    },
+    {
+      "id": "E352",
+      "source_ref": "execution/20261018-transitions358/RESULTS-PARTIAL.md",
+      "source_sha256": "9640d30541d0feb8ef0fbe3de75ac53059f5b57cdb78e41201b9da8f2195ffe3",
+      "source_bytes": 4395,
+      "title": "双向转场与快速导航稳定性阶段结果",
+      "public_text_sha256": "9640d30541d0feb8ef0fbe3de75ac53059f5b57cdb78e41201b9da8f2195ffe3",
+      "redacted": false,
+      "text": "# 双向转场与快速导航稳定性阶段结果\n\n## 当前版本与范围\n\n359为本地候选，已在小米14（7a2fba65）同包覆盖安装，SHA256为08cb1acda3483675c7adcc1ebe1c2e555821ce612c2c83769a8755d4d196e07f。包名com.example.piliplus.audio.dev，ARM64/profile；官方9.14运行资产逐文件核验，11项设置值及键存在性保持。357为已交付基线；357代码、Manifest版本号359的同签名回退包已保留，未重复安装回退。本阶段没有上传夸克。\n\n源码基于9b8d615和source359-final.patch，新增文件保存在source359-untracked.tar.gz；其中创建销毁修复现已独立提交8da3b8c。其余双向路由、列表渐变和入口接线仍在工作树验收，文档修改晚于APK构建。\n\n## 快速导航的循环等待\n\n358按30轮点击首页卡片并立即返回，最后一次进入后持续黑屏。VM记录实际backend为空、querying=true，OfficialPlayer创建数为1；页面销毁与底层销毁任务均未完成。失败样本、原始输入、录屏及状态保存在rapid-thirty/。\n\n创建入口等待后台idle warmup时，页面销毁登记了一个等待本次创建结束的全局屏障。创建继续后重新读取该屏障，就会反向等待自身。新增回归使用同样的依赖关系，旧代码500ms超时；修复将前序销毁任务在创建入口固定，随后仍检查原生停止确认。完整official_player_test的74项通过，静态两文件通过；停止不确定、创建迟到和释放失败的守卫继续保留。\n\n359使用相同输入节奏重复30轮/60个输入，最后BV1bFJq6vEP8由OfficialPlayer正常播放，AV1 1080x1920/AAC，未回退，位置推进。销毁屏障完成、creatingPlayers=0、idleWarmup=null。证据rapid359-thirty/、teardown-cycle-before.log、teardown-cycle-after-full.log。首页刷新后素材有变化，故这是同类竞争场景复测；等待循环还由受控回归单独确认。\n\n## 多层详情与视觉状态\n\n358和359各完成五轮A→B→C→B→A。359的A为BV188JY68EhU、B为BV1U54y1r76j、C为BV1Gy4y1q7ZS，均输出3840x2160。每次逐级返回实际BV正确，断点继续推进，无mpv回退或初始seek超时。359证据nested359-landscape-five/，首轮45秒录屏，其余轮次有动作、UI与实际播放器状态。\n\n358首轮逐帧检查仍发现入场前画面短闪、返回后黑区等待，视觉验收失败。359主要修复创建销毁循环，尚未对其录屏完成相同逐帧审查，不能将播放状态通过记为动画通过。旧页面离场期间继续绘制共享播放器，是当前需要核对的交接关系，尚未以运行代际证据确认其为全部闪动根因。\n\n359首次多层脚本选择竖片，推荐卡片处于原安全点击区域以外，因此未执行导航便停止。nested359-five/tool-limitation.md记录该夹具限制，后续换横片；这次不计作产品失败。两次截图UI操作也未确认进入全屏，未形成截图耗时结论。\n\n## 转场、列表和帧率\n\n候选按官方9.14资源统一视频详情200ms整页平移，进入与返回共用；原卡片等比快照保留。列表替换采用80ms淡出、120ms淡入，旧列表停止输入并暂停预载所有权，分页追加保持原行为。推荐旧响应覆盖新场景的问题已独立提交9b8d615。\n\n路由与列表相关自动回归覆盖有效/失效快照、禁用和减少动画、多层滚动位置、最新响应、取消与释放。最终定向26项加补正文件名的4项通过；新增列表/路由生命周期8项通过。一次不存在测试文件和一次首pump处于offstage的夹具失败已分别纠正，原日志保留。\n\n357与358各10轮进入返回已采集，但两组素材不同，当前应用渲染刷新率为60Hz。生成帧计数用于描述样本，未据此宣称性能提升。设备支持同分辨率120Hz，应用没有持久刷新率设置，启动时选择DisplayMode.auto。系统限制与应用请求的实际关系尚待受控验证；本轮未改变刷新率设置或默认行为。\n\n## 待完成工作\n\n返回后的画面缺口与入场闪动、其余列表入口各三轮覆盖、同素材帧率对照、减少动画及返回手势等真实边界仍待验收。已有APK可继续调试，359尚未标记为稳定交付。物理HDR、听感和扬声器/蓝牙末端同步本阶段未重测，相关库和时钟实现保持原样。\n"
     }
   ],
   "current_preload_validation": {
@@ -5658,14 +5668,10 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "source_ref": "execution/20261018-animation345/RESULTS-PARTIAL.md",
-    "version": 356,
-    "source_commits": [
-      "d3120b8",
-      "aed26bb",
-      "b2519c3"
-    ],
-    "normal_apk_sha256": "446d7d4d881d22e848f2d1509898d894cd378d8405ab589aaf70d8e8d8f6ff17",
-    "scope": "Three aspect ratios, current-source first-frame lifecycle tests, 30 rapid inputs on normal356, normal cold-process card entry and early fullscreen, three controlled pending-prepare fullscreen cases; original settings and installed package restored and checked. Frame-rate work deferred by user. Other-phone quality recovery and handoff remain pending."
+    "source_ref": "execution/20261018-transitions358/RESULTS-PARTIAL.md",
+    "version": 359,
+    "normal_apk_sha256": "08cb1acda3483675c7adcc1ebe1c2e555821ce612c2c83769a8755d4d196e07f",
+    "status": "candidate; visual acceptance pending",
+    "scope": "Xiaomi14 rapid30 pairs passed and five nested A/B/C navigation rounds preserve media identity and progress. Lifecycle deadlock regression74 passed. Other entrances and visual handoff remain pending; no frame-rate gain claim."
   }
 }
