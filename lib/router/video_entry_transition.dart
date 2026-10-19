@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -85,23 +84,17 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
   bool _finished = false;
   bool _revealing = false;
   double? _returnProgress;
-  Timer? _handoffTimeout;
 
   @override
   void initState() {
     super.initState();
     widget.animation.addStatusListener(_statusChanged);
     widget.snapshot.addListener(_videoReady);
-    // Keep a stalled or manually paused source from retaining the entry image.
-    _handoffTimeout = Timer(const Duration(seconds: 2), () {
-      if (mounted && !_finished) setState(_finish);
-    });
   }
 
   void _finish() {
     if (_finished) return;
     _finished = true;
-    _handoffTimeout?.cancel();
     final snapshot = widget.snapshot;
     // Remove the last RawImage from the render tree before releasing its image.
     WidgetsBinding.instance.addPostFrameCallback((_) => snapshot.dispose());
@@ -117,7 +110,6 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
     if (status == AnimationStatus.reverse) {
       // Keep the loading image with the departing page until it is off screen.
       _returnProgress = widget.animation.value;
-      _handoffTimeout?.cancel();
     } else if (status == AnimationStatus.dismissed) {
       if (!_finished) setState(_finish);
     } else if (status == AnimationStatus.completed &&
@@ -175,12 +167,16 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
                 onEnd: () {
                   if (_revealing && !_finished) setState(_finish);
                 },
-                child: IgnorePointer(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12 * (1 - t)),
-                    child: ColoredBox(
-                      color: Colors.black,
-                      child: RawImage(image: image, fit: BoxFit.contain),
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (_) => snapshot.revealVideo(),
+                  child: IgnorePointer(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12 * (1 - t)),
+                      child: ColoredBox(
+                        color: Colors.black,
+                        child: RawImage(image: image, fit: BoxFit.contain),
+                      ),
                     ),
                   ),
                 ),

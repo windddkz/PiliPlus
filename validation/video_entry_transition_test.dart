@@ -10,11 +10,13 @@ void main() {
     'complete',
     'early-frame',
     'late-target',
-    'timeout',
+    'delayed-frame',
+    'interaction',
     'cancel',
     'cancel-loading',
     'cancel-handoff',
     'rotate',
+    'disable-during-load',
   ]) {
     testWidgets(
       'entry paints live content and releases snapshot: $mode',
@@ -23,6 +25,7 @@ void main() {
         final updates = ValueNotifier(0);
         addTearDown(updates.dispose);
         VideoEntrySnapshot? snapshot;
+        var playerTaps = 0;
         await tester.pumpWidget(
           VideoRouteApp(
             initialRoute: '/',
@@ -51,8 +54,11 @@ void main() {
                         key: snapshot!.targetKey,
                         width: 800,
                         height: value == 2 ? 500 : 400,
-                        child: ColoredBox(
-                          color: value == 0 ? Colors.blue : Colors.green,
+                        child: GestureDetector(
+                          onTap: () => playerTaps++,
+                          child: ColoredBox(
+                            color: value == 0 ? Colors.blue : Colors.green,
+                          ),
                         ),
                       ),
                     ],
@@ -94,7 +100,8 @@ void main() {
         if (mode == 'late-target' ||
             mode == 'complete' ||
             mode == 'early-frame' ||
-            mode == 'timeout') {
+            mode == 'delayed-frame' ||
+            mode == 'interaction') {
           await tester.pump(const Duration(milliseconds: 250));
           expect(
             find.byType(RawImage),
@@ -119,7 +126,18 @@ void main() {
             );
             expect(fade.opacity.value, closeTo(.5, .01));
           }
-          if (mode == 'timeout') await tester.pump(const Duration(seconds: 2));
+          if (mode == 'delayed-frame') {
+            await tester.pump(const Duration(seconds: 5));
+            expect(find.byType(RawImage), findsOneWidget);
+            expect(snapshot.image, isNotNull);
+            snapshot.revealVideo();
+          }
+        }
+        if (mode == 'interaction') {
+          await tester.pump(const Duration(seconds: 5));
+          expect(snapshot.image, isNotNull);
+          await tester.tapAt(tester.getCenter(find.byType(RawImage)));
+          expect(playerTaps, 1);
         }
         if (mode == 'cancel-handoff') {
           await tester.pump(const Duration(milliseconds: 250));
@@ -128,7 +146,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 40));
         }
         if (mode == 'cancel-loading') {
-          await tester.pump(const Duration(milliseconds: 1800));
+          await tester.pump(const Duration(seconds: 5));
         }
         if (mode == 'cancel' ||
             mode == 'cancel-loading' ||
@@ -146,6 +164,16 @@ void main() {
             expect(returningSize.height, closeTo(imageSize.height, 1e-6));
             expect(snapshot.image, isNotNull);
           }
+        }
+        if (mode == 'disable-during-load') {
+          await tester.pump(const Duration(seconds: 5));
+          expect(snapshot.image, isNotNull);
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+          );
+          await tester.pump();
         }
         if (mode == 'rotate') {
           tester.view.physicalSize =

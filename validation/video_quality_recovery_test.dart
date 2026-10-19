@@ -11,6 +11,7 @@ import 'package:PiliPlus/models/common/video/video_quality.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
+import 'package:PiliPlus/router/video_entry_transition.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -128,6 +129,44 @@ void main() {
       'data': response([120, 80]),
     };
   });
+
+  for (final scenario in ['request-error', 'manual-play']) {
+    testWidgets('entry cover yields to $scenario', (tester) async {
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: FlutterSmartDialog.init(),
+          home: RepaintBoundary(
+            key: key,
+            child: const ColoredBox(color: Colors.orange),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final snapshot = VideoEntrySnapshot.capture(key)!;
+      final c = _Detail()
+        ..args = {'videoEntry': snapshot}
+        ..bvid = 'BV-entry-error'
+        ..cid = 1.obs
+        ..isFileSource = false
+        ..videoType = VideoType.ugc;
+      c.plPlayerController.cacheVideoQa = 80;
+      expect(snapshot.videoReady, isFalse);
+      if (scenario == 'request-error') {
+        reply = () async => {'code': -404, 'message': 'Test unavailable'};
+        await tester.runAsync(c.queryVideoUrl);
+        expect(c.isQuerying, isFalse);
+        expect(c.videoState.value, isFalse);
+      } else {
+        // No native player or auto-play is needed to expose the play button.
+        expect(c.initPlayerIfNeeded(false), isNull);
+      }
+      expect(snapshot.videoReady, isTrue);
+      snapshot.dispose();
+      c.onDelete();
+      await tester.pumpAndSettle();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  }
 
   test('PGC playview retains episode 196 intro and outro ranges', () async {
     reply = () async => {

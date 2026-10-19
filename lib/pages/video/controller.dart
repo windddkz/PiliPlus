@@ -904,7 +904,12 @@ class VideoDetailController extends GetxController
     await playerInit(autoplay: shouldPlay, automatic: automatic);
   }
 
+  Worker? _entryStatusWorker;
+
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
+    if (!_autoPlay.value) {
+      (args['videoEntry'] as VideoEntrySnapshot?)?.revealVideo();
+    }
     if (_autoPlay.value ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&
             (isFileSource
@@ -923,6 +928,23 @@ class VideoDetailController extends GetxController
     bool? automatic,
   }) async {
     final entrySnapshot = args['videoEntry'] as VideoEntrySnapshot?;
+    if (entrySnapshot?.image != null) {
+      _entryStatusWorker ??= everAll(
+        [
+          plPlayerController.dataStatus,
+          plPlayerController.onlyPlayAudio,
+          plPlayerController.backendRevision,
+        ],
+        (_) {
+          if (plPlayerController.dataStatus.value == .error ||
+              plPlayerController.onlyPlayAudio.value ||
+              (plPlayerController.dataStatus.value == .loaded &&
+                  plPlayerController.videoPlayerController is NativePlayer)) {
+            entrySnapshot?.revealVideo();
+          }
+        },
+      );
+    }
     automaticVideo.value = false;
     actualVideoQa.value = null;
     final ladder = !isFileSource && _videoTrack != null && _audioTrack != null
@@ -1169,7 +1191,12 @@ class VideoDetailController extends GetxController
     try {
       await _queryVideoUrl(fromReset, autoFullScreenFlag, request, warmup);
     } finally {
-      if (_isCurrentVideoUrl(request)) isQuerying = false;
+      if (_isCurrentVideoUrl(request)) {
+        isQuerying = false;
+        if (!videoState.value) {
+          (args['videoEntry'] as VideoEntrySnapshot?)?.revealVideo();
+        }
+      }
     }
   }
 
@@ -1595,6 +1622,7 @@ class VideoDetailController extends GetxController
 
   @override
   void onClose() {
+    _entryStatusWorker?.dispose();
     _invalidateVideoUrl();
     cid.close();
     if (isFileSource) {
@@ -1614,6 +1642,7 @@ class VideoDetailController extends GetxController
   }
 
   void onReset({bool isStein = false}) {
+    (args['videoEntry'] as VideoEntrySnapshot?)?.revealVideo();
     _invalidateVideoUrl();
     if (isFileSource) {
       cacheLocalProgress();
