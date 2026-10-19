@@ -1,8 +1,33 @@
+import 'dart:ui' as ui;
+
 import 'package:PiliPlus/router/video_entry_transition.dart';
 import 'package:PiliPlus/router/video_route_app.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+
+final entryPaint = find.descendant(
+  of: find.byType(VideoEntryTransition),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is CustomPaint && widget.painter != null,
+  ),
+);
+
+Rect paintedBounds(WidgetTester tester) {
+  Rect? bounds;
+  expect(
+    tester.renderObject<RenderCustomPaint>(entryPaint),
+    paints..something(
+      (method, arguments) {
+        if (method != #drawRect) return false;
+        bounds = arguments.first as Rect;
+        return true;
+      },
+    ),
+  );
+  return bounds!;
+}
 
 void main() {
   tearDown(Get.reset);
@@ -50,14 +75,16 @@ void main() {
                   valueListenable: updates,
                   builder: (_, value, _) => Column(
                     children: [
-                      SizedBox(
-                        key: snapshot!.targetKey,
-                        width: 800,
-                        height: value == 2 ? 500 : 400,
-                        child: GestureDetector(
-                          onTap: () => playerTaps++,
-                          child: ColoredBox(
-                            color: value == 0 ? Colors.blue : Colors.green,
+                      SizeChangedLayoutNotifier(
+                        child: SizedBox(
+                          key: snapshot!.targetKey,
+                          width: 800,
+                          height: value == 2 ? 500 : 400,
+                          child: GestureDetector(
+                            onTap: () => playerTaps++,
+                            child: ColoredBox(
+                              color: value == 0 ? Colors.blue : Colors.green,
+                            ),
                           ),
                         ),
                       ),
@@ -84,8 +111,18 @@ void main() {
           const Duration(milliseconds: 200),
         );
         expect(
-          tester.widget<RawImage>(find.byType(RawImage)).fit,
-          BoxFit.contain,
+          tester.renderObject<RenderCustomPaint>(entryPaint),
+          paints..something(
+            (method, arguments) {
+              if (method != #drawImageRect) return false;
+              final source = arguments[1] as Rect;
+              final destination = arguments[2] as Rect;
+              return (source.width / source.height -
+                          destination.width / destination.height)
+                      .abs() <
+                  1e-6;
+            },
+          ),
         );
         updates.value = 1;
         await tester.pump(const Duration(milliseconds: 16));
@@ -104,22 +141,22 @@ void main() {
             mode == 'interaction') {
           await tester.pump(const Duration(milliseconds: 250));
           expect(
-            find.byType(RawImage),
+            entryPaint,
             findsOneWidget,
           );
           if (mode == 'late-target') {
             expect(tester.getSize(find.byKey(snapshot.targetKey)).height, 500);
-            expect(tester.getSize(find.byType(RawImage)).height, 400);
+            expect(paintedBounds(tester).height, 500);
           }
           if (mode == 'complete' || mode == 'late-target') {
             snapshot.revealVideo();
             await tester.pump();
-            expect(find.byType(RawImage), findsOneWidget);
+            expect(entryPaint, findsOneWidget);
             await tester.pump(const Duration(milliseconds: 60));
             final fade = tester.widget<FadeTransition>(
               find
                   .ancestor(
-                    of: find.byType(RawImage),
+                    of: entryPaint,
                     matching: find.byType(FadeTransition),
                   )
                   .first,
@@ -128,7 +165,7 @@ void main() {
           }
           if (mode == 'delayed-frame') {
             await tester.pump(const Duration(seconds: 5));
-            expect(find.byType(RawImage), findsOneWidget);
+            expect(entryPaint, findsOneWidget);
             expect(snapshot.image, isNotNull);
             snapshot.revealVideo();
           }
@@ -136,7 +173,7 @@ void main() {
         if (mode == 'interaction') {
           await tester.pump(const Duration(seconds: 5));
           expect(snapshot.image, isNotNull);
-          await tester.tapAt(tester.getCenter(find.byType(RawImage)));
+          await tester.tapAt(paintedBounds(tester).center);
           expect(playerTaps, 1);
         }
         if (mode == 'cancel-handoff') {
@@ -151,15 +188,16 @@ void main() {
         if (mode == 'cancel' ||
             mode == 'cancel-loading' ||
             mode == 'cancel-handoff') {
-          final imageSize = tester.getSize(find.byType(RawImage));
+          final imageSize = paintedBounds(tester).size;
           Get.back<dynamic>(result: 42);
+          if (mode == 'cancel-loading') updates.value = 2;
           if (mode != 'cancel-handoff') {
             await tester.pump();
             await tester.pump(
               Duration(milliseconds: mode == 'cancel-loading' ? 160 : 40),
             );
-            expect(find.byType(RawImage), findsOneWidget);
-            final returningSize = tester.getSize(find.byType(RawImage));
+            expect(entryPaint, findsOneWidget);
+            final returningSize = paintedBounds(tester).size;
             expect(returningSize.width, closeTo(imageSize.width, 1e-6));
             expect(returningSize.height, closeTo(imageSize.height, 1e-6));
             expect(snapshot.image, isNotNull);
@@ -180,10 +218,10 @@ void main() {
               const Size(600, 800) * tester.view.devicePixelRatio;
           addTearDown(tester.view.resetPhysicalSize);
           await tester.pump();
-          expect(find.byType(RawImage), findsNothing);
+          expect(entryPaint, findsNothing);
         }
         await tester.pumpAndSettle();
-        expect(find.byType(RawImage), findsNothing);
+        expect(entryPaint, findsNothing);
         expect(snapshot.image, isNull);
         snapshot.revealVideo(); // Late callbacks after cancellation/release are harmless.
         if (mode != 'cancel' &&
@@ -205,6 +243,104 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.android),
     );
   }
+  testWidgets('late dimensions repaint the cover in the same layout frame', (
+    tester,
+  ) async {
+    final screen = GlobalKey();
+    final cover = GlobalKey();
+    final height = ValueNotifier(400.0);
+    addTearDown(height.dispose);
+    VideoEntrySnapshot? snapshot;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: screen,
+        child: VideoRouteApp(
+          initialRoute: '/',
+          getPages: [
+            GetPage(
+              name: '/',
+              page: () => Align(
+                alignment: Alignment.bottomLeft,
+                child: RepaintBoundary(
+                  key: cover,
+                  child: const SizedBox(
+                    width: 160,
+                    height: 90,
+                    child: ColoredBox(color: Colors.orange),
+                  ),
+                ),
+              ),
+            ),
+            GetPage(
+              name: '/videoV',
+              page: () => ColoredBox(
+                color: Colors.green,
+                child: ValueListenableBuilder<double>(
+                  valueListenable: height,
+                  builder: (_, value, _) => Column(
+                    children: [
+                      SizeChangedLayoutNotifier(
+                        child: SizedBox(
+                          key: snapshot!.targetKey,
+                          width: 800,
+                          height: value,
+                          child: const ColoredBox(color: Colors.blue),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    snapshot = VideoEntrySnapshot.capture(cover)!;
+    Get.toNamed<dynamic>('/videoV', arguments: {'videoEntry': snapshot});
+    await tester.pumpAndSettle();
+    // Only the child's layout changes: no route tick or extra repaint pump.
+    for (final value in [420.0, 460.0, 500.0, 440.0, 360.0]) {
+      height.value = value;
+      await tester.pump(const Duration(milliseconds: 16));
+      final image = await tester.runAsync(
+        () =>
+            (screen.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage(pixelRatio: 1),
+      );
+      final bytes = await tester.runAsync(
+        () => image!.toByteData(format: ui.ImageByteFormat.rawRgba),
+      );
+      Color pixel(int x, int y) {
+        final offset = 4 * (y * image!.width + x);
+        return Color.fromARGB(
+          bytes!.getUint8(offset + 3),
+          bytes.getUint8(offset),
+          bytes.getUint8(offset + 1),
+          bytes.getUint8(offset + 2),
+        );
+      }
+
+      expect(
+        pixel(400, value.toInt() - 30).toARGB32(),
+        Colors.orange.toARGB32(),
+        reason: 'cover height $value',
+      );
+      expect(
+        pixel(400, value.toInt() + 10).toARGB32(),
+        Colors.green.toARGB32(),
+        reason: 'below player $value',
+      );
+      image!.dispose();
+    }
+    snapshot.revealVideo();
+    await tester.pumpAndSettle();
+    expect(snapshot.image, isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   testWidgets('missing, unpainted and reduced-motion cells skip the snapshot', (
     tester,
   ) async {

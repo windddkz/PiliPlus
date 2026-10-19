@@ -80,7 +80,8 @@ class VideoEntryTransition extends StatefulWidget {
 }
 
 class _VideoEntryTransitionState extends State<VideoEntryTransition> {
-  Rect? _target;
+  final _layoutChanges = ValueNotifier(0);
+  Rect? _paintedRect;
   bool _finished = false;
   bool _revealing = false;
   double? _returnProgress;
@@ -96,7 +97,7 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
     if (_finished) return;
     _finished = true;
     final snapshot = widget.snapshot;
-    // Remove the last RawImage from the render tree before releasing its image.
+    // Remove the image painter from the render tree before releasing its image.
     WidgetsBinding.instance.addPostFrameCallback((_) => snapshot.dispose());
   }
 
@@ -122,6 +123,7 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
   void dispose() {
     widget.animation.removeStatusListener(_statusChanged);
     widget.snapshot.removeListener(_videoReady);
+    _layoutChanges.dispose();
     _finish();
     super.dispose();
   }
@@ -136,31 +138,23 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
       final disabled = MediaQuery.disableAnimationsOf(context);
       if (size != snapshot.screenSize || disabled) _finish();
       final root = context.findRenderObject();
-      final target = snapshot.targetKey.currentContext?.findRenderObject();
-      if (_target == null &&
-          root is RenderBox &&
-          root.hasSize &&
-          target is RenderBox &&
-          target.attached &&
-          target.hasSize) {
-        _target =
-            root.globalToLocal(target.localToGlobal(Offset.zero)) & target.size;
-      }
       final t = Curves.easeInOutCubic.transform(
         _returnProgress ?? widget.animation.value,
       );
       final image = snapshot.image;
-      final begin = root is RenderBox && root.hasSize
-          ? root.globalToLocal(snapshot.rect.topLeft) & snapshot.rect.size
-          : snapshot.rect;
       return Stack(
         fit: StackFit.expand,
         children: [
           // Keep the real player at its final size and paint it during entry.
-          child!,
+          NotificationListener<SizeChangedLayoutNotification>(
+            onNotification: (_) {
+              if (!_finished) _layoutChanges.value++;
+              return false;
+            },
+            child: child!,
+          ),
           if (!_finished && image != null)
-            Positioned.fromRect(
-              rect: Rect.lerp(begin, _target ?? begin, t)!,
+            Positioned.fill(
               child: AnimatedOpacity(
                 opacity: _revealing ? 0 : 1,
                 duration: const Duration(milliseconds: 120),
@@ -169,13 +163,40 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
                 },
                 child: Listener(
                   behavior: HitTestBehavior.translucent,
-                  onPointerDown: (_) => snapshot.revealVideo(),
+                  onPointerDown: (event) {
+                    if (_paintedRect?.contains(event.localPosition) == true) {
+                      snapshot.revealVideo();
+                    }
+                  },
                   child: IgnorePointer(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12 * (1 - t)),
-                      child: ColoredBox(
-                        color: Colors.black,
-                        child: RawImage(image: image, fit: BoxFit.contain),
+                    child: CustomPaint(
+                      painter: _VideoEntryPainter(
+                        image: image,
+                        radius: 12 * (1 - t),
+                        repaint: _layoutChanges,
+                        rect: () {
+                          if (_returnProgress != null && _paintedRect != null) {
+                            return _paintedRect!;
+                          }
+                          // Read geometry after layout, including late media dimensions.
+                          final target = snapshot.targetKey.currentContext
+                              ?.findRenderObject();
+                          final begin = root is RenderBox && root.hasSize
+                              ? root.globalToLocal(snapshot.rect.topLeft) &
+                                    snapshot.rect.size
+                              : snapshot.rect;
+                          final end =
+                              root is RenderBox &&
+                                  target is RenderBox &&
+                                  target.attached &&
+                                  target.hasSize
+                              ? root.globalToLocal(
+                                      target.localToGlobal(Offset.zero),
+                                    ) &
+                                    target.size
+                              : begin;
+                          return _paintedRect = Rect.lerp(begin, end, t)!;
+                        },
                       ),
                     ),
                   ),
@@ -186,4 +207,31 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
       );
     },
   );
+}
+
+class _VideoEntryPainter extends CustomPainter {
+  _VideoEntryPainter({
+    required this.image,
+    required this.rect,
+    required this.radius,
+    required super.repaint,
+  });
+
+  final ui.Image image;
+  final Rect Function() rect;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = rect();
+    canvas
+      ..save()
+      ..clipRRect(RRect.fromRectAndRadius(bounds, Radius.circular(radius)))
+      ..drawRect(bounds, Paint()..color = Colors.black);
+    paintImage(canvas: canvas, rect: bounds, image: image, fit: BoxFit.contain);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_VideoEntryPainter oldDelegate) => true;
 }

@@ -1525,7 +1525,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   Widget videoPlayer({required double width, required double height}) {
     final isFullScreen = this.isFullScreen;
-    return Stack(
+    final player = Stack(
       key: entrySnapshot?.targetKey,
       clipBehavior: Clip.none,
       children: [
@@ -1680,6 +1680,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ),
       ],
     );
+    return SizeChangedLayoutNotifier(child: player);
   }
 
   Widget localIntroPanel({
