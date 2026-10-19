@@ -180,7 +180,7 @@ class ChatItem extends StatelessWidget {
         case MsgType.EN_MSG_TYPE_PIC || MsgType.EN_MSG_TYPE_CUSTOM_FACE:
           return msgTypePic_2(content);
         case MsgType.EN_MSG_TYPE_SHARE_V2:
-          return msgTypeShareV2_7(content, textColor);
+          return msgTypeShareV2_7(context, content, textColor);
         case MsgType.EN_MSG_TYPE_VIDEO_CARD:
           return msgTypeVideoCard_11(theme, content, textColor);
         case MsgType.EN_MSG_TYPE_ARTICLE_CARD:
@@ -320,82 +320,91 @@ class ChatItem extends StatelessWidget {
               ),
             ),
             for (final i in content['sub_cards'])
-              GestureDetector(
-                onTap: () async {
-                  String? bvid = IdUtils.bvRegex
-                      .firstMatch(i['jump_url'])
-                      ?.group(0);
-                  if (bvid != null) {
-                    try {
-                      SmartDialog.showLoading();
-                      final res = await SearchHttp.ab2cWithDimension(
-                        bvid: bvid,
-                      );
-                      final cid = res?.cid;
-                      SmartDialog.dismiss();
-                      if (cid != null) {
-                        PageUtils.toVideoPage(
-                          bvid: bvid,
-                          cid: cid,
-                          cover: i['cover_url'],
-                          dimension: res!.dimension,
-                          // title: res.title,
-                        );
+              Builder(
+                builder: (context) {
+                  final coverKey = GlobalKey();
+                  return GestureDetector(
+                    onTap: () async {
+                      String? bvid = IdUtils.bvRegex
+                          .firstMatch(i['jump_url'])
+                          ?.group(0);
+                      if (bvid != null) {
+                        try {
+                          SmartDialog.showLoading();
+                          final res = await SearchHttp.ab2cWithDimension(
+                            bvid: bvid,
+                          );
+                          final cid = res?.cid;
+                          SmartDialog.dismiss();
+                          if (cid != null && context.mounted) {
+                            PageUtils.toVideoPage(
+                              bvid: bvid,
+                              cid: cid,
+                              cover: i['cover_url'],
+                              entryCoverKey: coverKey,
+                              dimension: res!.dimension,
+                              // title: res.title,
+                            );
+                          }
+                        } catch (err) {
+                          SmartDialog.dismiss();
+                          SmartDialog.showToast(err.toString());
+                        }
+                      } else {
+                        SmartDialog.showToast('未匹配到 BV 号');
+                        PageUtils.handleWebview(i['jump_url']);
                       }
-                    } catch (err) {
-                      SmartDialog.dismiss();
-                      SmartDialog.showToast(err.toString());
-                    }
-                  } else {
-                    SmartDialog.showToast('未匹配到 BV 号');
-                    PageUtils.handleWebview(i['jump_url']);
-                  }
+                    },
+                    child: Row(
+                      spacing: 6,
+                      children: [
+                        RepaintBoundary(
+                          key: coverKey,
+                          child: NetworkImgLayer(
+                            width: 130,
+                            height: 73.125,
+                            src: i['cover_url'],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                i['field1'],
+                                maxLines: 2,
+                                style: TextStyle(
+                                  letterSpacing: 0.6,
+                                  height: 1.5,
+                                  color: textColor,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                i['field2'],
+                                style: TextStyle(
+                                  letterSpacing: 0.6,
+                                  height: 1.5,
+                                  color: textColor.withValues(alpha: 0.6),
+                                  fontSize: 12,
+                                ),
+                              ),
+                              Text(
+                                i['field3'],
+                                style: TextStyle(
+                                  letterSpacing: 0.6,
+                                  height: 1.5,
+                                  color: textColor.withValues(alpha: 0.6),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
                 },
-                child: Row(
-                  spacing: 6,
-                  children: [
-                    NetworkImgLayer(
-                      width: 130,
-                      height: 73.125,
-                      src: i['cover_url'],
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            i['field1'],
-                            maxLines: 2,
-                            style: TextStyle(
-                              letterSpacing: 0.6,
-                              height: 1.5,
-                              color: textColor,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            i['field2'],
-                            style: TextStyle(
-                              letterSpacing: 0.6,
-                              height: 1.5,
-                              color: textColor.withValues(alpha: 0.6),
-                              fontSize: 12,
-                            ),
-                          ),
-                          Text(
-                            i['field3'],
-                            style: TextStyle(
-                              letterSpacing: 0.6,
-                              height: 1.5,
-                              color: textColor.withValues(alpha: 0.6),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
               ),
           ],
         ),
@@ -417,7 +426,8 @@ class ChatItem extends StatelessWidget {
           color: theme.colorScheme.onInverseSurface,
         ),
         child: LayoutBuilder(
-          builder: (_, constrains) {
+          builder: (context, constrains) {
+            final coverKey = GlobalKey();
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () async {
@@ -427,11 +437,12 @@ class ChatItem extends StatelessWidget {
                   final res = await SearchHttp.ab2cWithDimension(bvid: bvid);
                   final cid = res?.cid;
                   SmartDialog.dismiss();
-                  if (cid != null) {
+                  if (cid != null && context.mounted) {
                     PageUtils.toVideoPage(
                       bvid: bvid,
                       cid: cid,
                       cover: content['cover'],
+                      entryCoverKey: coverKey,
                       dimension: res!.dimension,
                       // title: res.title,
                     );
@@ -447,11 +458,14 @@ class ChatItem extends StatelessWidget {
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      NetworkImgLayer(
-                        width: constrains.maxWidth,
-                        height: constrains.maxWidth / Style.aspectRatio16x9,
-                        src: content['cover'],
-                        borderRadius: const .vertical(top: Style.imgRadius),
+                      RepaintBoundary(
+                        key: coverKey,
+                        child: NetworkImgLayer(
+                          width: constrains.maxWidth,
+                          height: constrains.maxWidth / Style.aspectRatio16x9,
+                          src: content['cover'],
+                          borderRadius: const .vertical(top: Style.imgRadius),
+                        ),
                       ),
                       PBadge(
                         left: 6,
@@ -501,7 +515,12 @@ class ChatItem extends StatelessWidget {
     );
   }
 
-  Widget msgTypeShareV2_7(dynamic content, Color textColor) {
+  Widget msgTypeShareV2_7(
+    BuildContext context,
+    dynamic content,
+    Color textColor,
+  ) {
+    final coverKey = GlobalKey();
     String? type;
     GestureTapCallback onTap;
     switch (content['source']) {
@@ -530,12 +549,13 @@ class ChatItem extends StatelessWidget {
           );
           final cid = res?.cid;
           SmartDialog.dismiss();
-          if (cid != null) {
+          if (cid != null && context.mounted) {
             PageUtils.toVideoPage(
               aid: aid,
               bvid: bvid,
               cid: cid,
               cover: content['thumb'],
+              entryCoverKey: coverKey,
               dimension: res!.dimension,
               // title: res.title,
             );
@@ -577,10 +597,13 @@ class ChatItem extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          NetworkImgLayer(
-            width: 220,
-            height: 123.75,
-            src: content['thumb'],
+          RepaintBoundary(
+            key: coverKey,
+            child: NetworkImgLayer(
+              width: 220,
+              height: 123.75,
+              src: content['thumb'],
+            ),
           ),
           const SizedBox(height: 6),
           Text(
