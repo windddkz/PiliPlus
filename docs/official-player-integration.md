@@ -586,6 +586,8 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 
 374继续追到父层的可见性：窗口与截图都保留住以后，Flutter的后续`onEndFrame`仍会执行`finishFrame(false)`，提前隐藏`FlutterMutatorView`。真机记录中，这个隐藏动作比新根帧接管早41ms。修复同时约束父层隐藏、平台窗口销毁、保留帧释放与播放器关闭；销毁请求早于交接登记时，也会等待显示层进入可清理状态。等待保留250ms上限，Dart控制器另有350ms异常释放保护。普通374在小米14的普通动画、关闭动画各三次返回中，完整录像及交接的全部录制帧均未见整块黑区或旧页闪回。快速30轮功能通过；全入口、旋转和快速录像的完整视觉验收仍需补齐。[E361](research-evidence.json)
 
+375的快速进退录像进一步暴露了加载中返回的问题：入场快照在`reverse`通知到达时就被释放，而详情页仍在退出途中，因此露出尚未出画的黑色播放区。修复将当前快照保持到页面退出，返回期间冻结其尺寸，并取消入场等待计时器。新增断言在374上失败，修改后15项快照与路由检查通过；小米14首页四张卡片的30轮快速返回、全部2648录制帧审查均未再出现这类提前撤图露黑。其余入口和旋转等边界继续补测。[E362](research-evidence.json)
+
 
 ## 原始结果报告索引
 
@@ -794,3 +796,4 @@ timeline、audio_buffer、media_adaptive、media_dash、Dolby policy、first_see
 |E359|`execution/20261019-reduced372/RESULTS-PARTIAL.md`|372正常返回验证与关闭动画黑区反例|
 |E360|`execution/20261019-root373/RESULTS-PARTIAL.md`|根纹理时间戳延后可见、373修复和短黑区边界|
 |E361|`execution/20261019-handoff374/RESULTS-PARTIAL.md`|父层提前隐藏与窗口释放竞态、374修复及回归边界|
+|E362|`execution/20261019-handoff374/RESULTS375.md`|加载中返回提前撤图、375修复与快速30轮验证|

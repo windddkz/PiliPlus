@@ -1380,6 +1380,15 @@
         "validation/official_view_controller_test.dart",
         "validation/root_frame_handoff_test.py"
       ]
+    },
+    {
+      "commit": "13542b95fb5cf82409b158e36e7739ff2d0b4722",
+      "title": "fix: retain the loading thumbnail through page return",
+      "source_candidate": 375,
+      "files": [
+        "lib/router/video_entry_transition.dart",
+        "validation/video_entry_transition_test.dart"
+      ]
     }
   ]
 }

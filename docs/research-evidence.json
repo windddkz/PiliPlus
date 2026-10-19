@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-19T19:09:47+08:00",
+  "as_of": "2026-10-19T19:49:38+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5716,6 +5716,16 @@
       "public_text_sha256": "d53c4c3ec833a1005969f436d84af8885ac44a1a77e8cff199f7d59be135c9a3",
       "redacted": false,
       "text": "# 原生视频层的返回交接与374回归\n\n## 现象与定位\n\n373已将根纹理交接的额外等待从三轮均值250.3ms降到35.0ms，但关闭动画返回历史列表仍有短黑区：视频先消失，旧详情文字还在，随后列表出现。本轮围绕同一小米14、观看记录中的竖屏视频BV1vwh769Eqq逐步对照，实际后端均为OfficialPlayer。官方9.14页面进入、退出的200ms平移参照沿用E352；本次异常发生在Flutter混合合成与Android窗口之间，证据来自所用Flutter3.47.7的Java源码、实际变换后的字节码和真机时序。\n\n原始对照位于execution/20261019-detach373。每组诊断均保留APK、补丁、日志、录像和恢复结果。普通373及系统transition_animation_scale原值在各组结束后恢复。\n\n| 对照 | 有效结果 | 对下一步的约束 |\n| --- | --- | --- |\n| probe，3轮，仅加日志 | 根交接开始后1–5ms窗口就detach；根帧晚35–42ms接管，截图回调已晚于窗口销毁 | 窗口所有权需要覆盖根帧交接 |\n| candidate，3轮，延后窗口销毁 | 三次窗口均在根帧后销毁，返回仍闪黑；保留帧被独立release清掉 | 窗口和保留帧要一起清理 |\n| release，3轮，延后帧释放 | release延后生效；一次截图因播放器先关闭而失去current资格，录像仍有黑区 | 截图完成与播放器释放也有竞争 |\n| capture，3轮，释放播放器前等待已有截图 | 三次截图均成功且current=true，仍见黑区 | 成功截图、保留窗口不足以证明画面持续可见 |\n| visibility，1轮，记录父层可见性 | FlutterMutatorView在根交接开始5ms后被置为GONE，新根帧又晚41ms才接管 | 根因还包括父层提前隐藏 |\n| guard，3轮，保护finishFrame | 父层提前隐藏受控；一轮窗口销毁请求先于交接登记到达，仍提前detach | 必须覆盖早到的销毁请求 |\n| early，3轮，补齐早到请求等待 | 三次父层隐藏及窗口销毁都晚于根帧接管；完整返回及交接全部录制帧未见整块黑区或旧页闪回 | 进入无诊断日志的普通包回归 |\n\n自动差分窗口会被视频自身运动截断；最终判定使用手工校正的完整返回区间，并补看交接期间每一个录制帧。early三轮内部根交接为30/48/36ms。这是单一显示阶段的时间，不能换算为首开速度或实际显示帧率。\n\n## 修复机制\n\n代码提交684fcd4。Flutter的onEndFrame在开始revertImageView时先将flutterViewConvertedToImageView置为false。原先只延后首次回调，后续onEndFrame仍会直接执行finishFrame(false)，把旧平台窗口的父层隐藏。新增保护在根纹理交接仍未完成、且尚未重新进入混合渲染时跳过这次清理。根帧确认、超时或生命周期取消后解除保护。实际Flutter依赖的finishFrame字节码已检查，证据为guard-controller-bytecode.txt；SDK入口匹配数量变化会使构建失败，升级Flutter时需复查这一适配。\n\nPlatformViewLink使用自有控制器等待根帧后再委托原Android控制器dispose。销毁请求若先于Java onEndFrame到达，则逐帧观察到交接登记或窗口已隐藏/脱离后处理，250ms兜底；Dart侧350ms异常上限仍会释放窗口。保留帧按同一交接条件释放。已有截图任务完成或达到原80ms上限后，播放器才向native发送dispose；其native PixelCopy仍保留50ms上限。媒体音频算法、同步时钟、轨道选择及30项媒体预载规则沿用既有实现。\n\n26项Java生命周期场景、78项播放器测试、3项窗口控制器测试、3项列表渐变测试通过；本次5个Dart文件静态检查无问题。早期诊断插桩因新增同名start方法触发唯一性断言，在写源码和构建前退出；修正为只选择Pending后重建。普通374第一次构建遇到清理Gradle缓存后旧daemon仍持有路径，停止本项目daemon后重新构建成功，失败日志保留，未使用旧产物。\n\n## 普通374验证\n\n普通包构建132.8秒成功，小米14同包名覆盖安装，整包SHA、签名和官方运行资产已核验。普通动画与关闭动画各3轮：身份、官方后端、连续播放、断点及返回原列表通过。六个完整返回窗口及交接全部录制帧已审查，未见整块黑区或旧整页闪回，见normal374/rounds-returns和reduced374/rounds-returns。系统开关恢复原值1.0。\n\nrapid374完成30次点击、30次返回，短停留20/60/120ms轮换，前台和进程守卫通过，最后BV1JZpg69Ekz实际OfficialPlayer播放至约7.197秒，无回退。三组日志未见Java崩溃、native致命信号或native_process_died。最后状态记录中的入口快照均已释放图片。快速30轮录像尚未逐帧审完，不能将功能通过外推为每一轮视觉通过。\n\n普通包：artifacts/piliplus-transition374-20261019/piliplus-transition374-arm64.apk，SHA256 066ef186be4e82d6f589fc778fded4a37491682a87a147877e64a1664c99f263。\n\n357代码/安装号374回退包：artifacts/piliplus-rollback357-for374-20261019/piliplus-rollback357-for374-arm64.apk，SHA256 e8644677f7c7b503580b0eb9a1c13c2f4e516a206bf459d7a468bcb3929a7c39。回退包仅AndroidManifest版本号不同，签名一致，沿用已验证覆盖机制，本轮未重复降级。\n\n构建源码基于684fcd4，source374-final.patch与source374-untracked.tar.gz保存此前列表模块工作树改动。正常374留装用于继续验证，最后云盘仍为357，本轮没有上传。\n\n## 剩余范围\n\n本轮解决已复现的关闭动画返回黑区，完整目标仍在推进。快速录像全窗口复核、动态/分区/稍后再看等有数据入口、旋转、页面与可用手势返回、加载和未知尺寸边界继续按总矩阵补齐。下载和私信缺真实样本，其他机型未测；UP站内搜索GRPC预载缺口、PGC/同页合集分类及既有HDR+FLAC停播问题继续保留。\n\n## 资源与设置收尾\n\nfresh实际运行镜像已经核验，11项应用设置的值及键存在性与371基线一致。首次最终设置读取因本地VM连接失败中止，改用当前进程最新启动端点后读取成功，原失败日志已脱敏保留。手机回到系统桌面；录屏、Perfetto和端口转发均为空，自有VM凭据删除。源码、原始输入、所有有效/失败证据及普通/回退APK保留；按明确路径清理build/app、flutter_build及阶段内停用的Gradle派生缓存，实际清单和余量见final-resource-check.json及detach373的两份cleanup记录。\n"
+    },
+    {
+      "id": "E362",
+      "source_ref": "execution/20261019-handoff374/RESULTS375.md",
+      "source_sha256": "a58f489a298de248447689209a2aeb69751fa9b21401fee9f9be38c5296cdead",
+      "source_bytes": 3631,
+      "title": "加载中返回的快照生命周期",
+      "public_text_sha256": "a58f489a298de248447689209a2aeb69751fa9b21401fee9f9be38c5296cdead",
+      "redacted": false,
+      "text": "# 加载中返回的快照生命周期\n\n## 现象与修改\n\n374修复了正常播放后返回列表的原生窗口交接，但快速进入、尚未出画便返回时仍会露黑。快速录像前9张连续帧表中可以看到，封面先消失，黑色播放区域随页面退出。两种现象需要分别验证：前者涉及Flutter混合合成父层，后者发生在Dart入场快照的释放路径。\n\n`VideoEntryTransition._statusChanged`原先在收到`reverse`时直接执行`_finish`。此时返回动画才开始，详情页还在屏幕内；若底层视频尚未出画，移除快照就会露出黑色播放区。375保留此刻快照的尺寸，让它随整页平移离场，在`dismissed`或组件销毁时释放。同时取消即将到期的入场等待计时器，避免它在返回途中撤图。首帧已到达的淡出、旋转、减少动态效果与原有资源收尾继续沿用已有处理。进入和返回的200ms整页平移仍参考官方9.14已核实的路径，见E352。\n\n修复提交为`13542b9`，仅包含入场快照组件及对应测试。音频算法、同步时钟、预载数量和媒体缓存策略保持原实现。\n\n## 验证结果\n\n先增加“快速返回中仍保留快照”和“接近等待超时时返回仍保留快照”的断言，374代码两项均失败。修复后快照与路由共15项测试通过，2个文件静态检查通过。中间一次尺寸比较因浮点尾差失败，已改为1e-6像素容差；原始失败日志保留。首次误用旧测试宿主产生的文件不存在错误另存，未作为产品结果。\n\n375已同包覆盖安装到小米14。首页前四张卡片轮流点击并立即返回，共30轮、60次输入，额外最后进入一次验证持续播放。四张卡片是本次首页实际返回的内容，与374那轮不同；两轮采用相同输入方法，此结果适用于加载中返回的生命周期，未用于比较首开耗时。\n\n`rapid375/visual-review`将录像全部2648帧分成40张连续帧表，已全部检查。30次返回均未再见提前撤图导致的整块黑色播放区，也未见旧页面整块闪回。最后实际后端为OfficialPlayer，BV1hHHC6YEBU播放位置约7.272秒，所有保留的30个入场快照均已释放。该视频开头为暗画面并有变化的片内字幕；这一段未与源文件逐帧比对，也未用于首个可见画面耗时验收。录屏帧数用于核查视觉连续性，帧率评价仍沿用E356的同条件系统呈现对照。\n\n完整原始输入、录像、播放器状态、帧清单与审查结果均保存在`execution/20261019-handoff374/rapid375/`。动态、分区、稍后再看等入口及旋转、页面返回和可用手势继续补测；整体验收保持进行中。\n\n## 安装与保留产物\n\n普通375：`artifacts/piliplus-transition375-20261019/piliplus-transition375-arm64.apk`，SHA256 `9a4512d02499643095070c2f1525ff4c7b51bc6e3f9f5b296b47d4d36479bac4`。构建用时80.8秒，签名、运行资产、安装整包和实际运行镜像均已核验；11项设置的值及存在性与371基线一致。\n\n357代码、安装号375的同签名回退包位于`artifacts/piliplus-rollback357-for375-20261019/`。此次沿用已验证覆盖回退机制，保留产物而未重复安装回退。源码完整状态由`source375-final.patch`及374归档的既有列表模块未跟踪文件共同保存；APK还包含后续单独提交的列表模块工作树改动。\n\n包和源码归档后清理了`PiliPlus-fork/build/app`与`.dart_tool/flutter_build`两处可重建缓存，源码状态及原始证据保留，清单见`cleanup375.json`。本轮未上传云盘。\n"
     }
   ],
   "current_preload_validation": {
@@ -5758,12 +5768,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E361",
-    "version": 374,
-    "source_commit": "684fcd4",
-    "source_snapshot_base": "684fcd4",
-    "normal_apk_sha256": "066ef186be4e82d6f589fc778fded4a37491682a87a147877e64a1664c99f263",
-    "status": "partial; installed and runtime verified; reproduced reduced-motion return black region fixed in three diagnostic and three normal-build rounds",
-    "scope": "Normal/reduced-motion 3 rounds each, six complete return windows and all handoff recorded frames reviewed. Rapid30 functional pass and all retained entry images released; full rapid visual review and remaining entrance/boundary matrix pending."
+    "evidence": "E362",
+    "version": 375,
+    "source_commit": "13542b9",
+    "source_snapshot_base": "8c6a522",
+    "normal_apk_sha256": "9a4512d02499643095070c2f1525ff4c7b51bc6e3f9f5b296b47d4d36479bac4",
+    "status": "partial; installed/runtime verified; rapid30 loading-return visual review complete",
+    "scope": "Four homepage cards,30 returns,2648 recorded frames reviewed. Remaining entrance/rotation/return-method matrix pending; no overall FPS claim."
   }
 }
