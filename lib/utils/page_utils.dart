@@ -554,6 +554,15 @@ abstract final class PageUtils {
     final entry = off || Pref.pageTransition == Transition.noTransition
         ? null
         : VideoEntrySnapshot.capture(entryCoverKey);
+    if (dimension == null && videoType == VideoType.ugc) {
+      final cached = VideoHttp.cachedVideoDimensions(
+        bvid ?? IdUtils.av2bv(aid!),
+        cid,
+      );
+      if (cached != null) {
+        dimension = Dimension(width: cached.width, height: cached.height);
+      }
+    }
     final arguments = {
       'aid': aid ?? IdUtils.bv2av(bvid!),
       'bvid': bvid ?? IdUtils.av2bv(aid!),

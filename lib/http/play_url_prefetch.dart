@@ -44,7 +44,8 @@ class PlayUrlPrefetch {
     _entries[key] = _Entry(_now(), Future.value(snapshot))
       ..done = true
       ..position = snapshot.lastPlayTime
-      ..token = snapshot.officialPreloadToken;
+      ..token = snapshot.officialPreloadToken
+      ..dimensions = _dimensions(snapshot);
   }
 
   void recordPosition(
@@ -98,7 +99,8 @@ class PlayUrlPrefetch {
     final result = await entry.result;
     entry
       ..done = true
-      ..token = result?.officialPreloadToken;
+      ..token = result?.officialPreloadToken
+      ..dimensions = _dimensions(result);
     _active--;
     if (result == null && identical(_entries[key], entry)) _entries.remove(key);
   }
@@ -178,6 +180,28 @@ class PlayUrlPrefetch {
     return null;
   }
 
+  ({int width, int height})? dimensions(Object account, String bvid, int cid) {
+    if (!identical(_account, account)) return null;
+    for (final MapEntry(key: key, value: entry)
+        in _entries.entries.toList().reversed) {
+      if (key.bvid == bvid && key.cid == cid && _fresh(entry)) {
+        return entry.dimensions;
+      }
+    }
+    return null;
+  }
+
+  static ({int width, int height})? _dimensions(PlayUrlModel? model) {
+    for (final video in model?.dash?.video ?? const <VideoItem>[]) {
+      final width = video.width;
+      final height = video.height;
+      if (width != null && height != null && width > 0 && height > 0) {
+        return (width: width, height: height);
+      }
+    }
+    return null;
+  }
+
   bool _usable(PlayUrlModel result) {
     final urls = [
       for (final item in [...?result.dash?.video, ...?result.dash?.audio])
@@ -207,6 +231,7 @@ class _Entry {
   DateTime touched;
   final Future<PlayUrlModel?> result;
   bool done = false;
+  ({int width, int height})? dimensions;
   String? token;
   int? position;
   int? initialPosition;

@@ -24,6 +24,48 @@ void main() {
     cache = PlayUrlPrefetch(now: () => now);
   });
   test(
+    'completed dimensions are scoped, immutable and do not extend retention',
+    () async {
+      PlayUrlModel sized(int width, int height) => PlayUrlModel.fromJson({
+        'dash': {
+          'video': [
+            {'id': 80, 'width': width, 'height': height},
+          ],
+        },
+      }, retainSnapshot: true);
+      expect(cache.dimensions(account, key.bvid, key.cid), isNull);
+      final pending = Completer<LoadingState<PlayUrlModel>>();
+      final work = cache.preload(account, key, () => pending.future);
+      expect(cache.dimensions(account, key.bvid, key.cid), isNull);
+      pending.complete(Success(sized(1080, 1920)));
+      await work;
+      expect(cache.dimensions(account, key.bvid, key.cid), (
+        width: 1080,
+        height: 1920,
+      ));
+      expect(cache.dimensions(Object(), key.bvid, key.cid), isNull);
+      expect(cache.dimensions(account, key.bvid, 2), isNull);
+      expect(cache.dimensions(account, 'other', key.cid), isNull);
+      final taken = (await cache.take(account, key))!;
+      taken.dash!.video!.clear();
+      expect(cache.dimensions(account, key.bvid, key.cid), (
+        width: 1080,
+        height: 1920,
+      ));
+      now = now.add(PlayUrlPrefetch.lifetime - const Duration(seconds: 1));
+      expect(cache.dimensions(account, key.bvid, key.cid), isNotNull);
+      now = now.add(const Duration(seconds: 1));
+      expect(cache.dimensions(account, key.bvid, key.cid), isNull);
+      cache.remember(account, key, sized(1920, 1080));
+      expect(cache.dimensions(account, key.bvid, key.cid), (
+        width: 1920,
+        height: 1080,
+      ));
+      cache.remember(account, key, sized(0, 1080));
+      expect(cache.dimensions(account, key.bvid, key.cid), isNull);
+    },
+  );
+  test(
     'history hints align preload and click; local progress wins on return',
     () async {
       await cache.preload(

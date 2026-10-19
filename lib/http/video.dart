@@ -248,6 +248,11 @@ abstract final class VideoHttp {
     return response;
   }
 
+  static ({int width, int height})? cachedVideoDimensions(
+    String bvid,
+    int cid,
+  ) => _prefetch.dimensions(Accounts.video, bvid, cid);
+
   static int? recentPlaybackPosition(String bvid, int cid) =>
       _prefetch.playbackPosition(Accounts.video, bvid, cid);
 
