@@ -5686,6 +5686,16 @@
       "public_text_sha256": "2b76ad03ded33af50083b9bc85e45c627ea40507576635beb131ade2dc626fbc",
       "redacted": false,
       "text": "# 首帧交接与关闭动画的验证\n\n## 封面交接\n\n370录屏中，横向列表封面会在竖向视频出现时突然消失。371保留原有的等比绘制和目标矩形，在真实首帧到达且入场结束后，用120ms淡出快照。动画结束后释放图片；返回、旋转和关闭动画时立即撤层，2秒释放上限继续生效。提交0cf1e57。原实现的三个交接断言失败，修改后入场、路由、尺寸和列表共18项测试通过，四个修改文件静态检查通过。\n\n官方参照为E347的AutoPlayService首帧信号及SnapshotEnd释放流程。官方使用的同构图首帧与本项目任意列表封面不同，当前证据没有证明官方采用相同的120ms交叉渐变；该时长沿用项目图片控件，是本地适配。\n\n小米14、正常371、官方后端，观看记录BV1vwh769Eqq三轮播放、返回、断点恢复通过。三个进入窗口可见逐步淡出，三个返回窗口未见旧详情页闪回。另用明确隔离的实验包强制初始方向为横屏，并将该视频URL查询延后350ms，三轮最终均1080×1920、窗口高578.5，断点与播放正常。实验源码随后恢复、正常371重装并核验整包。此实验覆盖尺寸晚到，不是冷网络或真实缓存未命中测速。\n\n受控录像未见先缩瘪再扩大的错误或不等比拉伸，但播放区仍由横向高度扩到竖向高度，封面保留在最初位置后渐退，因此分段展开可见。此限制继续保留。六次返回的审查范围和对应窗口见visual-review.json；录屏不能证明物理120Hz或全机型观感等价。\n\n## 关闭动画的真实缺口\n\n首次实验改了animator_duration_scale，三轮播放和返回正常，却仍创建快照。检查本地Flutter 3.47.7 AccessibilityBridge.java第586行确认，其读取transition_animation_scale；前一次属于测试方法错误，scope.json保留排除理由。两个实验都保存并恢复系统设置的原值与存在性。\n\n改用正确开关后的三轮中，未创建VideoEntrySnapshot，实际官方播放、断点和返回正常。但录像窗口5、12、18显示：返回前视频画面先撤掉，黑色播放区保持约200ms后页面才退出。因此只将关闭快照及功能行为计为通过，返回视觉失败。原因范围在_LiveVideoRoute：buildTransitions关闭了位移，transitionDuration却仍固定200ms。\n\n新增路由用例覆盖应用关闭动画、MediaQuery减少动画及系统辅助功能三种设置，旧代码三个断言失败。候选将关闭动画时的路由时长改为零，连同普通路由、嵌套返回、首帧、尺寸及列表共24项测试通过。修复尚需372真机验证，不能将371描述为已修复此黑区。\n\n## 入口与产物\n\n下载已完成视频与私信分享三种卡片补接已绘制图片，提交2d2df3a，包含于371；没有打开私人会话、发送消息或制造下载数据，真实卡片测试仍缺。动态视频与转发卡片补接为0276184，六文件静态通过，属于371构建后的源代码改动，等待下一包。对整个动态widgets目录检查时发现vote_decoration.dart原有alpha弃用提示，未将无关代码改入本次修复。\n\n普通371 APK SHA256：707dc8ee06adb730763779c5342b59d96d022bb1836391d05b0c8641d08383d0。357代码、安装号371回退：79fcd4804120313f3b4c3c3e8434b5aeb4d05411c06b2c4b988e310fa5fdcc6d。源码基于53ace9b，补丁和未跟踪文件归档、构建日志、签名及运行资产清单均保存于本目录。正常包恢复后的整包和fresh实际映射镜像核验通过，11项设置值及键是否存在保持。构建缓存按清单清理；无云盘上传。\n\n完整目标继续进行：关闭动画黑区修复的真机复验、动态入口实装与有数据入口补测、旋转和页面/手势返回边界、列表模块提交及最终文档收尾。音视频解码、时钟及30项预载容量本轮均未修改。\n"
+    },
+    {
+      "id": "E359",
+      "source_ref": "execution/20261019-reduced372/RESULTS-PARTIAL.md",
+      "source_sha256": "51ecbb277a2b754574fc4b512af1be26d7d1c2294d1bde112d516bcf3cc83ee7",
+      "source_bytes": 3046,
+      "title": "关闭动画的路由时长与372实测",
+      "public_text_sha256": "51ecbb277a2b754574fc4b512af1be26d7d1c2294d1bde112d516bcf3cc83ee7",
+      "redacted": false,
+      "text": "# 关闭动画的路由时长与372实测\n\n## 改动与检查\n\n_LiveVideoRoute在应用选择无动画、MediaQuery要求减少动画、或系统辅助功能关闭动画时，返回零转场时长。普通路径仍为200ms。27dc3d6包含产品修改与路由回归；旧码的三个关闭动画用例失败，修复后入场、路由、嵌套返回、尺寸和列表共24项通过，2文件静态检查通过。证据在上一轮handoff371的reduced-route-before.log和reduced-route-after.log。\n\n372还包含0276184的动态视频与转发卡片来源接线。六文件静态检查通过，真实动态卡片路径尚未补测。既有列表渐变模块仍在工作树，构建源码已归档，不能用当前HEAD单独复现APK。\n\n## 真机结果与反例\n\n小米14、包名com.example.piliplus.audio.dev、正常ARM64/profile372。观看记录BV1vwh769Eqq分别在transition_animation_scale=0及恢复1.0后各三轮。两组实际官方后端、连续播放、断点及返回原列表均通过。关闭动画组没有创建入口快照，系统设置恢复核验通过。\n\n普通组的三个返回窗口未见整块黑播放区或旧详情页闪回，见portrait372-normal-returns/window-0、1、2.jpg。按整段视频差分自动生成的窗口可能被视频运动截断，本轮结合操作事件重新提取了完整返回区间，原始录像保持原样。\n\n关闭动画组的三个返回仍存在黑色播放区，见portrait372-reduced-motion-returns/window-0、1、2.jpg：视频画面先撤掉，原详情文字还在，随后才出现历史列表。第一轮记录中可见约0.13秒黑区，另外两轮约0.2秒量级；这里只描述录屏PTS窗口，没有新增触摸到呈现的校准测速。视觉判定为失败。路由时长修正符合关闭动画语义，但它不足以解决真机黑区，后续需同时观察Flutter页面退出、原生Surface撤除、保留帧和根纹理恢复的真实时序。\n\n这是对单一根因假设的反例，不能把24项自动测试或六轮播放成功写成完整视觉验收。正常模式的三个入场窗口尚未全部审查；旋转、页面/手势返回及剩余入口继续保留。\n\n## 安装和收尾\n\n构建132.8秒成功。正常包SHA256为bcb8b587dd5e44e72937c7ccccb14af3ecc2904c9ff520a3a578ac5e4db5d83c；357代码、安装号372回退包为7da080fbb71e358597bf2b940f0c259ced2a03f755f1a72dd71e940f67ab8d4b。源码快照基于0276184，source372-final.patch及source372-untracked.tar.gz保存其余改动。打包资产、签名、实装整包、fresh实际运行镜像已核验，手机留装正常372，用于继续调试；不是完整验收后的新稳定交付。未上传云盘。\n\n11项应用设置的值和键存在性保持，临时系统动画开关已恢复。手机回系统桌面，无录屏或Perfetto进程，自有转发与VM凭据清理。先归档并核验产物，再清理build/app、flutter_build与停用的Gradle transforms缓存；保留原输入、有效证据及正常/回退包。最终空间和路径见final-resource-check.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -5728,12 +5738,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "source_ref": "execution/20261019-handoff371/RESULTS-PARTIAL.md",
-    "version": 371,
-    "source_commit": "0cf1e57",
-    "source_snapshot_base": "53ace9b",
-    "normal_apk_sha256": "707dc8ee06adb730763779c5342b59d96d022bb1836391d05b0c8641d08383d0",
-    "status": "partial; normal371 installed; reduced-motion return blackout identified, fix awaiting372 device validation",
-    "scope": "Normal and controlled missing initial geometry three rounds each; six return windows reviewed. Reduced-motion three rounds functional pass but ~200ms black player before return. Dynamic source wiring committed after371 build."
+    "source_ref": "execution/20261019-reduced372/RESULTS-PARTIAL.md",
+    "version": 372,
+    "source_commit": "27dc3d6",
+    "source_snapshot_base": "0276184",
+    "normal_apk_sha256": "bcb8b587dd5e44e72937c7ccccb14af3ecc2904c9ff520a3a578ac5e4db5d83c",
+    "status": "partial; installed and verified; reduced-motion return visual failure remains",
+    "scope": "Three normal and three reduced-motion functional rounds pass. Three normal returns visually reviewed; reduced-motion returns still have black player region. Route duration alone insufficient. New dynamic entries static only."
   }
 }

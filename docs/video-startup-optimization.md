@@ -513,7 +513,7 @@ CPU调查用自有诊断包短暂启用 profileable，simpleperf 与 Perfetto同
 
 列表封面和视频首帧经常不是同一幅画面。371在真实首帧到达且入场结束后，用120ms淡出已有快照，缓和内容突变；返回、旋转和超时继续按原生命周期释放图片。这个渐变是本项目适配，官方证据提供的是首帧信号与撤层时机。小米14常规进入和受控尺寸晚到各三轮，均正常播放、保留断点；六次返回未见旧详情页闪回。尺寸晚到时，播放区分段扩高仍可见。[E358](research-evidence.json)
 
-关闭动画还要同时缩短路由生命周期。371虽停用了位移和封面，返回仍等固定200ms，录屏显示这段时间视频区变黑。零时长修复已通过回归，真机结果将在下一版补充。测试系统开关也应依据Flutter实际实现：此版本读取transition_animation_scale，调整animator_duration_scale不能代替减少动画测试。原始失败和设置恢复记录均已保存。
+关闭动画还要同时缩短路由生命周期。371虽停用了位移和封面，返回仍等固定200ms，录屏显示这段时间视频区变黑。372将该时长归零后通过24项测试，但小米14关闭动画的三轮返回仍有短暂黑色播放区；普通动画的三次返回未见同样空档。说明路由时长只是其中一项，原生画面撤除和Flutter合成时序仍需继续排查。[E359](research-evidence.json)测试系统开关也应依据Flutter实际实现：此版本读取transition_animation_scale，调整animator_duration_scale不能代替减少动画测试。原始失败和设置恢复记录均已保存。
 
 ## 原始结果报告索引
 
@@ -700,3 +700,4 @@ CPU调查用自有诊断包短暂启用 profileable，simpleperf 与 Perfetto同
 |E356|`execution/20261019-matrix368/RESULTS-PARTIAL.md`|扩展入口、三素材五轮与357/369同视频呈现对照|
 |E357|`execution/20261019-geometry370/RESULTS-PARTIAL.md`|目标高度赋值顺序修复、370竖屏回归及剩余交接问题|
 |E358|`execution/20261019-handoff371/RESULTS-PARTIAL.md`|首帧渐变、371受控回归及关闭动画返回黑区|
+|E359|`execution/20261019-reduced372/RESULTS-PARTIAL.md`|372正常返回验证与关闭动画黑区反例|
