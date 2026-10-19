@@ -1,4 +1,5 @@
 import 'package:PiliPlus/plugin/pl_player/official_player.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/official_view_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -71,7 +72,7 @@ class OfficialVideo extends StatelessWidget {
                 key: ValueKey((player.session, frameKey)),
                 viewType: 'piliplus/official_surface',
                 surfaceFactory: (context, controller) => AndroidViewSurface(
-                  controller: controller as AndroidViewController,
+                  controller: (controller as OfficialViewController).view,
                   gestureRecognizers: const {},
                   hitTestBehavior: PlatformViewHitTestBehavior.opaque,
                 ),
@@ -91,7 +92,7 @@ class OfficialVideo extends StatelessWidget {
                           params.onPlatformViewCreated,
                         )
                         ..create();
-                  return controller;
+                  return OfficialViewController(controller);
                 },
               ),
             ),

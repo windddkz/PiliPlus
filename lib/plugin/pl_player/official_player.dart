@@ -1249,6 +1249,8 @@ class OfficialPlayer extends PlatformPlayer {
   }
 
   Future<void> _dispose() async {
+    final capture = _frameCapture;
+    if (capture != null) await capture;
     _onFirstVideoFrame = null;
     ++_subtitleRevision;
     _subtitles = null;

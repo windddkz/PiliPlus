@@ -187,30 +187,71 @@ void main() {
     }
   });
 
-  test('disposing during capture prevents a late source open', () async {
-    final player = await create();
-    final captured = Completer<void>();
-    messenger.setMockMethodCallHandler(commands, (call) async {
-      calls.add(call);
-      if (call.method == 'retainVideoFrame') await captured.future;
-      return null;
-    });
-    final retaining = player.retainVideoFrame('route-A/video-A');
-    final opening = player.openSource(
-      preloadedSource(),
-      userAgent: '',
-      referer: '',
-      audioOnly: false,
-    );
-    final rejected = expectLater(opening, throwsStateError);
-    await player.dispose();
-    captured.complete();
-    await retaining;
-    await rejected;
-    expect(calls.where((c) => c.method == 'open'), isEmpty);
-    await OfficialPlayer.releaseVideoFrame('route-A/video-A');
-    expect(calls.last.method, 'releaseVideoFrame');
-  });
+  test(
+    'dispose preserves an in-flight frame and rejects a late source open',
+    () async {
+      final player = await create();
+      final captured = Completer<void>();
+      messenger.setMockMethodCallHandler(commands, (call) async {
+        calls.add(call);
+        if (call.method == 'retainVideoFrame') await captured.future;
+        return null;
+      });
+      final retaining = player.retainVideoFrame('route-A/video-A');
+      final opening = player.openSource(
+        preloadedSource(),
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      final rejected = expectLater(opening, throwsStateError);
+      final disposing = player.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls.where((c) => c.method == 'dispose'), isEmpty);
+      captured.complete();
+      await retaining;
+      await disposing;
+      await rejected;
+      expect(calls.where((c) => c.method == 'dispose'), hasLength(1));
+      expect(calls.where((c) => c.method == 'open'), isEmpty);
+      await OfficialPlayer.releaseVideoFrame('route-A/video-A');
+      expect(calls.last.method, 'releaseVideoFrame');
+    },
+  );
+
+  test(
+    'failed or timed out frame capture still releases the player once',
+    () async {
+      for (final fail in [true, false]) {
+        final player = await create();
+        final captured = Completer<void>();
+        messenger.setMockMethodCallHandler(commands, (call) async {
+          calls.add(call);
+          if (call.method == 'retainVideoFrame') {
+            if (fail) throw PlatformException(code: 'no_surface');
+            await captured.future;
+          }
+          return switch (call.method) {
+            'create' => {'session': 7},
+            'availability' => {'available': true},
+            _ => null,
+          };
+        });
+        final before = calls.where((c) => c.method == 'dispose').length;
+        final retaining = player.retainVideoFrame('route-A/video-A');
+        final disposing = player.dispose();
+        expect(identical(disposing, player.dispose()), isTrue);
+        await disposing;
+        await retaining;
+        captured.complete();
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          calls.where((c) => c.method == 'dispose'),
+          hasLength(before + 1),
+        );
+      }
+    },
+  );
 
   test('screenshot reads native image without changing player and removes temporary file', () async {
     final directory = await Directory.systemTemp.createTemp(

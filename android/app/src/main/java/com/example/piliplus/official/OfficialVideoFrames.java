@@ -31,13 +31,15 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     }
 
     final class Window extends FrameLayout {
+        final int id;
         final String key;
         final SurfaceView surface;
         private final ImageView still;
         private boolean disposed;
         private final Runnable expire = this::reveal;
-        Window(Context context, String key) {
+        Window(Context context, int id, String key) {
             super(context);
+            this.id = id;
             this.key = key;
             surface = new SurfaceView(context);
             still = new ImageView(context);
@@ -66,6 +68,16 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             reveal();
             windows.remove(this);
         }
+    }
+
+    void awaitRemoval(int id, Runnable done) {
+        for (Window window : windows) {
+            if (window.id == id && !window.disposed) {
+                FlutterRootFrameHandoff.afterPendingFrame(window, done);
+                return;
+            }
+        }
+        done.run();
     }
 
     void capture(Window window, String key, BooleanSupplier current, Runnable done) {
@@ -115,6 +127,16 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         frames.remove(key);
         for (Window window : windows) if (key.equals(window.key)) window.reveal();
         // ImageView display lists may still reference the bitmap; let Android release it safely.
+    }
+
+    void releaseAfterHandoff(String key) {
+        for (Window window : windows) {
+            if (key != null && key.equals(window.key) && !window.disposed) {
+                FlutterRootFrameHandoff.afterPendingFrame(window, () -> release(key));
+                return;
+            }
+        }
+        release(key);
     }
 
     private void clear() {

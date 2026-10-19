@@ -7,10 +7,73 @@ import io.flutter.embedding.android.FlutterTextureView;
 import io.flutter.embedding.android.FlutterView;
 import io.flutter.embedding.engine.renderer.FlutterRenderer;
 import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener;
+import java.util.ArrayList;
 
 /** Keeps the hybrid frame visible until the resumed root texture has new pixels. */
 public final class FlutterRootFrameHandoff {
     private FlutterRootFrameHandoff() {}
+
+    static void afterPendingFrame(View view, Runnable done) {
+        Pending pending = pendingFrame(view);
+        if (pending != null) pending.waiters.add(done);
+        else if (view.isAttachedToWindow() && view.isShown()) new Removal(view, done).start();
+        else done.run();
+    }
+
+    // The disposal channel can arrive before onEndFrame starts the root handoff.
+    private static final class Removal implements Runnable {
+        final View view;
+        final Runnable check = this::check;
+        Runnable done;
+
+        Removal(View view, Runnable done) { this.view = view; this.done = done; }
+
+        void start() {
+            view.postDelayed(this, 250);
+            check();
+        }
+
+        void check() {
+            if (done == null) return;
+            Pending pending = pendingFrame(view);
+            if (pending != null) pending.waiters.add(this);
+            else if (!view.isAttachedToWindow() || !view.isShown()) run();
+            else view.postOnAnimation(check);
+        }
+
+        @Override public void run() {
+            Runnable ready = done;
+            done = null;
+            view.removeCallbacks(this);
+            view.removeCallbacks(check);
+            if (ready != null) ready.run();
+        }
+    }
+
+    public static boolean isPending(FlutterView root) {
+        return pendingFrame(root) != null;
+    }
+
+    private static Pending pendingFrame(View view) {
+        if (view == null) return null;
+        while (!(view instanceof FlutterView) && view.getParent() instanceof View) {
+            view = (View) view.getParent();
+        }
+        if (view instanceof FlutterView) {
+            FlutterView root = (FlutterView) view;
+            for (int i = 0; i < root.getChildCount(); i++) {
+                View child = root.getChildAt(i);
+                if (child instanceof FlutterTextureView) {
+                    TextureView.SurfaceTextureListener listener =
+                            ((TextureView) child).getSurfaceTextureListener();
+                    if (listener instanceof Pending && ((Pending) listener).callback != null) {
+                        return (Pending) listener;
+                    }
+                }
+            }
+        }
+        return null;
+    }
 
     public static void awaitFrame(FlutterRenderer renderer, FlutterUiDisplayListener callback,
                                  FlutterView root) {
@@ -38,6 +101,7 @@ public final class FlutterRootFrameHandoff {
         final SurfaceTexture surface;
         final long timestamp;
         final Runnable checkFrame = this::checkFrame;
+        final ArrayList<Runnable> waiters = new ArrayList<>();
         FlutterUiDisplayListener callback;
 
         Pending(FlutterView root, TextureView texture, TextureView.SurfaceTextureListener delegate,
@@ -56,7 +120,7 @@ public final class FlutterRootFrameHandoff {
             root.postDelayed(this, 250);
         }
 
-        void cancel() {
+        void stopWaiting() {
             callback = null;
             root.removeCallbacks(this);
             root.removeCallbacks(checkFrame);
@@ -66,10 +130,24 @@ public final class FlutterRootFrameHandoff {
             }
         }
 
+        void completeWaiters() {
+            for (Runnable done : waiters) done.run();
+            waiters.clear();
+        }
+
+        void cancel() {
+            stopWaiting();
+            completeWaiters();
+        }
+
         @Override public void run() {
             FlutterUiDisplayListener ready = callback;
-            cancel();
-            if (ready != null && root.isAttachedToWindow()) ready.onFlutterUiDisplayed();
+            stopWaiting();
+            try {
+                if (ready != null && root.isAttachedToWindow()) ready.onFlutterUiDisplayed();
+            } finally {
+                completeWaiters();
+            }
         }
 
         @Override public void onSurfaceTextureUpdated(SurfaceTexture value) {

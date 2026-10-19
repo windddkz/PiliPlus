@@ -217,7 +217,7 @@ public final class OfficialPlayerPlugin
                             throw new IllegalArgumentException("Missing session");
                         long token = ((Number) ((Map<?, ?>) args).get("session")).longValue();
                         String owner = frameKey(((Map<?, ?>) args).get("frameKey"));
-                        OfficialVideoFrames.Window window = videoFrames.new Window(viewContext, owner);
+                        OfficialVideoFrames.Window window = videoFrames.new Window(viewContext, id, owner);
                         SurfaceView view = window.surface;
                         // A delayed Flutter mount must never attach to a newer playback session.
                         boolean current = token != 0 && token == session && !closing;
@@ -373,8 +373,17 @@ public final class OfficialPlayerPlugin
             return;
         }
         if (call.method.equals("releaseVideoFrame")) {
-            videoFrames.release(frameKey(call.argument("frameKey")));
+            videoFrames.releaseAfterHandoff(frameKey(call.argument("frameKey")));
             result.success(null);
+            return;
+        }
+        if (call.method.equals("awaitVideoHandoff")) {
+            Number id = number(call, "viewId", -1);
+            if (id.longValue() < 0 || id.longValue() > Integer.MAX_VALUE) {
+                result.error("invalid_view", "Invalid platform view", null);
+                return;
+            }
+            videoFrames.awaitRemoval(id.intValue(), () -> result.success(null));
             return;
         }
         Number token = call.argument("session");

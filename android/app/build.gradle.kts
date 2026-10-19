@@ -12,13 +12,34 @@ plugins {
 // Flutter's hybrid return callback reports the previous surface's first frame.
 abstract class RootFrameVisitor : AsmClassVisitorFactory<InstrumentationParameters.None> {
     override fun isInstrumentable(classData: ClassData) =
-        classData.className == "io.flutter.embedding.android.FlutterView"
+        classData.className == "io.flutter.embedding.android.FlutterView" ||
+        classData.className == "io.flutter.plugin.platform.PlatformViewsController"
 
     override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor =
         object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
             var replaced = 0
             override fun visitMethod(access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?): MethodVisitor {
                 val visitor = super.visitMethod(access, name, descriptor, signature, exceptions)
+                if (classContext.currentClassData.className == "io.flutter.plugin.platform.PlatformViewsController") {
+                    if (name != "finishFrame" || descriptor != "(Z)V") return visitor
+                    replaced++
+                    return object : MethodVisitor(Opcodes.ASM9, visitor) {
+                        override fun visitCode() {
+                            super.visitCode()
+                            val proceed = Label()
+                            // Later frames must not hide the hybrid page before its root replacement is ready.
+                            super.visitVarInsn(Opcodes.ALOAD, 0)
+                            super.visitFieldInsn(Opcodes.GETFIELD, "io/flutter/plugin/platform/PlatformViewsController", "flutterViewConvertedToImageView", "Z")
+                            super.visitJumpInsn(Opcodes.IFNE, proceed)
+                            super.visitVarInsn(Opcodes.ALOAD, 0)
+                            super.visitFieldInsn(Opcodes.GETFIELD, "io/flutter/plugin/platform/PlatformViewsController", "flutterView", "Lio/flutter/embedding/android/FlutterView;")
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "com/example/piliplus/official/FlutterRootFrameHandoff", "isPending", "(Lio/flutter/embedding/android/FlutterView;)Z", false)
+                            super.visitJumpInsn(Opcodes.IFEQ, proceed)
+                            super.visitInsn(Opcodes.RETURN)
+                            super.visitLabel(proceed)
+                        }
+                    }
+                }
                 if (name != "revertImageView" || descriptor != "(Ljava/lang/Runnable;)V") return visitor
                 return object : MethodVisitor(Opcodes.ASM9, visitor) {
                     override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {

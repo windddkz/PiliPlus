@@ -14,7 +14,9 @@ public class SurfaceTexture { public long timestamp=1; public long getTimestamp(
 import java.util.*;
 public class View {
  public interface OnAttachStateChangeListener { void onViewAttachedToWindow(View v); void onViewDetachedFromWindow(View v); }
+ public View parent; public View getParent(){return parent;}
  public boolean attached=true; public List<Runnable> tasks=new ArrayList<>(); public List<Runnable> animationTasks=new ArrayList<>(); public List<OnAttachStateChangeListener> listeners=new ArrayList<>();
+ public boolean shown=false; public boolean isShown(){return shown;}
  public boolean isAttachedToWindow(){return attached;}
  public void addOnAttachStateChangeListener(OnAttachStateChangeListener l){listeners.add(l);}
  public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){listeners.remove(l);}
@@ -46,15 +48,17 @@ public class FlutterView extends View { public List<View> children=new ArrayList
 public interface FlutterUiDisplayListener { void onFlutterUiDisplayed(); }''',
     'io/flutter/embedding/engine/renderer/FlutterRenderer.java': '''package io.flutter.embedding.engine.renderer;
 public class FlutterRenderer { public void addIsDisplayingFlutterUiListener(FlutterUiDisplayListener l){l.onFlutterUiDisplayed();} }''',
+    'com/example/piliplus/official/WaitCheck.java': '''package com.example.piliplus.official;
+public class WaitCheck { public static void after(android.view.View v,Runnable r){FlutterRootFrameHandoff.afterPendingFrame(v,r);} }''',
     'Check.java': '''import android.graphics.SurfaceTexture;
 import android.view.TextureView;
 import io.flutter.embedding.android.*;
 import io.flutter.embedding.engine.renderer.*;
 import com.example.piliplus.official.FlutterRootFrameHandoff;
 public class Check {
- static int callbacks, forwarded;
+ static int callbacks, forwarded, settled;
  static FlutterView root; static FlutterTextureView texture; static TextureView.SurfaceTextureListener original;
- static void setup(){callbacks=forwarded=0;root=new FlutterView();texture=new FlutterTextureView();root.children.add(texture);
+ static void setup(){callbacks=forwarded=settled=0;root=new FlutterView();texture=new FlutterTextureView();root.children.add(texture);texture.parent=root;
   original=new TextureView.SurfaceTextureListener(){
    public void onSurfaceTextureUpdated(SurfaceTexture s){forwarded++;}
    public void onSurfaceTextureAvailable(SurfaceTexture s,int w,int h){forwarded++;}
@@ -81,7 +85,20 @@ public class Check {
   setup();waitForFrame();texture.listener.onSurfaceTextureUpdated(texture.surface);root.frame();check(callbacks==0&&root.animationTasks.size()==1);root.timeout();check(callbacks==1);clean();
   setup();waitForFrame();texture.listener.onSurfaceTextureUpdated(texture.surface);root.detach();texture.surface.timestamp++;root.frame();check(callbacks==0);clean();
   setup();waitForFrame();texture.listener.onSurfaceTextureUpdated(texture.surface);waitForFrame();texture.surface.timestamp++;root.frame();check(callbacks==0);texture.listener.onSurfaceTextureUpdated(texture.surface);root.frame();check(callbacks==1);clean();
-  System.out.println("13 handoff ownership, deferred timestamp and callback scenarios passed");
+  setup();com.example.piliplus.official.WaitCheck.after(texture,()->settled++);check(settled==1);clean();
+  setup();waitForFrame();com.example.piliplus.official.WaitCheck.after(texture,()->{check(callbacks==1);settled++;});check(settled==0);texture.surface.timestamp++;texture.listener.onSurfaceTextureUpdated(texture.surface);root.frame();check(settled==1);clean();root.timeout();check(settled==1);
+  setup();waitForFrame();com.example.piliplus.official.WaitCheck.after(texture,()->settled++);com.example.piliplus.official.WaitCheck.after(texture,()->settled++);root.timeout();check(callbacks==1&&settled==2);clean();
+  setup();waitForFrame();com.example.piliplus.official.WaitCheck.after(texture,()->settled++);root.detach();root.timeout();check(callbacks==0&&settled==1);clean();
+  setup();waitForFrame();com.example.piliplus.official.WaitCheck.after(texture,()->settled++);waitForFrame();check(callbacks==0&&settled==1);root.timeout();check(callbacks==1&&settled==1);clean();
+  setup();waitForFrame();com.example.piliplus.official.WaitCheck.after(texture,()->settled++);texture.listener.onSurfaceTextureDestroyed(texture.surface);check(callbacks==0&&settled==1);clean();
+  setup();check(!FlutterRootFrameHandoff.isPending(null)&&!FlutterRootFrameHandoff.isPending(root));waitForFrame();check(FlutterRootFrameHandoff.isPending(root));root.timeout();check(!FlutterRootFrameHandoff.isPending(root));clean();
+  setup();FlutterRootFrameHandoff.awaitFrame(new FlutterRenderer(),()->{check(!FlutterRootFrameHandoff.isPending(root));callbacks++;},root);texture.surface.timestamp++;texture.listener.onSurfaceTextureUpdated(texture.surface);root.frame();check(callbacks==1);clean();
+  setup();texture.shown=true;com.example.piliplus.official.WaitCheck.after(texture,()->settled++);check(settled==0);waitForFrame();texture.frame();check(settled==0);root.timeout();check(settled==1&&texture.tasks.isEmpty()&&texture.animationTasks.isEmpty());texture.timeout();check(settled==1);clean();
+  setup();texture.shown=true;com.example.piliplus.official.WaitCheck.after(texture,()->settled++);texture.shown=false;texture.frame();check(settled==1&&texture.tasks.isEmpty());clean();
+  setup();texture.shown=true;com.example.piliplus.official.WaitCheck.after(texture,()->settled++);texture.detach();texture.frame();check(settled==1&&texture.tasks.isEmpty());clean();
+  setup();texture.shown=true;com.example.piliplus.official.WaitCheck.after(texture,()->settled++);texture.frame();check(settled==0);texture.timeout();check(settled==1&&texture.animationTasks.isEmpty());clean();
+  setup();texture.shown=true;com.example.piliplus.official.WaitCheck.after(texture,()->settled++);waitForFrame();texture.frame();texture.timeout();check(settled==1);root.timeout();check(settled==1);clean();
+  System.out.println("26 handoff, visibility, early-removal and timeout scenarios passed");
  }
 }''',
 }
