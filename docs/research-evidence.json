@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-20T18:27:01+08:00",
+  "as_of": "2026-10-20T19:18:19+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5936,6 +5936,16 @@
       "public_text_sha256": "54588c5fdd11b984218be1df4400e6a7f114027a60ea8ca4835a4eff05d9ff8a",
       "redacted": false,
       "text": "# 分 P 历史恢复与预载身份验证\n\n391 已安装在小米 14（7a2fba65），包名 com.example.piliplus.audio.dev；整包、签名和 fresh 实际运行库均已核验。分 P 模块提交为 9b15378，包内还包含尚未完成整体视觉验收的 388/389 交接改动。正常 APK SHA-256 为 07280989f62d6763664f5031ac6708655498962b24228d43addb8c6692326b2d；357-for391 同签回退包 SHA-256 为 295bbabeac4a14a93c01bb4d9a8ac6dbedb37c71d6ce6b1ccd5f3c0179cd7168。本轮没有上传云盘。\n\n## 失败原因与修复范围\n\n390 在 BV17x411w7KC 的第 2 P（CID275431）播放到 126.272 秒后退出，默认入口却打开第 1 P（CID279786），见 baseline390-result.json。原缓存按 BV/CID 保存各分 P 的进度，入口缺少最近实际观看分 P 的选择依据。另一个独立缓存测试复现了地址失效后，本地 180000 毫秒进度被旧响应中的 9000 毫秒替代。\n\n391 在 PlayUrlPrefetch 内分别保存播放地址与最近实际观看记录。后者绑定账号、BV、CID 和对应位置，最多 128 条，20 分钟过期；完成时位置归零。只有播放器的位置记录更新最近观看顺序，后台预载、地址刷新和普通读取沿用已有记录。导航建立详情控制器前选定 CID 与位置，后台候选与预载取流使用相同选择。跨 P 时清除来源卡片的旧尺寸，再查询目标 P 的尺寸缓存。\n\n明确指定 CID、P 或时间的链接、选集、下载跳在线、MV、本地文件和番剧保持对应选择。最近分 P 恢复受“继续上次分 P”设置控制。播放信息与弹幕查询的迟到回调按请求代际及 BV/CID 过滤，避免旧媒体更新新页。41 项缓存、队列、搜索检查，9 个文件静态检查及实际导航参数方法检查通过；方法检查的外围服务为测试桩。首个缓存测试误从旧独立宿主运行的编译失败保留为工具错误，正确仓库测试的失败与修复结果分别保存。\n\n## 真机恢复与后台接管\n\nparts391/result.json 记录三轮同页第 1 P→第 2 P→退出→默认入口。三轮均恢复 CID275431，位置持续前进；明确指定第 1 P、30 秒的链接仍按指定选择。该轮录像已保存，尚未完成视觉审查。\n\n随后从观看历史卡片重进两次，实际均为 OfficialPlayer、360p AV1、AAC30216、44.1kHz 双声道扬声器输出。history391/result.json 为 95.722→101.893 秒，history-root391/result.json 为 95.594→101.886 秒；两次均保留第 2 P。\n\n后台接管需区分导航状态。第一组测试前留下了多层深链详情，native 当时仍存在播放器，点击时走前台准备，OPEN retained=false。此组证明身份和位置恢复，后台未命中的具体门控原因仍需单独跟踪。第二组先返回根页面再进入历史，日志确认 player=false 后后台预载：\n\n- PRIORITY 包含 BV17x411w7KC:275431；同 BV 的旧第 1 P 地址条目仍在，最近位置为第 2 P 的 96350 毫秒。\n- SUBMIT/ADD 使用 token 1792490914571182_60、位置 96350，后台任务编号 182。\n- 任务 182 READY error=0；点击前 RETAIN ready=true。\n- 点击后同 key 的 OPEN retained=true、DETACHED foreground=false request=223 task=182 error=0；随后实际播放继续。\n\n原始证据为 history-root391/native.log、pool-before.json、before.json、after.json 与 click.json。搜索该素材的关键词结果没有返回目标卡片，改用已有观看历史入口；搜索结果无法承担该素材的预载命中验收。第二组同时确认了退出后重新预载与前台使用相同断点；前一组的未命中保留，继续作为多层导航调查线索。\n\n## 当前限制与后续验证\n\n最近观看记录目前保存在应用进程内；地址失效与普通冷取流已有局部检查，进程重启后的服务器历史自动选 P 及跨设备历史仍待验证。A→B→A 推荐返回偶发卡顿尚未定位。上述结果也未覆盖 388/389 的全部跨比例视觉范围、HDR 与剩余转场矩阵，391 继续作为候选版保存。\n\n构建完成后已停止 Gradle，归档未跟踪测试源码，清除四个 RAM 构建链接及对应目录，并重新校验正常与回退 APK。build-cleanup.json 记录 RAM 可用空间恢复到 16466223104 字节。测试收尾设置、日志属性及设备状态另外记录于 stage-cleanup.json。\n"
+    },
+    {
+      "id": "E384",
+      "source_ref": "execution/20261020-return392/RESULTS-PARTIAL.md",
+      "source_sha256": "fdf42952b0c6d7007604648d74e3165918e687bece0a229a6e3d2aad0cf9d61b",
+      "source_bytes": 5119,
+      "title": "返回目标预载与多层导航验证",
+      "public_text_sha256": "fdf42952b0c6d7007604648d74e3165918e687bece0a229a6e3d2aad0cf9d61b",
+      "redacted": false,
+      "text": "# 返回目标预载与多层导航验证\n\n392 已安装在小米 14（7a2fba65），包名 com.example.piliplus.audio.dev，实际使用 OfficialPlayer。整包、签名及 fresh 运行库核验文件保存在本目录。返回候选模块提交为 a7044d4；包内还包含待完成边界验证的 388/389 同页画面交接改动。正常 APK SHA-256：a2794a0a4eec974877e39d8c089c108c1310cb6f31fd5c7cd63b3f1f546e090b；同签 357-for392 回退包：a66f118b9011bc90c189cd6f9e65c0bfab68fdf0a96504c31790b9c18ccba7ac。本轮没有上传云盘。\n\n## 原因与修改\n\n391 的三轮真实 A→B→A 中，18 次候选更新全部遗漏 A，三次返回均走前台准备，其中一次准备耗时 1112 毫秒，返回至内核首帧回调 1917.9 毫秒。证据位于 execution/20261020-return391/。此前官方媒体项复用实验已发现，播放后的对象直接归还原生预载器会失败；392 沿用现有磁盘缓存和新准备任务，保留原生对象的所有权约束。\n\n共享队列按页面实例登记最多 30 个返回目标，顺序为最近返回页、当前可见候选、其余祖先和后续推荐。这里保存的是导航身份，原生媒体池仍为原来的 30 项。被覆盖页面登记，恢复或销毁时撤销，账号变化清空；后台页面单独存在时不会启动预载。推荐列表加载中、为空或失败时，当前页面仍可为返回目标安排准备。预载沿用 Wi-Fi、播放缓冲及并发保护。\n\n返回目标保留原页面的 CID，避免同 BV 在另一个页面切 P 后替换祖先页面内容。返回位置从实际播放器位置记录读取，与后台准备同源，覆盖页面移除监听后到达的最后位置事件。44 项自动检查、5 文件静态检查通过，日志在 execution/20261020-return391/candidate-tests-fixed.log 和 analyze-fixed.log；早期类型推断失败已修复并保留原日志。\n\n## 三轮双层返回\n\nA 为 BV1VPBYBVEhy/CID34986329628，1080p AVC/AAC48kHz；B 为 BV1yZti67Ep3/CID41573352658，4K AV1/AAC44.1kHz。均为小米 14 扬声器。A 约 10 分钟，B 预先播放至 3 分钟后从实际推荐进入。\n\n后台任务 48、62、77 分别按 A 的 610.926、623.387、634.080 秒准备，均在返回前 READY，随后 OPEN retained=true、DETACHED error=0。返回至内核首视频回调为 623.3、717.3、547.3 毫秒，详见 return392-three/verified-handoffs.json。此时间使用手机 epoch 的输入命令标记和 native 回调，实际屏幕出画另行审查。\n\n三次返回前 0.2 秒至返回后 4 秒的 12 图、456 个录制帧已审，未见整块黑底或失真拉伸。第三次视频内容存在短暂场景切回，需继续区分源视频内容与输出交接；当前没有据此宣称播放完全无抖动。\n\n## 五轮三层返回与剩余等待\n\nA→B→C→B→A 五轮身份、断点及继续播放检查通过，C 为 BV1Exen61E7A。B 从约 200 秒推进至 257 秒，A 从约 690 秒推进至 743 秒。十次返回均确认后台任务 READY→OPEN retained=true→DETACHED error=0，逐项证据在 nested392-five/verified-handoffs.json。开始时存在额外下层 A 页面，结束后逐级退出根页，返回候选清空；本轮按实际导航栈计数，未当作冷启动测试。\n\n十次返回至内核首帧回调范围为 502.2～1381.7 毫秒。两个慢样本均为返回 B：约 1362.9 和 1381.7 毫秒，准备对象交接分别约 30 和 34 毫秒，耗时集中在后续准确定位。原生日志显示从关键帧 200.000/250.000 秒解码至目标 203.052/253.208 秒，准确定位阶段分别为 838.7/872.8 毫秒。命中预载已经成立，但 4K 断点恢复仍有长尾。\n\n接管时原生读包队列约 2 秒，而目标距关键帧超过 3 秒。预载是否只覆盖关键帧附近、准确定位阶段是否还需要额外读取，仍需按媒体身份、缓存范围及官方调用参数核查；当前没有通过放宽准确度或更改音视频时钟回避问题。五轮完整转场录像尚未视觉审完。\n\n## 快速取消、资源与收尾\n\n首页四个卡位完成 30 轮快速点击返回，共 60 次输入；最后额外进入的视频使用官方内核继续播放，没有发生进程退出。逐轮视频身份没有单独查询，完整录像待审。结束退回根页后返回目标列表为空，20 个采样转场图片字段均已清空。根页开始前也已确认返回目标为空。\n\n11 项用户设置前后值与存在性一致。Gradle 已停止，四个 RAM 构建链接及 /dev/shm/piliplus-build392 已删除，正常及回退 APK 哈希重新核验，记录见 build-cleanup.json。其余设备收尾记录以 session-cleanup.json 为准。\n\n## 后续验证\n\n优先分析 4K 准确断点恢复的长尾，核实第三次双层返回的内容切回，并审查五轮多层与快速取消录像。HDR/SDR、取消/失败/迟到回调、进程重启后的分 P 历史，以及完整入口矩阵继续保留。389 同收藏夹六次横竖切换的 19 图、720 帧已全部审查，未见零尺寸骤缩、失真拉伸或整块空白；这一范围与 392 多层返回分别记录。\n"
     }
   ],
   "current_preload_validation": {
@@ -6028,11 +6038,13 @@
       "limit": "200ms calibrated windows,386 then357, no repeated crossover, not physical120FPS"
     },
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
-    "installed_code_version": 391,
-    "installed_manifest_version_code": 391,
+    "installed_code_version": 392,
+    "installed_manifest_version_code": 392,
     "restored_apk_sha256": "ecd958870e7db8872795c0ca396c3e96fa7f0b41f40df06a19569d386de321ae",
     "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK.",
     "search_preview": "E382:390; 514ded4; three native READY/DETACHED playback rounds,19 sheets600 frames reviewed; vertical/horizontal priority updates; three rapid returns and subsequent playback; 7 image snapshots released. Multi-part resume and A/B return stutter remain pending.",
-    "multipart_resume": "E383:9b15378; 391 three same-page P1/P2/default-reentry rounds and explicit P1/time passed. History root reentry uses P2 position96350ms and background task182 READY/DETACHED, actual AV1/AAC44.1k speaker. In-process20min history; restart/server history and nested-return stutter remain pending."
+    "multipart_resume": "E383:9b15378; 391 three same-page P1/P2/default-reentry rounds and explicit P1/time passed. History root reentry uses P2 position96350ms and background task182 READY/DETACHED, actual AV1/AAC44.1k speaker. In-process20min history; restart/server history and nested-return stutter remain pending.",
+    "return_preparation": "E384:a7044d4; three A/B and five A/B/C rounds,13 verified background handoffs. Two4K accurate-seek tails1363/1382ms remain; rapid30 inputs pairs and20 sampled images released. Full nested/rapid visual review pending; one A/B content cut remains unclassified.",
+    "cross_aspect_candidate": "389 six SDR switches19 sheets720 frames reviewed without full-black/stretch; HDR/local/cancel boundaries pending. Included in392 but uncommitted independently."
   }
 }

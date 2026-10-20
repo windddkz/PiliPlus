@@ -1550,6 +1550,63 @@
         "validation/video_entry_transition_test.dart"
       ],
       "validation": "E376"
+    },
+    {
+      "commit": "ea826c8d61fef0016e69c4eec59fe2a60716de72",
+      "title": "fix(search): animate UP preview cards into video details",
+      "source_candidate": 390,
+      "files": [
+        "lib/pages/search_panel/all/widgets/user.dart",
+        "validation/search_user_entry_test.dart"
+      ],
+      "validation": "E382"
+    },
+    {
+      "commit": "514ded495195ab4a07c7599f90085e791d06606b",
+      "title": "fix: preload search videos and creator previews by visible priority",
+      "source_candidate": 390,
+      "files": [
+        "lib/common/widgets/video_preload_scope.dart",
+        "lib/http/search.dart",
+        "lib/pages/search_panel/all/view.dart",
+        "lib/pages/search_panel/all/widgets/user.dart",
+        "lib/pages/search_panel/video/view.dart",
+        "validation/search_preload_test.dart"
+      ],
+      "validation": "E382"
+    },
+    {
+      "commit": "9b15378b0c9468f203a104d5aa61e0331db672f1",
+      "title": "fix(player): resume the latest watched part and matching preload position",
+      "source_candidate": 391,
+      "files": [
+        "lib/http/play_url_prefetch.dart",
+        "lib/http/video.dart",
+        "lib/models_new/download/bili_download_entry_info.dart",
+        "lib/pages/audio/view.dart",
+        "lib/pages/music/view.dart",
+        "lib/pages/video/controller.dart",
+        "lib/pages/video/introduction/ugc/controller.dart",
+        "lib/utils/app_scheme.dart",
+        "lib/utils/page_utils.dart",
+        "validation/play_url_prefetch_test.dart",
+        "validation/video_resume_route_test.py"
+      ],
+      "validation": "E383"
+    },
+    {
+      "commit": "a7044d40f08e094bbfc5e533c56d522453dce73a",
+      "title": "fix(preload): prepare suspended video pages at their latest positions",
+      "source_candidate": 392,
+      "files": [
+        "lib/common/widgets/video_preload_scope.dart",
+        "lib/http/preload_queue.dart",
+        "lib/http/video.dart",
+        "lib/pages/video/related/view.dart",
+        "lib/pages/video/view.dart",
+        "validation/preload_queue_test.dart"
+      ],
+      "validation": "E384"
     }
   ]
 }
