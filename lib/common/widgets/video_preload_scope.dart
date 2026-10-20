@@ -14,16 +14,20 @@ class VideoPreloadScope extends StatefulWidget {
   const VideoPreloadScope({
     super.key,
     required this.candidates,
-    required this.gridDelegate,
+    this.gridDelegate,
     required this.child,
     this.isActive,
     this.activity,
     this.separator,
     this.positions = const {},
-  });
+    this.candidateKeys,
+    this.resolveCandidate,
+  }) : assert(gridDelegate != null || candidateKeys != null);
 
   final List<PreloadCandidate?> candidates;
-  final SliverGridDelegate gridDelegate;
+  final SliverGridDelegate? gridDelegate;
+  final List<GlobalKey>? candidateKeys;
+  final Future<PreloadCandidate?> Function(int index)? resolveCandidate;
   final Widget child;
   final bool Function()? isActive;
   final Listenable? activity;
@@ -39,6 +43,7 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
   Timer? _timer, _settle;
   ScrollPosition? _scroll;
   bool _checking = false, _again = false;
+  int _revision = 0;
 
   bool get _active =>
       mounted &&
@@ -49,6 +54,7 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
       (widget.isActive?.call() ?? true);
 
   void _schedule() {
+    ++_revision;
     _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 250), _refill);
   }
@@ -64,9 +70,11 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
       return;
     }
     _checking = true;
+    final revision = _revision;
+    bool current() => _active && revision == _revision;
     try {
       final network = await Connectivity().checkConnectivity();
-      if (!_active || !network.contains(ConnectivityResult.wifi)) {
+      if (!current() || !network.contains(ConnectivityResult.wifi)) {
         VideoHttp.preloadQueue.pause(this);
         return;
       }
@@ -74,7 +82,50 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
       final render = context.findRenderObject();
       if (render is! RenderSliver || !render.attached) return;
       final candidates = widget.candidates;
-      final layout = widget.gridDelegate.getLayout(render.constraints);
+      if (widget.candidateKeys case final keys?) {
+        final RenderObject? viewport = RenderAbstractViewport.maybeOf(render);
+        if (viewport is! RenderBox || !viewport.hasSize) {
+          return;
+        }
+        final bounds = viewport.localToGlobal(Offset.zero) & viewport.size;
+        final cardBounds = [
+          for (final key in keys)
+            switch (key.currentContext?.findRenderObject()) {
+              final RenderBox box when box.attached && box.hasSize =>
+                box.localToGlobal(Offset.zero) & box.size,
+              _ => null,
+            },
+        ];
+        final order = orderedPreloadCards(cardBounds, bounds);
+        final resolved = <int, PreloadCandidate>{};
+        final window = order.indices
+            .take(VideoHttp.preloadQueue.window)
+            .toList();
+        final resolver = widget.resolveCandidate;
+        for (var start = 0; start < window.length; start += 3) {
+          final batch = window.skip(start).take(3);
+          final values = await Future.wait([
+            for (final index in batch)
+              candidates[index] != null
+                  ? Future.value(candidates[index])
+                  : resolver?.call(index) ?? Future.value(null),
+          ]);
+          if (!current()) return;
+          for (var i = 0; i < values.length; i++) {
+            if (values[i] case final candidate?) {
+              resolved[window[start + i]] = candidate;
+            }
+          }
+          VideoHttp.preloadQueue.refill(
+            this,
+            [for (final index in window) ?resolved[index]],
+            priorityCount: math.max(6, order.visibleCount),
+            positions: widget.positions,
+          );
+        }
+        return;
+      }
+      final layout = widget.gridDelegate!.getLayout(render.constraints);
       final visible = visibleFeedIndices(
         layout,
         render.constraints.scrollOffset,
@@ -144,12 +195,17 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
   @override
   void didPopNext() => unawaited(_refill());
   @override
-  void didPushNext() => VideoHttp.preloadQueue.pause(this);
+  void didPushNext() {
+    ++_revision;
+    VideoHttp.preloadQueue.pause(this);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_refill());
     } else {
+      ++_revision;
       VideoHttp.preloadQueue.pause(this);
     }
   }
@@ -166,5 +222,37 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => widget.candidateKeys == null
+      ? widget.child
+      : NotificationListener<ScrollEndNotification>(
+          onNotification: (_) {
+            _schedule();
+            return false;
+          },
+          child: widget.child,
+        );
+}
+
+({List<int> indices, int visibleCount}) orderedPreloadCards(
+  List<Rect?> cards,
+  Rect viewport,
+) {
+  final visible = <int>[], near = <int>[], remaining = <int>[];
+  final upcoming = viewport.expandToInclude(
+    viewport.shift(Offset(0, viewport.height)),
+  );
+  for (var i = 0; i < cards.length; i++) {
+    final bounds = cards[i];
+    if (bounds != null && bounds.overlaps(viewport)) {
+      visible.add(i);
+    } else if (bounds != null && bounds.overlaps(upcoming)) {
+      near.add(i);
+    } else {
+      remaining.add(i);
+    }
+  }
+  return (
+    indices: [...visible, ...near, ...remaining],
+    visibleCount: visible.length,
+  );
 }

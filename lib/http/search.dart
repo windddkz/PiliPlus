@@ -128,24 +128,44 @@ abstract final class SearchHttp {
     dynamic aid,
     dynamic bvid,
     int? part,
+    bool prefetch = false,
   }) async {
-    final res = await Request().get(
-      Api.ab2c,
-      queryParameters: {'aid': ?aid, 'bvid': ?bvid},
-    );
-    if (res.data['code'] == 0) {
-      if (res.data['data'] case List list) {
-        final target = part != null
-            ? (list.getOrNull(part - 1) ?? list.firstOrNull)
-            : list.firstOrNull;
-        if (target != null) {
-          return PageItem.fromJson(target);
+    final cancel = prefetch ? CancelToken() : null;
+    try {
+      final request = Request().get(
+        Api.ab2c,
+        queryParameters: {'aid': ?aid, 'bvid': ?bvid},
+        cancelToken: cancel,
+        options: prefetch ? Options(extra: {'playUrlPrefetch': true}) : null,
+      );
+      final res = prefetch
+          ? await request.timeout(
+              const Duration(seconds: 2),
+              onTimeout: () {
+                cancel!.cancel('page prefetch expired');
+                throw StateError('Page prefetch expired');
+              },
+            )
+          : await request;
+      if (res.data['code'] == 0) {
+        if (res.data['data'] case List list) {
+          final target = part != null
+              ? (list.getOrNull(part - 1) ?? list.firstOrNull)
+              : list.firstOrNull;
+          if (target != null) {
+            return PageItem.fromJson(target);
+          }
         }
+        return null;
+      } else if (!prefetch) {
+        SmartDialog.showToast("ab2c error: ${res.data['message']}");
       }
       return null;
-    } else {
-      SmartDialog.showToast("ab2c error: ${res.data['message']}");
+    } catch (_) {
+      if (!prefetch) rethrow;
       return null;
+    } finally {
+      cancel?.cancel('page prefetch finished');
     }
   }
 

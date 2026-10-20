@@ -1,5 +1,7 @@
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
+import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
+import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
@@ -111,6 +113,51 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
 
   @override
   Widget buildList(List<SearchVideoItemModel> list) {
+    return withPreloads(list, buildVideoGrid(list));
+  }
+
+  final _coverKeys = <SearchVideoItemModel, GlobalKey>{};
+
+  GlobalKey coverKeyFor(SearchVideoItemModel item) =>
+      _coverKeys.putIfAbsent(item, GlobalKey.new);
+
+  Widget withPreloads(List<SearchVideoItemModel> list, Widget child) {
+    list = List.of(list);
+    _coverKeys.removeWhere((item, _) => !list.contains(item));
+    bool eligible(SearchVideoItemModel item) =>
+        item.isLive != true &&
+        item.isPugv != true &&
+        item.redirectUrl?.isNotEmpty != true &&
+        item.bvid?.isNotEmpty == true;
+    return VideoPreloadScope(
+      candidates: [
+        for (final item in list)
+          if (eligible(item) && (item.cid ?? 0) > 0)
+            (bvid: item.bvid!, cid: item.cid!)
+          else
+            null,
+      ],
+      candidateKeys: [for (final item in list) coverKeyFor(item)],
+      resolveCandidate: (index) async {
+        final item = list[index];
+        if (!eligible(item)) return null;
+        if ((item.cid ?? 0) <= 0) {
+          final page = await SearchHttp.ab2cWithDimension(
+            bvid: item.bvid,
+            prefetch: true,
+          );
+          if (page == null || page.cid <= 0) return null;
+          item
+            ..cid = page.cid
+            ..dimension = page.dimension;
+        }
+        return (bvid: item.bvid!, cid: item.cid!);
+      },
+      child: child,
+    );
+  }
+
+  Widget buildVideoGrid(List<SearchVideoItemModel> list) {
     return SliverGrid.builder(
       gridDelegate: gridDelegate,
       itemBuilder: (context, index) {
@@ -119,6 +166,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
         }
         return VideoCardH(
           videoItem: list[index],
+          entryCoverKey: coverKeyFor(list[index]),
           onRemove: () => controller.loadingState
             ..value.data!.removeAt(index)
             ..refresh(),

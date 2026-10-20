@@ -27,9 +27,11 @@ class SearchAllUserItem extends StatelessWidget {
   const SearchAllUserItem({
     super.key,
     required this.item,
+    this.coverKeyFor,
   });
 
   final SearchUser item;
+  final GlobalKey Function(SearchVideoItemModel)? coverKeyFor;
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +125,7 @@ class SearchAllUserItem extends StatelessWidget {
                           ? const .only(right: 12)
                           : const .only(right: 10),
                       video,
+                      coverKeyFor?.call(video) ?? GlobalKey(),
                     );
                   },
                 ),
@@ -142,8 +145,8 @@ Widget _buildVideoItem(
   ColorScheme colorScheme,
   EdgeInsets padding,
   SearchVideoItemModel video,
+  GlobalKey coverKey,
 ) {
-  final coverKey = GlobalKey();
   void onLongPress() => imageSaveDialog(
     title: video.title,
     cover: video.cover,
