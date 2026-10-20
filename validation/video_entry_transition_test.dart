@@ -341,6 +341,108 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  testWidgets('entry masks only the player outside the moving card', (
+    tester,
+  ) async {
+    final screen = GlobalKey();
+    final cover = GlobalKey();
+    final animation = AnimationController(vsync: tester, value: .5);
+    addTearDown(animation.dispose);
+    VideoEntrySnapshot? snapshot;
+    Widget host(Widget child) => MediaQuery(
+      data: const MediaQueryData(size: Size(800, 600)),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Theme(
+          data: ThemeData(canvasColor: Colors.white),
+          child: RepaintBoundary(key: screen, child: child),
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      host(
+        Align(
+          alignment: Alignment.bottomLeft,
+          child: RepaintBoundary(
+            key: cover,
+            child: const SizedBox(
+              width: 160,
+              height: 90,
+              child: ColoredBox(color: Colors.orange),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    snapshot = VideoEntrySnapshot.capture(cover)!;
+    await tester.pumpWidget(
+      host(
+        VideoEntryTransition(
+          snapshot: snapshot,
+          animation: animation,
+          child: ColoredBox(
+            color: Colors.green,
+            child: Column(
+              children: [
+                SizedBox(
+                  key: snapshot.targetKey,
+                  width: 800,
+                  height: 400,
+                  child: const ColoredBox(color: Colors.blue),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    Future<Color> pixel(int x, int y) async {
+      final image = await tester.runAsync(
+        () =>
+            (screen.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage(pixelRatio: 1),
+      );
+      final bytes = await tester.runAsync(
+        () => image!.toByteData(format: ui.ImageByteFormat.rawRgba),
+      );
+      final offset = 4 * (y * image!.width + x);
+      final color = Color.fromARGB(
+        bytes!.getUint8(offset + 3),
+        bytes.getUint8(offset),
+        bytes.getUint8(offset + 1),
+        bytes.getUint8(offset + 2),
+      );
+      image.dispose();
+      return color;
+    }
+
+    expect(
+      (await pixel(700, 100)).toARGB32(),
+      Colors.white.toARGB32(),
+      reason: 'uncovered player background follows the page, not the video',
+    );
+    expect(
+      (await pixel(700, 550)).toARGB32(),
+      Colors.green.toARGB32(),
+      reason: 'the mask must not cover the surrounding page',
+    );
+    animation.value = 1;
+    await tester.pump();
+    snapshot.revealVideo();
+    await tester.pumpAndSettle();
+    expect(
+      (await pixel(700, 100)).toARGB32(),
+      Colors.blue.toARGB32(),
+      reason:
+          'first frame must reveal the live player, not a page-colored overlay',
+    );
+    expect(snapshot.image, isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   testWidgets('missing, unpainted and reduced-motion cells skip the snapshot', (
     tester,
   ) async {

@@ -82,6 +82,7 @@ class VideoEntryTransition extends StatefulWidget {
 class _VideoEntryTransitionState extends State<VideoEntryTransition> {
   final _layoutChanges = ValueNotifier(0);
   Rect? _paintedRect;
+  Rect? _paintedTargetRect;
   bool _finished = false;
   bool _revealing = false;
   double? _returnProgress;
@@ -137,7 +138,6 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
       final size = MediaQuery.sizeOf(context);
       final disabled = MediaQuery.disableAnimationsOf(context);
       if (size != snapshot.screenSize || disabled) _finish();
-      final root = context.findRenderObject();
       final t = Curves.easeInOutCubic.transform(
         _returnProgress ?? widget.animation.value,
       );
@@ -173,12 +173,15 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
                       painter: _VideoEntryPainter(
                         image: image,
                         radius: 12 * (1 - t),
+                        backgroundColor: Theme.of(context).canvasColor,
+                        target: () => _paintedTargetRect,
                         repaint: _layoutChanges,
                         rect: () {
                           if (_returnProgress != null && _paintedRect != null) {
                             return _paintedRect!;
                           }
                           // Read geometry after layout, including late media dimensions.
+                          final root = context.findRenderObject();
                           final target = snapshot.targetKey.currentContext
                               ?.findRenderObject();
                           final begin = root is RenderBox && root.hasSize
@@ -195,6 +198,7 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
                                     ) &
                                     target.size
                               : begin;
+                          _paintedTargetRect = end;
                           return _paintedRect = Rect.lerp(begin, end, t)!;
                         },
                       ),
@@ -214,19 +218,36 @@ class _VideoEntryPainter extends CustomPainter {
     required this.image,
     required this.rect,
     required this.radius,
+    required this.backgroundColor,
+    required this.target,
     required super.repaint,
   });
 
   final ui.Image image;
   final Rect Function() rect;
   final double radius;
+  final Color backgroundColor;
+  final Rect? Function() target;
 
   @override
   void paint(Canvas canvas, Size size) {
     final bounds = rect();
+    final rounded = RRect.fromRectAndRadius(bounds, Radius.circular(radius));
+    final player = target();
+    if (player != null) {
+      // Keep the live Surface painting while its background follows the card.
+      canvas.drawPath(
+        Path.combine(
+          PathOperation.difference,
+          Path()..addRect(player),
+          Path()..addRRect(rounded),
+        ),
+        Paint()..color = backgroundColor,
+      );
+    }
     canvas
       ..save()
-      ..clipRRect(RRect.fromRectAndRadius(bounds, Radius.circular(radius)))
+      ..clipRRect(rounded)
       ..drawRect(bounds, Paint()..color = Colors.black);
     paintImage(canvas: canvas, rect: bounds, image: image, fit: BoxFit.contain);
     canvas.restore();
