@@ -1617,6 +1617,16 @@
         "android/validation/OfficialInitialFrameCheck.java"
       ],
       "validation": "E385"
+    },
+    {
+      "commit": "2135c03ec8b7a5289cc153bcdc03108a224bcce3",
+      "title": "fix(player): dismiss selected danmaku menu when media changes",
+      "source_candidate": 394,
+      "files": [
+        "lib/plugin/pl_player/view/view.dart",
+        "validation/danmaku_menu_lifecycle_test.py"
+      ],
+      "validation": "E386"
     }
   ]
 }
