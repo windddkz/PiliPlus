@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-20T09:00:54+08:00",
+  "as_of": "2026-10-20T11:21:35+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5866,6 +5866,46 @@
       "public_text_sha256": "c41116144ee9a80a2cd8ef03b2b1ad541b4fa87a888716d4b99f4982cf8821a8",
       "redacted": false,
       "text": "# 卡片转场背景范围修复\n\n## 问题与官方参照\n\n385从首页下方卡片进入时，卡片图片仍在放大、移动，详情页最终大小的黑色播放区域已经出现，图片外侧因此露出黑底。三次同卡位进入均有对应录制帧，实际使用官方播放器，视频为BV1hknV6CEQd、1920×1080 AV1、AAC 48kHz双声道扬声器。基线已审三张联系表共144帧，足以确认该缺陷；其余录像保持未审状态。\n\nE347保存的官方9.14 `UnitedBizDetailsActivity` Story快照分支分别管理图片与背景矩形，并通过同一个ValueAnimator更新。classes14反编译350—435行与字节码中的FrameLayout背景色、窗口添加及动画对象构造相互印证。本次借鉴其背景范围跟随动画的处理方法；该静态分支是否对应一加首页的实际路径仍待确认。\n\n## 实现与局部验证\n\n产品提交349ed7c在当前动画图片之外、最终播放区域之内绘制页面底色。真实播放器继续按最终尺寸布局和绘制，卡片到位后遮罩区域为空，已有首帧淡入和返回图片冻结逻辑继续负责交接。背景和图片使用同一次绘制读取的几何。首次挂载时render对象在build阶段可能为空，几何读取因此放在paint回调中。\n\n像素检查构造800×600页面、下方160×90来源卡片及800×400播放区。旧版在尚未覆盖的播放区输出播放器颜色，修复后输出页面底色；播放区以外的内容保持，动画结束后恢复真实画面。原取消、晚到尺寸及交接检查一起执行，共21项通过，两个改动文件静态检查通过。baseline-test.log保留旧版失败；首次候选失败和测试颜色类型比较问题也保留原日志。\n\n## 真机验证状态\n\n正常386构建1261.1秒，主要额外等待发生在插件配置阶段下载三份锁定media-kit JAR；线程栈和文件增长记录确认该原因。约20.7MB依赖逐项匹配插件SHA后保存到/data/fast，后续清构建目录时保留，供下一次构建预置。\n\n386已覆盖安装到小米14。APK、签名、运行库资源、实际安装整包SHA及重新启动后的加载镜像均核验通过；产品提交为349ed7c，打包时工作树diff为空。正常APK为artifacts/piliplus-transition386-20261020/piliplus-transition386-arm64.apk，SHA-256 d7f6535ed37daac1055f00a1e12b55f5d411f2bd853db2240d0e8cf3ac8ff87b。同签名357回退包安装号386已保存，只有Manifest安装号变化，本轮沿用已验证覆盖机制。\n\n三次下方卡片进入/返回使用BV1xnJo69EYw，实际AV1 1920×1080、AAC48kHz双声道扬声器、OfficialPlayer，无回退；采样位置分别4.675、9.286、14.472秒。首页更新导致素材与385基线不同，比较范围为相同下方卡位的背景行为。15张联系表、688个录制帧覆盖三次入场与返回，全部审查：卡片外的最终播放区黑底暴露消失，首帧淡入及返回未出现空白黑底、拉伸或遮罩残留。屏幕顶部状态栏黑色区域独立于播放区，沿用现有显示行为。\n\n随后执行四卡位30轮快速进入/返回，共60次输入，再额外进入并持续播放。41张联系表、2784个录制帧全部审查，未见新增空白黑底、旧整页闪回、拉伸或遮罩残留。最终BV1nvJo65EJ5实际112档AV1、AAC44.1kHz双声道扬声器，OfficialPlayer、位置8.058秒、无回退；采样到的30张转场快照图片均已释放。快速轮按固定卡位执行，未逐轮读取视频身份。\n\n11项设置的值和存在状态均保持。手机退回桌面，自有及官方媒体会话均PAUSED，采集、转发和临时VM凭据清理完成。Gradle已停止，RAM构建目录及四条对应链接已清理，正常与回退APK再次核验，根盘实际余量约1.89GB。此次未云上传，云端仍为375。\n本轮录像用于检查视觉行为。动作记录是adb命令提交前的设备时间，录屏在静止画面期间可能没有连续新帧；input-coverage.json保留其PTS间隔。该记录没有测量物理出声或作为首开性能数据。\n\n## 剩余验证\n\n本轮完成卡片背景范围修复及其普通进入、快速取消回归。完整目标继续：同页跨比例交接、其余有数据入口的三轮验证、旧384竖屏两轮录像审查，以及357与最终候选同条件进入/返回各十次呈现比较仍需完成。音频算法、清晰度选择及30项媒体池策略保持原实现。\n"
+    },
+    {
+      "id": "E377",
+      "source_ref": "execution/20261020-coverage386/RESULTS-PARTIAL.md",
+      "source_sha256": "b4aa4fc8d3d7b38c166fc226c415c680fb4c5e9d35a84983e9199497af682d13",
+      "source_bytes": 2868,
+      "title": "386番剧入口九轮播放与转场补测",
+      "public_text_sha256": "b4aa4fc8d3d7b38c166fc226c415c680fb4c5e9d35a84983e9199497af682d13",
+      "redacted": false,
+      "text": "# 386 番剧入口补测\n\n小米14（7a2fba65），普通386/profile，产品349ed7c，沿用E376安装包。本轮补查三种实际入口，每种三次点击、播放、系统返回。只读播放器状态核对实际OfficialPlayer、无回退、无初始定位超时，第二次读取位置增长至少1秒；返回后确认原列表标题，下一轮断点继续。未修改产品代码。\n\n|入口|实际素材|实际尺寸/音频|各轮媒体位置（秒）|逐帧审查范围|\n|---|---|---|---|---|\n|番剧首页最近追番|BV1ZfNBeyE9S|3840×2160 / aac|230.447→236.793；239.828→246.184；249.880→255.972|37图/1183帧|\n|收藏追番在看|BV1ZfNBeyE9S|3840×2160 / aac|259.577→265.934；269.305→275.644；279.849→286.199|29图/942帧|\n|番剧排行|BV1Rg411P7x2|3840×2160 / aac|3.516→9.349；12.637→18.729；20.989→27.083|22图/888帧|\n\n九次进入均审查到封面淡出并交接真实视频，九次返回均审查到列表恢复。已审窗口未见空白黑底、比例拉伸、旧整页闪回或遮罩残留。番剧竖海报在横向播放区内保持等比，两侧留黑；排行榜返回采用连续侧滑。PGC数据获取弹窗仍在进入详情前出现，当前结论限于转场和播放衔接，不表示秒开或固定显示帧率。\n\n原始数据为各子目录events.json、r*-entry/playing.json、r*-returned.xml、native.log、screen.mp4，视觉范围由review-windows/review-tails和visual-verdict.json逐项列出。收藏追番额外生成的10张交接后静态尾段没有纳入审查，明确保留为未审。排行榜窗口经录屏时间戳和native首帧事件选取，再以画面确认真实交接，时间只用于定位录像。九轮素材实际HEVC/AAC、48kHz双声道扬声器；此处没有重新验证听感或物理音画同步。\n\n源码核查确认下载详情和私信视频分享卡片已有来源快照接线，旧368报告的未接线结论只适用于当时版本。这两条路径仍须按当前账号可用数据作实机覆盖。排行榜通过自有应用支持的rank链接打开列表，再实际点击番剧分类及卡片；未改首页快捷入口设置。\n\n首次短点触控未触发番剧/排行分类，XML显示仍在原列表，改用已验证CANCEL及150ms同点swipe后成功。清理检查首次将“没有screenrecord进程”的exit1当异常，复查确认无录屏，属于工具处理问题；报告生成首次误用另一份审查JSON的字段名，在写报告前退出，修正后完成。11项设置值与存在性前后相同，手机桌面，自有媒体NONE、官方PAUSED，无端口转发；删除本轮自有VM临时凭据及临时XML。没有新增构建缓存。\n\n当前仍需同页不同比例媒体切换、384竖屏多层录像复核及最终357/386同条件呈现对照；不能用本轮九次通过代替这些检查。完整goal保持active。\n"
+    },
+    {
+      "id": "E378",
+      "source_ref": "execution/20261020-performance386/RESULTS.md",
+      "source_sha256": "f7a2ecc97d285996898c7106acf590f4970e7cb7a20439ad72132119c94df600",
+      "source_bytes": 3378,
+      "title": "357与386同视频十进十返呈现对照",
+      "public_text_sha256": "f7a2ecc97d285996898c7106acf590f4970e7cb7a20439ad72132119c94df600",
+      "redacted": false,
+      "text": "# 357 与 386 同视频转场性能对照\n\n## 样本与采集\n\n小米14（7a2fba65）、同账号、Wi-Fi和既有显示设置，UP 20763118站内搜索gtx980的唯一结果BV1VPBYBVEhy。两版均为ARM64/profile，实际每轮播放1080p AVC High、AAC 48kHz双声道，native各有10次成功首帧和10次AudioEngine打开。采集顺序为386→357，每组先预热一轮，再测十次进入、十次返回。媒体断点自然推进，画面内容和网络状态随时间变化；本次没有交替顺序或单因素拆分，结论适用于这批完整实现的对照。\n\n357对照包只修改原包Manifest安装号为386，签名一致；候选和对照安装后均以设备base.apk完整SHA核验。结束已恢复正常386，整包SHA与已上传包一致，11项设置值和键存在性保持。Perfetto采集同时读取Dart时间线，期间没有录屏负载；视觉验收沿用E375、E376、E377限定的录像范围。\n\n## 时间基准与统计范围\n\n沿用E356工具，进入窗口从触摸分发后的第一个Flutter Frame开始，返回从flutter/navigation响应后的首个Frame开始，各取200ms。两版使用同样的CANCEL+150ms同点swipe触控，返回使用系统Back。Dart单调时钟经Perfetto clock_snapshot换算，357偏移离散0ns，386为1ns；两份trace均无记录错误。窗口开始仍有约一帧对齐不确定性。\n\nFlutter Frame为生成帧，raster为实际采样的GPURasterizer::Draw区间；均值按区间样本数加权。根窗口统计来自应用TX FrameTimeline，显示合成统计来自SurfaceFlinger display timeline。二者覆盖层和调度不同，均不能当作独立Flutter图像的物理扫描帧数，也不能据此宣称固定120fps。设备thermalservice在四次采集前后均报告Thermal Status: 0；温度列表含缓存条目，未拿它作为精确持续温度。\n\n|版本及方向|Flutter生成帧|平均绘制耗时|根窗口帧 / 迟呈|显示合成帧 / 迟呈 / 丢弃|\n|---|---:|---:|---:|---:|\n|357 进入|134|7.26 ms|79 / 21|127 / 11 / 7|\n|357 返回|191|8.95 ms|128 / 9|150 / 0 / 2|\n|386 进入|176|4.43 ms|118 / 5|153 / 4 / 4|\n|386 返回|238|3.86 ms|222 / 1|217 / 0 / 0|\n\n在这条固定入口上，386的进入和返回均降低绘制耗时，根窗口实际呈现帧数增加，迟呈减少。返回改善尤其明显。进入仍有5个根窗口迟呈、4个显示合成丢弃，结果支持保留当前优化，同时说明转场仍有调度余量。它没有证明全部入口、全部画质和其他手机都同样改善，也没有改变跨比例、剩余入口和多层画面连续性的验收要求。\n\n## 原始证据与收尾\n\nmatched-performance.json保存汇总和实际轨道；perf357、perf386内保存windows.json、Dart时间线、Perfetto trace、native日志、前后温控状态和timeline flags，两个-return目录引用原采集文件。timeline flags在采集finally中恢复并核对。settings-before/settings357/settings-restored386证明配置一致，installed357/restored386证明安装身份。\n\n首次复用只读VM时，前轮凭据已清理且初始化日志被环形日志覆盖，因此在采集前重启自有APP重新取得连接；失败日志保留，没有把该次记入测量。当前没有产品代码变更或重新构建。跨比例测试接着使用已恢复的386；最终手机、端口和临时文件收尾记录另行补充。\n"
+    },
+    {
+      "id": "E379",
+      "source_ref": "execution/20261020-crossaspect386/RESULTS-PARTIAL.md",
+      "source_sha256": "25a7fa8f5e85142c22caab617e0e1ce73eeabe392ef8be988b7ee00826e2cc75",
+      "source_bytes": 2539,
+      "title": "386同页横竖切片视觉失败",
+      "public_text_sha256": "25a7fa8f5e85142c22caab617e0e1ce73eeabe392ef8be988b7ee00826e2cc75",
+      "redacted": false,
+      "text": "# 386 同页横竖切片失败\n\n小米14、普通386、同一收藏播放详情页，横片 BV16VHm6sEYB 与竖片 BV1vwh769Eqq 交替六次；详情 heroTag 保持。实际两片均AV1/AAC、44.1kHz双声道扬声器，竖片112档、横片80档。六次身份、有效尺寸、OfficialPlayer 后端及进度推进检查通过，视觉检查失败，不能将功能通过计作转场通过。\n\n已审前两次的8张联系图、316个录制帧；其余11图保留为未审。横转竖第256帧旧画面跳到顶部并裁切，257帧回到中部；竖转横第1573/1574帧出现旧图裁切范围突变。对应完整图片及录像保留在 switches/。初始短横片误选没有纳入六次样本。\n\n## 日志与参照实现\n\n10:42:22.415渲染窗口释放，22.422重建为976×1735，同时报告旧图1920×1080，22.428录像出现异常；直到22.686才通知新图1080×1920。反向切片35.349、35.369、35.540连续重挂接，窗口依次926×1647、901×1603、1200×675，旧图仍1080×1920。精简原始日志见 renderer-failure-timeline.txt。时间对齐用于定位相邻事件，不构成逐指令因果证明。\n\n官方9.14 classes25的 IjkExternalRenderThread.renderOneFrame 会查询实际EGL窗口大小，变化时调用 onSurfaceChange / glViewport；refreshWindowNow 请求渲染而不销毁纹理。字节码为 ../20261020-switch381/renderer-bytecode.txt，getInternalSurfaceSize 及 renderOneFrame。现有宿主 surfaceChanged 每次调用 resize，无条件 releaseWindowSurface/createWindowSurface，额外销毁纹理和画面矩阵。\n\n历史反例必须保留：../20261012-fit/RESULTS.md 的57版暂停缩放单次重绘不能更新EGL缓冲尺寸，58/60重挂接修复了该问题。因此不能直接将所有resize替换为一次重绘。\n\n## 下一实验\n\n假设：播放及切片加载时的重复重挂接引起旧纹理/新窗口几何错配。只在已有媒体准备完成且用户暂停时保留原重挂接；播放/准备过程中请求官方refreshWindowNow。保持解码、音频、HDR路径及尺寸算法。先执行实际Runtime分支检查，再用相同横竖素材三轮切换录像验证；补暂停缩放与正常播放旋转，若仍有跳变或暂停回归则拒绝交付，重新定位。\n\nsettings-after第一次VM读取连接中断；将自有APP带回前台后重读成功，../20261020-resize387/settings-before.json与性能轮恢复386的11项设置完全一致。进程始终存在、此前媒体NONE/官方PAUSED，未将工具连接失败当作产品退出。\n"
+    },
+    {
+      "id": "E380",
+      "source_ref": "execution/20261020-resize387/RESULTS-PARTIAL.md",
+      "source_sha256": "740a12c249716c71aa34295fba91cf8ee2958f734fecb9018c188b30e153d808",
+      "source_bytes": 3799,
+      "title": "387条件重绘实验失败与386恢复",
+      "public_text_sha256": "740a12c249716c71aa34295fba91cf8ee2958f734fecb9018c188b30e153d808",
+      "redacted": false,
+      "text": "# 387 条件重绘实验：未通过视觉验证\n\n## 改动与实际检查\n\n仅在 OfficialRuntime.resize 增加条件：播放中或未准备完成时调用官方 refreshWindowNow，其余暂停情况保持原重挂接。原始386、候选源文件和差异分别保存为 baseline-OfficialRuntime.java、candidate-OfficialRuntime.java、product.patch；失败后已恢复产品源码，并将本次分支检查移回实验目录，避免把未经证明的策略固化为产品规范。\n\n实际Runtime分支检查覆盖播放、准备、暂停、无效/空窗口、释放与重建失败。386搭配检查在预期断言处失败，退出137的原因由设备crash缓冲确认；387通过。既有窗口所有权、无窗口等待、迟到回调与恰好一次释放检查也通过。它们只证明控制流，不证明实际画面。\n\n387构建241.2秒；安装包完整SHA256为1ccac7231189a74d6fb9ebad97312515bdea5734c1d7f31dd4181c9e813ffa83。设备base.apk整包、签名及fresh实际运行库核验通过。同签357回退（Manifest安装号387）另有保留，未云上传。\n\n## 真机结果与拒绝原因\n\n与386相同收藏列表、横片BV16VHm6sEYB和竖片BV1vwh769Eqq，六次切片均保持同一详情页，实际官方后端、正确尺寸及进度推进。横片前轮接近片尾，后来从头续播，因此本轮媒体位置不同；只比较几何交接，不作首开耗时或逐像素画面内容对照。\n\n第一次横转竖的3张图、104个录制帧已审。第151至158帧旧画面跳到顶部，159帧回中间，视觉失败依旧。其余13张图未审；失败已经改变下一步，没有把其余轮次计作视觉通过。switches/visual-verdict.json保存审阅清单，screen.mp4及全部状态/原生日志保留。\n\n六次切换期间仍记录到6次窗口重挂接。第一次resetFirstFrame在11:12:49.516，窗口释放49.556，重建49.634，仍位于新首帧到来之前。分支检查允许“已prepared、尚未play”重挂接；真实切片可能经过这一状态。当前日志未直接打印每次resize的两项布尔值，重挂接还存在surface替换/HDR配置调用者，因此尚不能把全部重建唯一归到这个分支。已确认的是：这项条件不足以消除交接中的窗口重建和视觉失败。旧版本57的暂停缩放失败证据也说明，直接删除所有重挂接会冒暂停画面不更新的风险。\n\n## 后续调查\n\n先查官方跨比例切片的尺寸提交与首帧时序，并追踪当前Flutter新比例布局、原生open/prepared、Surface尺寸及首帧交接的先后关系。需要区分用户暂停和切片过程中暂未播放，不能继续只用wantedPlaying猜测窗口生命周期。可复用既有留帧机制，但是否应该在同页切片时使用，仍需调用链和真实画面证据。\n\n## 工具与收尾\n\n第一次独立编译误纳入Flutter依赖类，已改为Runtime依赖集合；第一次图片脚本用了不含Pillow的capture环境，随后使用已安装Pillow/numpy的系统Python生成。一次Gradle停止命令环境路径错误触发默认缓存下载，已确认进程后终止，删除其0字节part文件；随后正确停止本项目daemon。上述均属工具问题。构建RAM目录与四个链接已清，387与357回退包完整哈希重新核验。已恢复386代码及资源，仅Manifest安装号为387，以同签覆盖安装保留数据；APK哈希ecd958870e7db8872795c0ca396c3e96fa7f0b41f40df06a19569d386de321ae，ZIP逐项比较仅AndroidManifest.xml变化，设备完整哈希与fresh运行库已核验。最终11设置与测试前一致，手机桌面、自有NONE/官方PAUSED、无录屏/转发、VM凭据已清理。证据restored386-package.json、restored386-installed.json、runtime-restored386-verified.json、final-cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -5912,14 +5952,54 @@
     "version": 386,
     "source_commit": "349ed7c7e4e1fc8eb3d4908e52c2d338ec0b3edd",
     "normal_apk_sha256": "d7f6535ed37daac1055f00a1e12b55f5d411f2bd853db2240d0e8cf3ac8ff87b",
-    "status": "partial; card background exposure fixed with three normal entry/returns and30 rapid cycles checked",
+    "status": "partial; ordinary entry/return improved; same-page cross-aspect transition fails visual review",
     "scope": "21 automated checks and2-file analysis pass; old pixel check fails. All15 normal sheets688 frames and41 rapid sheets2784 frames reviewed, no early player black exposure, empty black, stretch or stale mask observed. Normal AV1/AAC48k speaker; final rapid AV1/AAC44.1k speaker; official backend.30 snapshots released;11 settings preserved.",
     "rotation_evidence": "E367",
-    "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380.",
+    "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Cross-aspect same-page handoff, uncovered entrance paths, prior portrait footage review and final357/candidate presentation comparison.",
-    "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending."
+    "next": "Trace resize/surface/configureOutput and Flutter geometry across same-page media handoff; compare official cross-aspect behavior before another fix. Remaining entrance/portrait/motion settings coverage retained.",
+    "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
+    "final_performance_comparison": {
+      "evidence": "E378",
+      "candidate": 386,
+      "baseline": 357,
+      "rounds_each_direction": 10,
+      "material": "BV1VPBYBVEhy 1080p AVC/AAC48k speaker",
+      "entry_raster_ms": [
+        7.255986928104575,
+        4.428980487804878
+      ],
+      "return_raster_ms": [
+        8.95289005235602,
+        3.8628697478991594
+      ],
+      "entry_root_frames_late": [
+        [
+          79,
+          21
+        ],
+        [
+          118,
+          5
+        ]
+      ],
+      "return_root_frames_late": [
+        [
+          128,
+          9
+        ],
+        [
+          222,
+          1
+        ]
+      ],
+      "limit": "200ms calibrated windows,386 then357, no repeated crossover, not physical120FPS"
+    },
+    "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
+    "installed_code_version": 386,
+    "installed_manifest_version_code": 387,
+    "restored_apk_sha256": "ecd958870e7db8872795c0ca396c3e96fa7f0b41f40df06a19569d386de321ae"
   }
 }
