@@ -258,6 +258,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _controlsListener = plPlayerController.showControls.listen(
       _onControlChanged,
     );
+    _cidListener = widget.videoDetailController?.cid.listen(
+      (_) => _removeDmAction(),
+    );
 
     _transformationController = TransformationController();
 
@@ -377,6 +380,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   @override
   void dispose() {
     removeObserverMobile(this);
+    _cidListener?.cancel();
     _danmakuListener?.cancel();
     _tapGestureRecognizer.dispose();
     _longPressRecognizer?.dispose();
@@ -1207,6 +1211,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   late final PlayerScaleGestureRecognizer _scaleGestureRecognizer;
 
   StreamSubscription<bool>? _danmakuListener;
+  StreamSubscription<int>? _cidListener;
 
   static const _kOffsetThreshold = 25.0;
   bool _isPositionAllowed(Offset offset) {
