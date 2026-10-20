@@ -58,21 +58,28 @@ import 'package:protobuf/protobuf.dart';
 /// view层根据 status 判断渲染逻辑
 abstract final class VideoHttp {
   static final _prefetch = PlayUrlPrefetch(
-    onAccountChanged: () => OfficialPlayer.invalidatePreloads(
-      cacheScope: switch (Accounts.video) {
-        LoginAccount(:final mid) => 'account_$mid',
-        AnonymousAccount() => 'anonymous',
-        _ => null,
-      },
-    ),
+    onAccountChanged: () {
+      preloadQueue.clearReturns();
+      OfficialPlayer.invalidatePreloads(
+        cacheScope: switch (Accounts.video) {
+          LoginAccount(:final mid) => 'account_$mid',
+          AnonymousAccount() => 'anonymous',
+          _ => null,
+        },
+      );
+    },
   );
-  static final preloadQueue = PreloadQueue(
-    load: (item, position) =>
-        prefetchVideoUrl(item.bvid, item.cid, initialPosition: position),
+  static final PreloadQueue preloadQueue = PreloadQueue(
+    load: (item, position) => prefetchVideoUrl(
+      item.bvid,
+      item.cid,
+      initialPosition: position,
+      resumeLatestPart: !preloadQueue.isReturnCandidate(item),
+    ),
     enable: (enabled, candidates, priorityCount) {
       final resolved = {
         for (final item in candidates)
-          '${item.bvid}:${recentVideoPlayback(item.bvid)?.cid ?? item.cid}',
+          '${item.bvid}:${preloadQueue.isReturnCandidate(item) ? item.cid : recentVideoPlayback(item.bvid)?.cid ?? item.cid}',
       }.toList();
       return OfficialPlayer.enablePreloads(
         enabled,
@@ -99,13 +106,16 @@ abstract final class VideoHttp {
     String bvid,
     int cid, {
     int? initialPosition,
+    bool resumeLatestPart = true,
   }) async {
     if (!prefetchEnabled) return 'disabled';
     if (!await _preloadWiFi() || !prefetchEnabled) return 'retry';
     final account = Accounts.video;
-    if (recentVideoPlayback(bvid) case final played?) {
-      cid = played.cid;
-      initialPosition = played.position;
+    if (resumeLatestPart) {
+      if (recentVideoPlayback(bvid) case final played?) {
+        cid = played.cid;
+        initialPosition = played.position;
+      }
     }
     final key = (
       bvid: bvid,

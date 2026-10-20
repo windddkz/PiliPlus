@@ -34,27 +34,24 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
   }
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> loadingState) {
-    return SliverContentTransition(
-      scene: loadingState.dataOrNull ?? loadingState.runtimeType,
-      child: switch (loadingState) {
-        Loading() => gridSkeleton,
-        Success(:final response) =>
-          response != null && response.isNotEmpty
-              ? VideoPreloadScope(
-                  candidates: [
-                    for (final item in response)
-                      if (item.cid != null &&
-                          item.cid! > 0 &&
-                          (item.bvid != null || item.aid != null))
-                        (
-                          bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
-                          cid: item.cid!,
-                        )
-                      else
-                        null,
-                  ],
-                  gridDelegate: gridDelegate,
-                  child: SliverGrid.builder(
+    return VideoPreloadScope(
+      candidates: [
+        for (final item in loadingState.dataOrNull ?? <HotVideoItemModel>[])
+          if (item.cid != null &&
+              item.cid! > 0 &&
+              (item.bvid != null || item.aid != null))
+            (bvid: item.bvid ?? IdUtils.av2bv(item.aid!), cid: item.cid!)
+          else
+            null,
+      ],
+      gridDelegate: gridDelegate,
+      child: SliverContentTransition(
+        scene: loadingState.dataOrNull ?? loadingState.runtimeType,
+        child: switch (loadingState) {
+          Loading() => gridSkeleton,
+          Success(:final response) =>
+            response != null && response.isNotEmpty
+                ? SliverGrid.builder(
                     gridDelegate: gridDelegate,
                     itemBuilder: (context, index) {
                       return VideoCardH(
@@ -65,14 +62,14 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
                       );
                     },
                     itemCount: response.length,
-                  ),
-                )
-              : const SliverToBoxAdapter(),
-        Error(:final errMsg) => HttpError(
-          errMsg: errMsg,
-          onReload: _relatedController.onReload,
-        ),
-      },
+                  )
+                : const SliverToBoxAdapter(),
+          Error(:final errMsg) => HttpError(
+            errMsg: errMsg,
+            onReload: _relatedController.onReload,
+          ),
+        },
+      ),
     );
   }
 }

@@ -7,6 +7,96 @@ PreloadCandidate candidate(int n) => (bvid: 'BV$n', cid: n);
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  test('nested return targets survive page replacement and leave on resume or disposal', () async {
+    final controls = <List<PreloadCandidate>>[];
+    final loaded = <PreloadCandidate>[];
+    final queue = PreloadQueue(
+      load: (item, _) async {
+        loaded.add(item);
+        return 'ready';
+      },
+      enable: (on, items, _) async => controls.add(on ? items : []),
+    );
+    final a = Object(), b = Object(), c = Object();
+    queue.retainForReturn(a, candidate(1));
+    await settle();
+    expect(loaded, isEmpty, reason: 'a hidden page alone must not enable IO');
+    queue.refill(b, [candidate(2), candidate(3)]);
+    await settle();
+    expect(controls.last, [candidate(1), candidate(2), candidate(3)]);
+    queue.retainForReturn(b, candidate(2));
+    queue.pause(b);
+    queue.refill(c, [candidate(9), candidate(10)]);
+    await settle();
+    expect(controls.last, [
+      candidate(2),
+      candidate(9),
+      candidate(10),
+      candidate(1),
+    ]);
+    queue.forgetReturn(b);
+    queue.refill(b, [candidate(2), candidate(3)]);
+    await settle();
+    expect(controls.last, [candidate(1), candidate(2), candidate(3)]);
+    queue.forgetReturn(a);
+    queue.pause(b);
+    await settle();
+    expect(queue.hasReturnCandidates, isFalse);
+    expect(controls.last, isEmpty);
+  });
+
+  test(
+    'return identity keeps exact part and is bounded across account reset',
+    () async {
+      final controls = <List<PreloadCandidate>>[];
+      final queue = PreloadQueue(
+        load: (_, _) async => 'ready',
+        enable: (_, items, _) async => controls.add(items),
+      );
+      final sameVideoPart1 = (bvid: 'BV1', cid: 1);
+      final sameVideoPart2 = (bvid: 'BV1', cid: 2);
+      final owner = Object();
+      queue.retainForReturn(owner, sameVideoPart1);
+      expect(queue.isReturnCandidate(sameVideoPart1), isTrue);
+      expect(queue.isReturnCandidate(sameVideoPart2), isFalse);
+      queue.retainForReturn(owner, sameVideoPart2);
+      expect(queue.isReturnCandidate(sameVideoPart1), isFalse);
+      for (var i = 3; i <= 33; i++) {
+        queue.retainForReturn(Object(), candidate(i));
+      }
+      queue.refill(Object(), const []);
+      await settle();
+      expect(controls.last.length, 30);
+      expect(controls.last.first, candidate(33));
+      expect(queue.isReturnCandidate(sameVideoPart2), isFalse);
+      queue.clearReturns();
+      await settle();
+      expect(queue.hasReturnCandidates, isFalse);
+      expect(controls.last, isEmpty);
+    },
+  );
+
+  test('late load cannot restore a cancelled return candidate', () async {
+    final pending = Completer<String>();
+    final requests = <PreloadCandidate>[];
+    final queue = PreloadQueue(
+      load: (item, _) {
+        requests.add(item);
+        return requests.length == 1 ? pending.future : Future.value('ready');
+      },
+      enable: (_, _, _) async {},
+    );
+    final a = Object(), b = Object();
+    queue.retainForReturn(a, candidate(1));
+    queue.refill(b, [candidate(2)]);
+    await settle();
+    queue.forgetReturn(a);
+    pending.complete('ready');
+    await settle();
+    expect(requests, [candidate(1), candidate(2)]);
+    expect(queue.hasReturnCandidates, isFalse);
+  });
+
   test('history positions follow the current page and are cleared on ordinary lists', () async {
     final requests = <int?>[];
     final queue = PreloadQueue(

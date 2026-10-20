@@ -60,7 +60,9 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
   }
 
   Future<void> _refill() async {
-    if (!_active || widget.candidates.isEmpty) {
+    if (!_active ||
+        (widget.candidates.isEmpty &&
+            !VideoHttp.preloadQueue.hasReturnCandidates)) {
       VideoHttp.preloadQueue.pause(this);
       return;
     }
@@ -79,6 +81,10 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
         return;
       }
       if (!mounted) return;
+      if (widget.candidates.isEmpty) {
+        VideoHttp.preloadQueue.refill(this, const []);
+        return;
+      }
       final render = context.findRenderObject();
       if (render is! RenderSliver || !render.attached) return;
       final candidates = widget.candidates;

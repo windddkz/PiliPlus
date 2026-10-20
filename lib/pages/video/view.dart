@@ -21,6 +21,7 @@ import 'package:PiliPlus/common/widgets/scroll_physics.dart'
 import 'package:PiliPlus/common/widgets/simple_app_bar.dart';
 import 'package:PiliPlus/common/widgets/sliver/video_header.dart';
 import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
+import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/episode_panel_type.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
@@ -385,6 +386,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
+    VideoHttp.preloadQueue.forgetReturn(this);
     unawaited(OfficialPlayer.releaseVideoFrame(videoDetailController.frameKey));
     _cancelOutputRetention();
     plPlayerController
@@ -427,6 +429,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 离开当前页面时
   void didPushNext() {
     super.didPushNext();
+    if (VideoHttp.prefetchEnabled &&
+        videoDetailController.isUgc &&
+        !videoDetailController.isFileSource &&
+        videoDetailController.playedTime != null &&
+        videoDetailController.cid.value > 0) {
+      VideoHttp.preloadQueue.retainForReturn(
+        this,
+        (
+          bvid: videoDetailController.bvid,
+          cid: videoDetailController.cid.value,
+        ),
+      );
+    }
     _holdOutputDuring(ModalRoute.of(context)?.secondaryAnimation);
     setState(() => isShowing = false);
 
@@ -456,6 +471,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 返回当前页面时
   Future<void> didPopNext() async {
     super.didPopNext();
+    VideoHttp.preloadQueue.forgetReturn(this);
+    if (VideoHttp.prefetchEnabled &&
+        videoDetailController.isUgc &&
+        !videoDetailController.isFileSource) {
+      if (VideoHttp.recentPlaybackPosition(
+            videoDetailController.bvid,
+            videoDetailController.cid.value,
+          )
+          case final position?) {
+        // The final native position can arrive after this page's listener is removed.
+        videoDetailController.playedTime = Duration(milliseconds: position);
+      }
+    }
     _cancelOutputRetention();
 
     if (videoDetailController.plPlayerController.isCloseAll) {

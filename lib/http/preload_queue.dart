@@ -18,8 +18,58 @@ class PreloadQueue {
   bool _enabled = false;
   bool _controlDirty = true;
   List<PreloadCandidate> _candidates = [];
+  final _returnCandidates = <Object, PreloadCandidate>{};
   int get candidateCount => _candidates.length;
+  bool get hasReturnCandidates => _returnCandidates.isNotEmpty;
+  bool isReturnCandidate(PreloadCandidate item) =>
+      _returnCandidates.containsValue(item);
   final Set<PreloadCandidate> _visited = {};
+
+  Iterable<PreloadCandidate> get _orderedCandidates {
+    final returns = _returnCandidates.values.toList().reversed;
+    return {
+      if (returns.isNotEmpty) returns.first,
+      ..._candidates.take(_priorityCount),
+      ...returns.skip(1),
+      ..._candidates.skip(_priorityCount),
+    };
+  }
+
+  void retainForReturn(Object page, PreloadCandidate candidate) {
+    _returnCandidates.remove(page);
+    _returnCandidates[page] = candidate;
+    if (_returnCandidates.length > 30) {
+      _returnCandidates.remove(_returnCandidates.keys.first);
+    }
+    _refreshReturns();
+  }
+
+  void forgetReturn(Object page) {
+    if (_returnCandidates.remove(page) != null) _refreshReturns();
+  }
+
+  void clearReturns() {
+    if (_returnCandidates.isEmpty) return;
+    _returnCandidates.clear();
+    _refreshReturns();
+  }
+
+  void _refreshReturns() {
+    _visited.clear();
+    _queue();
+  }
+
+  void _queue() {
+    _controlDirty = true;
+    _pending = _owner == null
+        ? []
+        : _orderedCandidates
+              .take(window)
+              .where((item) => !_visited.contains(item))
+              .toList();
+    ++_revision;
+    _run();
+  }
 
   void update(
     Object owner,
@@ -37,13 +87,7 @@ class PreloadQueue {
           item: position,
     };
     _owner = owner;
-    _controlDirty = true;
-    _pending = ordered
-        .take(window)
-        .where((item) => !_visited.contains(item))
-        .toList();
-    ++_revision;
-    _run();
+    _queue();
   }
 
   void refill(
@@ -90,11 +134,16 @@ class PreloadQueue {
         final wanted = _owner != null;
         if (_controlDirty || _enabled != wanted) {
           _controlDirty = false;
-          final candidates = _candidates.take(window).toList();
+          final candidates = wanted
+              ? _orderedCandidates.take(window).toList()
+              : <PreloadCandidate>[];
           await enable(
             wanted,
             candidates,
-            _priorityCount.clamp(0, candidates.length),
+            (_priorityCount + _returnCandidates.length).clamp(
+              0,
+              candidates.length,
+            ),
           );
           _enabled = wanted;
           if (revision != _revision) continue;
