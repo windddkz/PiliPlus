@@ -1607,6 +1607,16 @@
         "validation/preload_queue_test.dart"
       ],
       "validation": "E384"
+    },
+    {
+      "commit": "ebf95b5d9eaf971b700f37e9338ba81dfc417d19",
+      "title": "fix(player): retain return frame until initial seek completes",
+      "source_candidate": 393,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/validation/OfficialInitialFrameCheck.java"
+      ],
+      "validation": "E385"
     }
   ]
 }
