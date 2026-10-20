@@ -1,3 +1,4 @@
+import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart' show Arc;
 import 'package:PiliPlus/models_new/later/list.dart';
 import 'package:PiliPlus/models_new/space/space_archive/item.dart';
 import 'package:PiliPlus/http/preload_queue.dart';
@@ -73,6 +74,15 @@ PreloadCandidate? memberPreloadCandidate(SpaceArchiveItem item) {
   final cid = item.cid;
   if (bvid == null || bvid.isEmpty || cid == null || cid <= 0) return null;
   return (bvid: bvid, cid: cid);
+}
+
+PreloadCandidate? memberSearchPreloadCandidate(Arc item) {
+  final archive = item.archive;
+  if (item.isPugv || archive.hasRedirectUrl()) return null;
+  final aid = archive.aid.toInt();
+  final cid = archive.firstCid.toInt();
+  if (aid <= 0 || cid <= 0) return null;
+  return (bvid: IdUtils.av2bv(aid), cid: cid);
 }
 
 PreloadCandidate? laterPreloadCandidate(LaterItemModel item) {

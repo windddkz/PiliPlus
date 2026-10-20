@@ -1,3 +1,5 @@
+import 'package:PiliPlus/grpc/bilibili/app/archive/v1.pb.dart' as archive;
+import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart' show Arc;
 import 'package:PiliPlus/models_new/later/list.dart';
 import 'package:PiliPlus/models_new/space/space_archive/item.dart';
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
@@ -6,8 +8,33 @@ import 'package:PiliPlus/models_new/history/history.dart';
 import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/pages/rcmd/preload_candidates.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixnum/fixnum.dart';
 
 void main() {
+  test('member search preloads exactly the ordinary video click target', () {
+    final item = Arc(
+      archive: archive.Arc(aid: Int64(170001), firstCid: Int64(123)),
+    );
+    expect(
+      memberSearchPreloadCandidate(item),
+      (bvid: 'BV17x411w7KC', cid: 123),
+    );
+    item.isPugv = true;
+    expect(memberSearchPreloadCandidate(item), isNull);
+    item.isPugv = false;
+    // The card uses protobuf field presence, including an explicitly empty URL.
+    for (final url in ['', 'https://www.bilibili.com/bangumi/play/ep1']) {
+      item.archive.redirectUrl = url;
+      expect(memberSearchPreloadCandidate(item), isNull);
+    }
+    item.archive.clearRedirectUrl();
+    item.archive.firstCid = Int64.ZERO;
+    expect(memberSearchPreloadCandidate(item), isNull);
+    item.archive.firstCid = Int64(456);
+    item.archive.aid = Int64.ZERO;
+    expect(memberSearchPreloadCandidate(item), isNull);
+    expect(memberSearchPreloadCandidate(Arc()), isNull);
+  });
   test(
     'member videos use the click target and exclude other business types',
     () {
