@@ -143,6 +143,7 @@ Widget _buildVideoItem(
   EdgeInsets padding,
   SearchVideoItemModel video,
 ) {
+  final coverKey = GlobalKey();
   void onLongPress() => imageSaveDialog(
     title: video.title,
     cover: video.cover,
@@ -155,7 +156,7 @@ Widget _buildVideoItem(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         behavior: .opaque,
-        onTap: () => pushVideoH(video),
+        onTap: () => pushVideoH(video, entryCoverKey: coverKey),
         onLongPress: PlatformUtils.isMobile
             ? () {
                 Platform.isIOS
@@ -171,11 +172,14 @@ Widget _buildVideoItem(
             Stack(
               clipBehavior: .none,
               children: [
-                NetworkImgLayer(
-                  src: video.cover,
-                  width: _kItemWidth,
-                  height: _kItemHeight,
-                  borderRadius: _kBorderRadius,
+                RepaintBoundary(
+                  key: coverKey,
+                  child: NetworkImgLayer(
+                    src: video.cover,
+                    width: _kItemWidth,
+                    height: _kItemHeight,
+                    borderRadius: _kBorderRadius,
+                  ),
                 ),
                 Positioned(
                   left: 0,
