@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-20T11:21:35+08:00",
+  "as_of": "2026-10-20T15:04:16+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5906,6 +5906,16 @@
       "public_text_sha256": "740a12c249716c71aa34295fba91cf8ee2958f734fecb9018c188b30e153d808",
       "redacted": false,
       "text": "# 387 条件重绘实验：未通过视觉验证\n\n## 改动与实际检查\n\n仅在 OfficialRuntime.resize 增加条件：播放中或未准备完成时调用官方 refreshWindowNow，其余暂停情况保持原重挂接。原始386、候选源文件和差异分别保存为 baseline-OfficialRuntime.java、candidate-OfficialRuntime.java、product.patch；失败后已恢复产品源码，并将本次分支检查移回实验目录，避免把未经证明的策略固化为产品规范。\n\n实际Runtime分支检查覆盖播放、准备、暂停、无效/空窗口、释放与重建失败。386搭配检查在预期断言处失败，退出137的原因由设备crash缓冲确认；387通过。既有窗口所有权、无窗口等待、迟到回调与恰好一次释放检查也通过。它们只证明控制流，不证明实际画面。\n\n387构建241.2秒；安装包完整SHA256为1ccac7231189a74d6fb9ebad97312515bdea5734c1d7f31dd4181c9e813ffa83。设备base.apk整包、签名及fresh实际运行库核验通过。同签357回退（Manifest安装号387）另有保留，未云上传。\n\n## 真机结果与拒绝原因\n\n与386相同收藏列表、横片BV16VHm6sEYB和竖片BV1vwh769Eqq，六次切片均保持同一详情页，实际官方后端、正确尺寸及进度推进。横片前轮接近片尾，后来从头续播，因此本轮媒体位置不同；只比较几何交接，不作首开耗时或逐像素画面内容对照。\n\n第一次横转竖的3张图、104个录制帧已审。第151至158帧旧画面跳到顶部，159帧回中间，视觉失败依旧。其余13张图未审；失败已经改变下一步，没有把其余轮次计作视觉通过。switches/visual-verdict.json保存审阅清单，screen.mp4及全部状态/原生日志保留。\n\n六次切换期间仍记录到6次窗口重挂接。第一次resetFirstFrame在11:12:49.516，窗口释放49.556，重建49.634，仍位于新首帧到来之前。分支检查允许“已prepared、尚未play”重挂接；真实切片可能经过这一状态。当前日志未直接打印每次resize的两项布尔值，重挂接还存在surface替换/HDR配置调用者，因此尚不能把全部重建唯一归到这个分支。已确认的是：这项条件不足以消除交接中的窗口重建和视觉失败。旧版本57的暂停缩放失败证据也说明，直接删除所有重挂接会冒暂停画面不更新的风险。\n\n## 后续调查\n\n先查官方跨比例切片的尺寸提交与首帧时序，并追踪当前Flutter新比例布局、原生open/prepared、Surface尺寸及首帧交接的先后关系。需要区分用户暂停和切片过程中暂未播放，不能继续只用wantedPlaying猜测窗口生命周期。可复用既有留帧机制，但是否应该在同页切片时使用，仍需调用链和真实画面证据。\n\n## 工具与收尾\n\n第一次独立编译误纳入Flutter依赖类，已改为Runtime依赖集合；第一次图片脚本用了不含Pillow的capture环境，随后使用已安装Pillow/numpy的系统Python生成。一次Gradle停止命令环境路径错误触发默认缓存下载，已确认进程后终止，删除其0字节part文件；随后正确停止本项目daemon。上述均属工具问题。构建RAM目录与四个链接已清，387与357回退包完整哈希重新核验。已恢复386代码及资源，仅Manifest安装号为387，以同签覆盖安装保留数据；APK哈希ecd958870e7db8872795c0ca396c3e96fa7f0b41f40df06a19569d386de321ae，ZIP逐项比较仅AndroidManifest.xml变化，设备完整哈希与fresh运行库已核验。最终11设置与测试前一致，手机桌面、自有NONE/官方PAUSED、无录屏/转发、VM凭据已清理。证据restored386-package.json、restored386-installed.json、runtime-restored386-verified.json、final-cleanup.json。\n"
+    },
+    {
+      "id": "E381",
+      "source_ref": "execution/20261020-crossaspect-reference/RESULTS-PARTIAL.md",
+      "source_sha256": "ca1e468b6f8ee94e1459e86067014083afa7321b7258a6f22efe958392d946f4",
+      "source_bytes": 4532,
+      "title": "官方跨比例旧图拉伸与开发版交接时序",
+      "public_text_sha256": "ca1e468b6f8ee94e1459e86067014083afa7321b7258a6f22efe958392d946f4",
+      "redacted": false,
+      "text": "# 官方跨比例交接与开发版状态时序\n\n## 样本与验证范围\n\n小米14，官方tv.danmaku.bili 9.14.0，同账号默认收藏夹中的横向BV16VHm6sEYB与竖向BV1vwh769Eqq。在UnitedPlaylistActivity的选集面板内完成横→竖→横→竖三次切换。MediaSession均报告对应标题和PLAYING，截图及录像可见目标画面。官方实际音视频轨道尚未采集，本轮用于分析显示几何和交接。\n\n官方选集面板保持展开，视频可见区维持横向矩形，竖视频左右留黑。开发版对应路径会改变播放区高度，因此两者的布局过程有差异，功能与视觉结果分别按此范围解释。原始录像capture/screen.mp4完整回读SHA校验后删除手机中转文件。\n\n## 官方实现与真机图层\n\nclasses25.dex的SurfaceVideoRenderLayerWithExternalRender（tv.danmaku.render.core.c）将surfaceChanged转成notifyRefreshFrame；IjkMediaPlayAdapter再调用外部渲染器notifyUpdate，最终请求refreshWindow。显示矩形由setDisplayViewPort传至IJKPlayerExternalRender.setDisplayRect，绑定时选择setVerticesModel(1)。ExternalRenderHelper（core.a）从缓存的父View获取画布尺寸，另算源比例对应的居中显示矩形。字节码与JADX结果相互核对，原DEX身份及四个类的指令保存在official-source-identity.json和official-geometry-bytecode.txt。\n\n真机初始横视频与三次切换后的SurfaceFlinger快照中，同一不透明Surface层9433保持1200×2536缓冲；另有1200×675透明Surface层9441，其具体用途尚未确认。可见视频区约1200×675。surface-geometry.json保存提取值和原始文件哈希。这说明该路径将较大的输出画布与可见视频矩形分开管理，仍需避免把透明层用途或所有官方播放分支泛化为同一实现。\n\n## 官方视觉反例\n\n前两次切换各三张联系表，共288个录制帧的播放区已审，覆盖旧图、尺寸变化到新图出现；其余36张保持未审。完整分辨率图detail-proof-01.png在录像内时钟11:35:07.056显示横视频文字表格被挤入竖矩形；detail-proof-02.png在11:35:17.521显示竖视频厨房画面被拉宽。两个画面中选集面板、状态栏和方向保持稳定，异常集中在旧视频图像。\n\n因此，稳定画布加显示矩形的官方方案仍存在旧图沿用新比例的时间窗口。它是可参考的渲染结构，直接移植还不足以满足本项目的无拉伸要求。联系表的解码序号与录像内帧计数不应混用，本文用完整图内时钟定位反例，未据此计算首帧耗时、持续时间或物理帧率。capture/visual-verdict.json记录已审范围和图例。\n\n## 开发版调用顺序与下一步\n\n386源码沿实际调用者确认：UGC切集先pause旧片，再onReset/queryVideoUrl；queryVideoUrl取得新轨道后调用_setVideoHeight，早于initPlayerIfNeeded。OfficialPlayer.openSource将宽高清零，OfficialVideo在0×0时退回16:9，并随着拟合后的目标尺寸改变平台窗口。open没有携带play参数，native默认wantedPlaying=false；prepare返回后Dart才继续初始化和play。因此prepared=true且wantedPlaying=false同时包含媒体交接和用户暂停，387用这两个值决定是否重挂接的实验无法可靠区分场景。\n\n共同问题已收敛到旧像素与新几何的交接。下一实验优先复用现有PixelCopy留帧和FIT_CENTER呈现：在同页旧窗口几何改变前捕获旧帧，按原比例保留，直到新媒体的有效首帧接管。需同时处理三个onReset调用者（UGC、PGC、本地）、请求被新点击取代、页面关闭、捕获失败/超时、开片失败和同页窗口retarget后的归属。既有retarget立即reveal会提前撤掉截图，必须与首帧/失败清理一起验证。该方案尚未改入产品；下一轮先补实际生命周期失败测试，再做最小集成和真机同素材对照。若截图引入新的缩放跳动或持续旧图，拒绝该候选，继续核查显示矩形与真实输入帧的同步时机。\n\n## 当前状态与清理\n\n本轮没有修改产品代码、构建、安装或追加上传。手机仍为386代码/资源、覆盖安装号387；此前云盘正常386已再次确认存在。capture会话12942正常结束，媒体暂停并回到桌面；cleanup.json复核官方PAUSED、自有NONE，无screenrecord与adb转发。登录和设置保持，本轮只增加播放历史进度。已有387失败包及386/357回退包保留，完整入口和边界验收继续。\n"
     }
   ],
   "current_preload_validation": {
@@ -6000,6 +6010,7 @@
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
     "installed_code_version": 386,
     "installed_manifest_version_code": 387,
-    "restored_apk_sha256": "ecd958870e7db8872795c0ca396c3e96fa7f0b41f40df06a19569d386de321ae"
+    "restored_apk_sha256": "ecd958870e7db8872795c0ca396c3e96fa7f0b41f40df06a19569d386de321ae",
+    "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK."
   }
 }
