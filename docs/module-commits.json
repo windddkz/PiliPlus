@@ -1540,6 +1540,16 @@
         "validation/video_frame_retention_test.py"
       ],
       "validation": "E375"
+    },
+    {
+      "commit": "349ed7c7e4e1fc8eb3d4908e52c2d338ec0b3edd",
+      "title": "fix(video): constrain entry background to the animated card",
+      "source_candidate": 386,
+      "files": [
+        "lib/router/video_entry_transition.dart",
+        "validation/video_entry_transition_test.dart"
+      ],
+      "validation": "E376"
     }
   ]
 }
