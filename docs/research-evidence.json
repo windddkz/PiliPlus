@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-20T15:04:16+08:00",
+  "as_of": "2026-10-20T17:19:44+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -5916,6 +5916,16 @@
       "public_text_sha256": "ca1e468b6f8ee94e1459e86067014083afa7321b7258a6f22efe958392d946f4",
       "redacted": false,
       "text": "# 官方跨比例交接与开发版状态时序\n\n## 样本与验证范围\n\n小米14，官方tv.danmaku.bili 9.14.0，同账号默认收藏夹中的横向BV16VHm6sEYB与竖向BV1vwh769Eqq。在UnitedPlaylistActivity的选集面板内完成横→竖→横→竖三次切换。MediaSession均报告对应标题和PLAYING，截图及录像可见目标画面。官方实际音视频轨道尚未采集，本轮用于分析显示几何和交接。\n\n官方选集面板保持展开，视频可见区维持横向矩形，竖视频左右留黑。开发版对应路径会改变播放区高度，因此两者的布局过程有差异，功能与视觉结果分别按此范围解释。原始录像capture/screen.mp4完整回读SHA校验后删除手机中转文件。\n\n## 官方实现与真机图层\n\nclasses25.dex的SurfaceVideoRenderLayerWithExternalRender（tv.danmaku.render.core.c）将surfaceChanged转成notifyRefreshFrame；IjkMediaPlayAdapter再调用外部渲染器notifyUpdate，最终请求refreshWindow。显示矩形由setDisplayViewPort传至IJKPlayerExternalRender.setDisplayRect，绑定时选择setVerticesModel(1)。ExternalRenderHelper（core.a）从缓存的父View获取画布尺寸，另算源比例对应的居中显示矩形。字节码与JADX结果相互核对，原DEX身份及四个类的指令保存在official-source-identity.json和official-geometry-bytecode.txt。\n\n真机初始横视频与三次切换后的SurfaceFlinger快照中，同一不透明Surface层9433保持1200×2536缓冲；另有1200×675透明Surface层9441，其具体用途尚未确认。可见视频区约1200×675。surface-geometry.json保存提取值和原始文件哈希。这说明该路径将较大的输出画布与可见视频矩形分开管理，仍需避免把透明层用途或所有官方播放分支泛化为同一实现。\n\n## 官方视觉反例\n\n前两次切换各三张联系表，共288个录制帧的播放区已审，覆盖旧图、尺寸变化到新图出现；其余36张保持未审。完整分辨率图detail-proof-01.png在录像内时钟11:35:07.056显示横视频文字表格被挤入竖矩形；detail-proof-02.png在11:35:17.521显示竖视频厨房画面被拉宽。两个画面中选集面板、状态栏和方向保持稳定，异常集中在旧视频图像。\n\n因此，稳定画布加显示矩形的官方方案仍存在旧图沿用新比例的时间窗口。它是可参考的渲染结构，直接移植还不足以满足本项目的无拉伸要求。联系表的解码序号与录像内帧计数不应混用，本文用完整图内时钟定位反例，未据此计算首帧耗时、持续时间或物理帧率。capture/visual-verdict.json记录已审范围和图例。\n\n## 开发版调用顺序与下一步\n\n386源码沿实际调用者确认：UGC切集先pause旧片，再onReset/queryVideoUrl；queryVideoUrl取得新轨道后调用_setVideoHeight，早于initPlayerIfNeeded。OfficialPlayer.openSource将宽高清零，OfficialVideo在0×0时退回16:9，并随着拟合后的目标尺寸改变平台窗口。open没有携带play参数，native默认wantedPlaying=false；prepare返回后Dart才继续初始化和play。因此prepared=true且wantedPlaying=false同时包含媒体交接和用户暂停，387用这两个值决定是否重挂接的实验无法可靠区分场景。\n\n共同问题已收敛到旧像素与新几何的交接。下一实验优先复用现有PixelCopy留帧和FIT_CENTER呈现：在同页旧窗口几何改变前捕获旧帧，按原比例保留，直到新媒体的有效首帧接管。需同时处理三个onReset调用者（UGC、PGC、本地）、请求被新点击取代、页面关闭、捕获失败/超时、开片失败和同页窗口retarget后的归属。既有retarget立即reveal会提前撤掉截图，必须与首帧/失败清理一起验证。该方案尚未改入产品；下一轮先补实际生命周期失败测试，再做最小集成和真机同素材对照。若截图引入新的缩放跳动或持续旧图，拒绝该候选，继续核查显示矩形与真实输入帧的同步时机。\n\n## 当前状态与清理\n\n本轮没有修改产品代码、构建、安装或追加上传。手机仍为386代码/资源、覆盖安装号387；此前云盘正常386已再次确认存在。capture会话12942正常结束，媒体暂停并回到桌面；cleanup.json复核官方PAUSED、自有NONE，无screenrecord与adb转发。登录和设置保持，本轮只增加播放历史进度。已有387失败包及386/357回退包保留，完整入口和边界验收继续。\n"
+    },
+    {
+      "id": "E382",
+      "source_ref": "execution/20261020-search390/RESULTS-PARTIAL.md",
+      "source_sha256": "99ef51f87e2b7f11ab97ea006edf5cf3d5ca6cec155ace28b1d0b5f5bce8b846",
+      "source_bytes": 4189,
+      "title": "搜索预览预载与转场验证",
+      "public_text_sha256": "99ef51f87e2b7f11ab97ea006edf5cf3d5ca6cec155ace28b1d0b5f5bce8b846",
+      "redacted": false,
+      "text": "# 搜索预览预载与转场验证\n\n390 已安装在小米 14（7a2fba65），包名 com.example.piliplus.audio.dev；整包、签名和实际加载库均已核验。构建时源码以 ea826c8 为基础；经过本轮验证，搜索预载模块提交为 514ded4。包内 388/389 同页交接修复仍未提交。正常 APK SHA-256 为 e70c61d5c73a53c6bd6d9156999b742a05bcc15a26426ff49ff1df1059b4ed60，357/386 同签回退包分别保存。此次没有云盘上传。\n\n## 搜索预载与播放\n\n搜索“波士顿圆脸”，综合结果的 UP 摘要横向预览与普通结果共用一个预载队列。缺少 CID 的候选按每批三个查询，每个请求两秒截止；可见卡片、下一屏及其余候选依次排序。当前屏幕内有重复视频时，队列按 BV/CID 去重；native 池仍为 30 项。\n\n三次点击同一横向预览 BV1APJd62Esz / CID42873981118 均实际使用 OfficialPlayer，120 档 3840×2160 HEVC、AAC30280，48 kHz 双声道扬声器。媒体进度持续前进，未回退或初始定位超时。原始证据为 up-preview/r*-entry.json、r*-playing.json、events.json 与 search-native.log。\n\n| 轮次 | native 任务 | 请求起点（毫秒） | 准备与交接 |\n|---|---:|---:|---|\n| 1 | 37 | 897000 | READY error=0，随后 OPEN、DETACHED error=0 |\n| 2 | 86 | 907965 | READY error=0，随后 OPEN、DETACHED error=0 |\n| 3 | 122 | 918722 | READY error=0，随后 OPEN、DETACHED error=0 |\n\n三次 OPEN 的 retained=true 只说明任务当时存在；结合对应 READY、DETACHED 及随后实际播放，才确认本次预载准备和交接。OfficialRuntime.prepareNativeMedia 的 cached 分支调用 queue.take，回调 consumePreload 接管 native 对象。返回后重新准备使用刚才播放的位置，未退回初次的 897 秒。这个结果限于“搜索列表进入再返回”，推荐 A→B→A 偶发卡顿仍需单独定位。\n\n## 动画检查\n\nup-preview/screen.mp4 的三进三退均已逐帧检查，覆盖点击前 0.12 秒至后 2 秒、返回前 0.12 秒至后 0.9 秒，全部首帧交接在窗口内。19 张联系表、600 个录制帧见 review-windows.json：封面展开、真实画面淡入及返回过程中，未见整块黑底、比例拉伸或旧整页残留。录屏时钟 16:30:30.747 对应 PTS1.024778，相对 events 第一项偏移 0.0642 秒，仅用于视觉窗口对齐，未用于首开测速或物理帧率结论。\n\n## 动态优先级\n\nscroll-priority-results.json 记录下滑前、下滑后及回顶的队列：第一候选从 BV1APJd62Esz 改为屏幕顶部 BV1bmpt6WEUR，回顶后恢复。横向实际滑动见 horizontal-cancel.xml/json：新露出的 BV1UonM6ZEe9、BV1NsJi6hEi1 进入前四，priorityCount 从 8 变为 9。此为候选排序证据，不能据此断言每项底层数据均准备完成。\n\n第一轮工具使用 dumpsys window windows 读取不到 mCurrentFocus，在任何滑动前停止；改回已验证的 dumpsys window 后继续。前两次横滑未产生实际位置变化，原始 XML 保留，未记为滑动通过；按既有输入工具先发送 CANCEL 后，实际横滑及队列变化可见。\n\n## 当前边界\n\n15 项局部检查与 6 文件静态检查通过；首次类型错误和测试断言问题见上一调查目录的原始日志。另做三次快速进入返回，每次均回到搜索页；随后正常打开 BV15GnG6LEMC，OfficialPlayer 实际进度 6.460→12.057 秒，七个可枚举转场快照的图片均已释放。脚本最后误读不存在的 done 字段而退出，原始日志保留；依据已采集 XML、实际播放状态和 _image 字段完成独立核验，无须重复播放。该轮没有录像，验证范围为返回路径、后续可播放性和图片释放。11 项设置的值及存在性保持不变；手机暂停回到桌面，录屏、转发和临时 VM 凭据已清理，日志属性恢复原值。Gradle 已停止，四个 RAM 构建链接及中间目录清理，三个 APK 再次核验哈希。首次后台读取设置时连接关闭，前台只读复核成功；本次未见新的应用退出记录。分 P 恢复、推荐返回卡顿、HDR 交接及完整入口矩阵保持待办。390 仍为候选版本。\n"
     }
   ],
   "current_preload_validation": {
@@ -6008,9 +6018,10 @@
       "limit": "200ms calibrated windows,386 then357, no repeated crossover, not physical120FPS"
     },
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
-    "installed_code_version": 386,
-    "installed_manifest_version_code": 387,
+    "installed_code_version": 390,
+    "installed_manifest_version_code": 390,
     "restored_apk_sha256": "ecd958870e7db8872795c0ca396c3e96fa7f0b41f40df06a19569d386de321ae",
-    "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK."
+    "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK.",
+    "search_preview": "E382:390; 514ded4; three native READY/DETACHED playback rounds,19 sheets600 frames reviewed; vertical/horizontal priority updates; three rapid returns and subsequent playback; 7 image snapshots released. Multi-part resume and A/B return stutter remain pending."
   }
 }
