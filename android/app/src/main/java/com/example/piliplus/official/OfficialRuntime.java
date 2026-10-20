@@ -131,6 +131,7 @@ final class OfficialRuntime {
     private boolean videoControlPreviousAuto;
     private float speed = 1, volume = 1;
     private long startPosition;
+    private boolean initialSeekComplete, pendingFirstVideoFrame;
     private int width, height, displayWidth, displayHeight, appliedEndpoint;
     private String loudnessMode = "off";
     private String preparationStage = "idle";
@@ -530,6 +531,16 @@ final class OfficialRuntime {
         emit(size);
         updateHdrSurface();
     }
+    private void deliverFirstVideoFrame() throws Exception {
+        // The native preview can precede the accurate seek to the saved playback position.
+        if (!pendingFirstVideoFrame || (startPosition > 0 && !initialSeekComplete))
+            return;
+        pendingFirstVideoFrame = false;
+        releaseRetainedHdrSurface();
+        if (hdrSurface != null)
+            releaseExternalRenderer();
+        emit("first_video_frame");
+    }
     private Object callback(int arity, String event, long token) throws Exception {
         Class<?> type = cls("kotlin.jvm.functions.Function" + arity);
         return Proxy.newProxyInstance(loader, new Class<?>[] {type}, (proxy, method, args) -> {
@@ -578,10 +589,8 @@ final class OfficialRuntime {
                         break;
                     case "first_frame":
                         if (Integer.valueOf(0).equals(args[0])) {
-                            releaseRetainedHdrSurface();
-                            if (hdrSurface != null)
-                                releaseExternalRenderer();
-                            emit("first_video_frame");
+                            pendingFirstVideoFrame = true;
+                            deliverFirstVideoFrame();
                         }
                         break;
                     case "quality":
@@ -629,6 +638,15 @@ final class OfficialRuntime {
                         seek.putBoolean("accurate", (Boolean) args[3]);
                         seek.putBoolean("timedOut", (Boolean) args[4]);
                         emit(seek);
+                        long duration = seek.getLong("duration");
+                        long initialTarget = duration > 0
+                                ? Math.min(startPosition, duration) : startPosition;
+                        if (startPosition > 0 && seek.getBoolean("accurate")
+                                && seek.getLong("position") >= 0
+                                && seek.getLong("target") == initialTarget) {
+                            initialSeekComplete = true;
+                            deliverFirstVideoFrame();
+                        }
                         break;
                     case "buffering":
                         Bundle b = new Bundle();
@@ -2268,6 +2286,7 @@ final class OfficialRuntime {
         awaitingPreloader = null;
         awaitingOutput = null;
         prepared = false;
+        initialSeekComplete = pendingFirstVideoFrame = false;
         wantedPlaying = false;
         awaitingMediaInfo = false;
         if (route != null) {
