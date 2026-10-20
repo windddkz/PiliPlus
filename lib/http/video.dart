@@ -69,14 +69,17 @@ abstract final class VideoHttp {
   static final preloadQueue = PreloadQueue(
     load: (item, position) =>
         prefetchVideoUrl(item.bvid, item.cid, initialPosition: position),
-    enable: (enabled, candidates, priorityCount) =>
-        OfficialPlayer.enablePreloads(
-          enabled,
-          candidates: [
-            for (final item in candidates) '${item.bvid}:${item.cid}',
-          ],
-          priorityCount: priorityCount,
-        ),
+    enable: (enabled, candidates, priorityCount) {
+      final resolved = {
+        for (final item in candidates)
+          '${item.bvid}:${recentVideoPlayback(item.bvid)?.cid ?? item.cid}',
+      }.toList();
+      return OfficialPlayer.enablePreloads(
+        enabled,
+        candidates: resolved,
+        priorityCount: priorityCount.clamp(0, resolved.length),
+      );
+    },
   );
 
   static bool get prefetchEnabled =>
@@ -100,6 +103,10 @@ abstract final class VideoHttp {
     if (!prefetchEnabled) return 'disabled';
     if (!await _preloadWiFi() || !prefetchEnabled) return 'retry';
     final account = Accounts.video;
+    if (recentVideoPlayback(bvid) case final played?) {
+      cid = played.cid;
+      initialPosition = played.position;
+    }
     final key = (
       bvid: bvid,
       cid: cid,
@@ -255,6 +262,11 @@ abstract final class VideoHttp {
 
   static int? recentPlaybackPosition(String bvid, int cid) =>
       _prefetch.playbackPosition(Accounts.video, bvid, cid);
+
+  static ({int cid, int position})? recentVideoPlayback(String bvid) =>
+      prefetchEnabled && Pref.continuePlayingPart
+      ? _prefetch.latestPlayback(Accounts.video, bvid)
+      : null;
 
   static void rememberPlaybackResponse(
     Account account,

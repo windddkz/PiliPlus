@@ -11,6 +11,7 @@ class PlayUrlPrefetch {
   final DateTime Function() _now;
   final void Function()? onAccountChanged;
   final _entries = <PlayUrlKey, _Entry>{};
+  final _playback = <String, ({int cid, int position, DateTime at})>{};
   Object? _account;
   int _generation = 0;
   int _active = 0;
@@ -24,13 +25,28 @@ class PlayUrlPrefetch {
       _account = account;
       _generation++;
       _entries.clear();
+      _playback.clear();
       onAccountChanged?.call();
     }
   }
 
-  bool _fresh(_Entry entry) {
-    final age = _now().difference(entry.touched);
+  bool _fresh(_Entry entry) => _freshAt(entry.touched);
+
+  bool _freshAt(DateTime time) {
+    final age = _now().difference(time);
     return !age.isNegative && age < lifetime;
+  }
+
+  ({int cid, int position})? latestPlayback(Object account, String bvid) {
+    if (!identical(_account, account)) return null;
+    final played = _playback[bvid];
+    if (played == null || !_freshAt(played.at)) return null;
+    return (cid: played.cid, position: played.position);
+  }
+
+  int? _recordedPosition(PlayUrlKey key) {
+    final played = latestPlayback(_account!, key.bvid);
+    return played?.cid == key.cid ? played!.position : null;
   }
 
   void remember(Object account, PlayUrlKey key, PlayUrlModel model) {
@@ -43,7 +59,7 @@ class PlayUrlPrefetch {
     _makeRoom();
     _entries[key] = _Entry(_now(), Future.value(snapshot))
       ..done = true
-      ..position = snapshot.lastPlayTime
+      ..position = _recordedPosition(key) ?? snapshot.lastPlayTime
       ..token = snapshot.officialPreloadToken
       ..dimensions = _dimensions(snapshot);
   }
@@ -56,11 +72,18 @@ class PlayUrlPrefetch {
   }) {
     _useAccount(account);
     if (milliseconds < 0) return;
-    for (final entry in _entries.values) {
-      if (entry.token == token && _fresh(entry)) {
+    for (final MapEntry(key: key, value: entry) in _entries.entries) {
+      if (entry.token == token) {
+        final position = completed ? 0 : milliseconds;
         entry
-          ..position = completed ? 0 : milliseconds
+          ..position = position
           ..touched = _now();
+        // Media URLs can expire independently of the user's latest viewing position.
+        _playback.remove(key.bvid);
+        if (_playback.length >= capacity) {
+          _playback.remove(_playback.keys.first);
+        }
+        _playback[key.bvid] = (cid: key.cid, position: position, at: _now());
         return;
       }
     }
@@ -135,7 +158,11 @@ class PlayUrlPrefetch {
     if (!_usable(result)) return null;
     _entries.remove(key);
     _entries[key] = entry;
-    entry.position ??= entry.initialPosition ?? result.lastPlayTime;
+    entry.position =
+        _recordedPosition(key) ??
+        entry.position ??
+        entry.initialPosition ??
+        result.lastPlayTime;
     return result.copyForPlayback()
       ?..lastPlayTime = entry.position ?? result.lastPlayTime;
   }
@@ -163,11 +190,16 @@ class PlayUrlPrefetch {
     }
     return result.copyForPlayback()
       ?..lastPlayTime =
-          entry.position ?? entry.initialPosition ?? result.lastPlayTime;
+          _recordedPosition(key) ??
+          entry.position ??
+          entry.initialPosition ??
+          result.lastPlayTime;
   }
 
   int? playbackPosition(Object account, String bvid, int cid) {
     if (!identical(_account, account)) return null;
+    final played = latestPlayback(account, bvid);
+    if (played?.cid == cid) return played!.position;
     for (final MapEntry(key: key, value: entry)
         in _entries.entries.toList().reversed) {
       if (key.bvid == bvid &&

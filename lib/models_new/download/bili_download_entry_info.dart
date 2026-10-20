@@ -110,6 +110,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
               aid: avid,
               bvid: bvid,
               cid: cid,
+              resumeLatestPart: false,
               epId: ep?.episodeId,
               title: title,
               cover: cover,

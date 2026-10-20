@@ -759,6 +759,7 @@ class _AudioPageState extends State<AudioPage> {
                 _controller.onPause();
                 PageUtils.toVideoPage(
                   cid: audioItem.associatedItem.subId.first.toInt(),
+                  resumeLatestPart: false,
                   aid: audioItem.associatedItem.oid.toInt(),
                 );
               },

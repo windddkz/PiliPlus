@@ -503,6 +503,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
           PageUtils.toVideoPage(
             bvid: bvid,
             cid: cid,
+            resumeLatestPart: false,
             cover: cover,
             dimension: dimension,
             title: episode.title,

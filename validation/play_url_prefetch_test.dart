@@ -24,6 +24,104 @@ void main() {
     cache = PlayUrlPrefetch(now: () => now);
   });
   test(
+    'expired media URL refresh preserves the actual playback position',
+    () async {
+      final deadline =
+          now.add(const Duration(seconds: 25)).millisecondsSinceEpoch ~/ 1000;
+      await cache.preload(
+        account,
+        key,
+        () async => Success(
+          fixture(
+            url: 'https://media.invalid/part?deadline=$deadline',
+          ),
+        ),
+      );
+      final played = (await cache.take(account, key))!;
+      cache.recordPosition(account, played.officialPreloadToken!, 180000);
+      now = now.add(const Duration(seconds: 20));
+      expect(await cache.retain(account, key), isNull);
+      await cache.preload(
+        account,
+        key,
+        () async => Success(fixture(position: 9000)),
+      );
+      expect((await cache.take(account, key))!.lastPlayTime, 180000);
+    },
+  );
+
+  test('only actual playback changes the most recently watched part', () async {
+    final second = (bvid: key.bvid, cid: 2, tryLook: false, voiceBalance: true);
+    cache.remember(account, key, fixture(position: 1000));
+    final first = (await cache.take(account, key))!;
+    cache.recordPosition(account, first.officialPreloadToken!, 120000);
+    cache.remember(account, second, fixture(position: 9000));
+    expect(cache.latestPlayback(account, key.bvid), (cid: 1, position: 120000));
+    final next = (await cache.take(account, second))!;
+    cache.recordPosition(account, next.officialPreloadToken!, 240000);
+    await cache.retain(account, key, initialPosition: 1000);
+    await cache.take(account, key);
+    cache.remember(account, key, fixture(position: 1000));
+    expect(cache.latestPlayback(account, key.bvid), (cid: 2, position: 240000));
+    cache.recordPosition(account, 'unknown-or-replaced-token', 1);
+    expect(cache.latestPlayback(account, key.bvid), (cid: 2, position: 240000));
+    cache.recordPosition(
+      account,
+      next.officialPreloadToken!,
+      240000,
+      completed: true,
+    );
+    expect(cache.latestPlayback(account, key.bvid), (cid: 2, position: 0));
+    expect(
+      (await cache.retain(
+        account,
+        second,
+        initialPosition: 9000,
+      ))!.lastPlayTime,
+      0,
+    );
+  });
+
+  test('recent parts are account scoped, bounded and expire without access extension', () {
+    for (var i = 0; i <= PlayUrlPrefetch.capacity; i++) {
+      final item = (
+        bvid: 'BV-$i',
+        cid: i + 1,
+        tryLook: false,
+        voiceBalance: true,
+      );
+      final model = fixture();
+      cache.remember(account, item, model);
+      cache.recordPosition(account, model.officialPreloadToken!, i * 1000);
+    }
+    expect(cache.latestPlayback(account, 'BV-0'), isNull);
+    expect(cache.latestPlayback(account, 'BV-1'), (cid: 2, position: 1000));
+    expect(cache.latestPlayback(Object(), 'BV-1'), isNull);
+    now = now.add(PlayUrlPrefetch.lifetime - const Duration(seconds: 1));
+    expect(cache.latestPlayback(account, 'BV-1'), isNotNull);
+    now = now.add(const Duration(seconds: 1));
+    expect(cache.latestPlayback(account, 'BV-1'), isNull);
+    cache.remember(Object(), key, fixture());
+    expect(cache.latestPlayback(account, 'BV-1'), isNull);
+  });
+
+  test(
+    'actual playback after a long pause renews the viewing record',
+    () async {
+      final model = fixture();
+      cache.remember(account, key, model);
+      cache.recordPosition(account, model.officialPreloadToken!, 10000);
+      now = now.add(PlayUrlPrefetch.lifetime);
+      expect(cache.latestPlayback(account, key.bvid), isNull);
+      cache.recordPosition(account, model.officialPreloadToken!, 11000);
+      expect(cache.latestPlayback(account, key.bvid), (
+        cid: 1,
+        position: 11000,
+      ));
+    },
+  );
+
+  test(
     'completed dimensions are scoped, immutable and do not extend retention',
     () async {
       PlayUrlModel sized(int width, int height) => PlayUrlModel.fromJson({

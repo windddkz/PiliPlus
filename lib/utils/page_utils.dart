@@ -11,6 +11,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
+import 'package:PiliPlus/models/common/video/source_type.dart' as video;
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/episode.dart';
@@ -554,7 +555,24 @@ abstract final class PageUtils {
     int? rootRpId,
     int? secondRpId,
     GlobalKey? entryCoverKey,
+    bool resumeLatestPart = true,
   }) {
+    if (resumeLatestPart &&
+        videoType == VideoType.ugc &&
+        epId == null &&
+        extraArguments?['sourceType'] != video.SourceType.file) {
+      final played = VideoHttp.recentVideoPlayback(
+        bvid ?? IdUtils.av2bv(aid!),
+      );
+      if (played != null) {
+        if (cid != played.cid) {
+          dimension = null;
+          isVertical = false;
+        }
+        cid = played.cid;
+        progress = played.position;
+      }
+    }
     final entry = off || Pref.pageTransition == Transition.noTransition
         ? null
         : VideoEntrySnapshot.capture(entryCoverKey);
@@ -679,6 +697,7 @@ abstract final class PageUtils {
         void viewSection(EpisodeItem episode) {
           toVideoPage(
             videoType: VideoType.ugc,
+            resumeLatestPart: false,
             bvid: episode.bvid!,
             cid: episode.cid!,
             seasonId: response.seasonId,

@@ -491,6 +491,7 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
                                 onTap: () => PageUtils.toVideoPage(
                                   bvid: item.mvBvid,
                                   cid: item.mvCid,
+                                  resumeLatestPart: false,
                                   aid: item.mvAid,
                                 ),
                                 child: DecoratedBox(

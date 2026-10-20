@@ -1482,6 +1482,13 @@ class VideoDetailController extends GetxController
   late bool continuePlayingPart = Pref.continuePlayingPart;
 
   Future<void> _queryPlayInfo() async {
+    final request = _videoUrlRequest;
+    final videoCid = cid.value;
+    final videoBvid = bvid;
+    bool current() =>
+        _isCurrentVideoUrl(request) &&
+        cid.value == videoCid &&
+        bvid == videoBvid;
     ++_subtitleRequest;
     vttSubtitles.clear();
     vttSubtitlesIndex.value = 0;
@@ -1494,6 +1501,7 @@ class VideoDetailController extends GetxController
       seasonId: seasonId,
       epId: epId,
     );
+    if (!current()) return;
     if (res case Success(:final response)) {
       // interactive video
       if (isUgc && graphVersion == null) {
@@ -1509,7 +1517,8 @@ class VideoDetailController extends GetxController
 
       if (isUgc && continuePlayingPart) {
         continuePlayingPart = false;
-        final lastCid = response.lastPlayCid;
+        final lastCid =
+            VideoHttp.recentVideoPlayback(bvid)?.cid ?? response.lastPlayCid;
         if (lastCid != null && lastCid != 0 && lastCid != cid.value) {
           try {
             final pages = ugcIntroCtr.videoDetail.value.pages;
@@ -1543,6 +1552,7 @@ class VideoDetailController extends GetxController
         _setSubtitle(sub);
       } else if (!Accounts.main.isLogin) {
         final res = await DmGrpc.dmView(aid, cid.value);
+        if (!current()) return;
         if (res case Success(:final response)) {
           if (response.hasSubtitle() &&
               response.subtitle.subtitles.isNotEmpty) {
