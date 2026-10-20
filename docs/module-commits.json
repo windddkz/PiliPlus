@@ -1627,6 +1627,17 @@
         "validation/danmaku_menu_lifecycle_test.py"
       ],
       "validation": "E386"
+    },
+    {
+      "commit": "538e274ba38d4112ad9f6333d85e9f7f9d752a27",
+      "title": "fix(preload): include active creator search results in the shared pool",
+      "source_candidate": 395,
+      "files": [
+        "lib/pages/member_search/child/view.dart",
+        "lib/pages/rcmd/preload_candidates.dart",
+        "validation/library_preload_candidates_test.dart"
+      ],
+      "validation": "E387"
     }
   ]
 }
