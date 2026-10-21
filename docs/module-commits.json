@@ -1638,6 +1638,18 @@
         "validation/library_preload_candidates_test.dart"
       ],
       "validation": "E387"
+    },
+    {
+      "commit": "12485dff0ca9bf85015080d261b8460c9b248866",
+      "title": "fix(playback): retain recent part and position across process restarts",
+      "source_candidate": 396,
+      "files": [
+        "lib/http/play_url_prefetch.dart",
+        "lib/http/video.dart",
+        "lib/plugin/pl_player/controller.dart",
+        "validation/play_url_prefetch_test.dart"
+      ],
+      "validation": "E388"
     }
   ]
 }
