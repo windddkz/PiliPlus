@@ -1,0 +1,123 @@
+"""Run the production route callbacks against ownership changes and a delayed return frame."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+source = (subprocess.check_output(['git', 'show', 'HEAD:lib/pages/video/view.dart'], cwd=root).decode()
+          if '--baseline' in sys.argv else (root / 'lib/pages/video/view.dart').read_text())
+start = source.index('  void didPushNext() {')
+end = source.index('  @override\n  void didPop()', start)
+methods = source[start:end].replace('@override', '')
+fixture = r'''
+import 'dart:async';
+enum Status {playing,paused;bool get isPlaying=>this==playing;}
+class PlayerStatus {static const playing=Status.playing;}
+class Rx<T> {T value;Rx(this.value);}
+class OfficialPlayer {
+ String windowKey='route-A',frameKey='frame-A';
+ (int,int)? resumableIdentity=(7,1);
+}
+class Controls {
+ bool processing=false,isCloseAll=false,isLive=false,enableBlock=true,preInitPlayer=true;
+ Object videoPlayerController=OfficialPlayer();
+ Status playerStatus=Status.playing;
+ final brightness=Rx<double>(.5);
+ int plays=0,pauses=0;
+ void addStatusLister(Object callback) {}
+ void removeStatusLister(Object callback) {}
+ void addPositionListener(Object callback) {}
+ void removePositionListener(Object callback) {}
+ Future<void> pause() async {pauses++;playerStatus=Status.paused;}
+ Future<void> play() async {plays++;playerStatus=Status.playing;}
+}
+class Detail {
+ final Controls plPlayerController;
+ Detail(this.plPlayerController);
+ String bvid='A',frameKey='frame-A';final cid=Rx<int>(1);
+ bool isUgc=true,isFileSource=false,isClosed=false,setSystemBrightness=false,autoPlay=true,isQuerying=false;
+ String? videoUrl='valid';Duration? playedTime=Duration(seconds:123);
+ final videoState=Rx<bool>(true);Status? playerStatus;double? brightness;
+ int opens=0,skipStarts=0;
+ Object networkSource()=>Object();
+ void cancelBlockListener() {}
+ void makeHeartBeat() {}
+ Future<void> playerInit({bool? autoplay}) async {opens++;}
+ void initSkip(){skipStarts++;}
+}
+class Intro {void startTimer(){} void cancelTimer(){}}
+class Accounts {static Object video=Object();}
+class GStorage {static String settings='original';static String exportAllSettings()=>settings;}
+class Queue {void retainForReturn(Object p,Object candidate,{dynamic prepare}){} void forgetReturn(Object p){}}
+class VideoHttp {
+ static bool prefetchEnabled=false;static final preloadQueue=Queue();
+ static dynamic preloadPlaybackSource(Object account,String key,dynamic cb)=>null;
+ static int? recentPlaybackPosition(String bvid,int cid)=>null;
+}
+class Platform {static bool isAndroid=false;}
+class ScreenBrightnessPlatform {
+ static final instance=ScreenBrightnessPlatform();
+ void resetApplicationScreenBrightness(){} void setApplicationScreenBrightness(double value){}
+}
+class ModalRoute {static dynamic of(Object context)=>null;}
+class WidgetsBinding {
+ static final instance=WidgetsBinding();Completer<void>? pending;
+ Future<void> get endOfFrame=>pending?.future??Future.value();
+}
+void removeObserverMobile(Object p){} void addObserverMobile(Object p){}
+class Base {void didPushNext(){} Future<void> didPopNext() async {}}
+class Page extends Base {
+ bool mounted=true,isShowing=true;final context=Object();final heroTag='route-A';
+ Controls? plPlayerController=Controls();late final videoDetailController=Detail(plPlayerController!);
+ final introController=Intro();
+ ({OfficialPlayer player,(int,int) identity,Object account,String settings})? _returnPlayback;
+ void setState(void Function() cb)=>cb();void _setPlayCallBack(){}
+ void _holdOutputDuring(dynamic animation){} void _cancelOutputRetention(){}
+ void playerListener(dynamic value){} void positionListener(dynamic value){}
+// METHODS
+}
+void check(bool value,String why){if(!value)throw StateError(why);}
+Future<void> main() async {
+ int scenarios=0;
+ for(final kind in ['ready','paused','new-load','new-player','invalid','account','settings','processing','closed','loading','skip-disabled']) {
+  final p=Page(),c=Page(); // Each navigation owns a distinct page and controls.
+  check(!identical(p.plPlayerController,c.plPlayerController),'fixture isolation');
+  final ctr=p.plPlayerController!;
+  if(kind=='paused')ctr.playerStatus=Status.paused;
+  if(kind=='loading')ctr.processing=true;
+  if(kind=='skip-disabled')ctr.enableBlock=false;
+  p.didPushNext();await Future<void>.delayed(Duration.zero);
+  check(!p.isShowing&&ctr.pauses==1,'departure pauses');
+  switch(kind) {
+   case 'new-load':(ctr.videoPlayerController as OfficialPlayer).resumableIdentity=(7,2);
+   case 'new-player':ctr.videoPlayerController=OfficialPlayer();
+   case 'invalid':(ctr.videoPlayerController as OfficialPlayer).resumableIdentity=null;
+   case 'account':Accounts.video=Object();
+   case 'settings':GStorage.settings='changed';
+   case 'processing':ctr.processing=true;
+   case 'closed':ctr.isCloseAll=true;
+   case 'loading':ctr.processing=false;
+  }
+  await p.didPopNext();await Future<void>.delayed(Duration.zero);
+  final reused=['ready','paused','skip-disabled'].contains(kind);
+  check(p.videoDetailController.opens==(reused||kind=='closed'?0:1),'$kind reopen decision');
+  check(ctr.plays==(reused&&kind!='paused'?1:0),'$kind playback intent');
+  if(reused) {
+   check(p.videoDetailController.videoState.value,'restore video visibility');
+   check(p.videoDetailController.skipStarts==(kind=='skip-disabled'?0:1),'restore skip listener');
+  }
+  GStorage.settings='original';scenarios++;
+ }
+ final p=Page();p.didPushNext();WidgetsBinding.instance.pending=Completer<void>();
+ final returning=p.didPopNext();p.isShowing=false;WidgetsBinding.instance.pending!.complete();
+ await returning;WidgetsBinding.instance.pending=null;
+ check(p.videoDetailController.opens==0&&p.plPlayerController!.plays==0,'covered again while awaiting frame');
+ scenarios++;
+ print('$scenarios production route-resume scenarios passed');
+}
+'''.replace('// METHODS', methods)
+with tempfile.TemporaryDirectory(prefix='pili-route-resume-') as temporary:
+    path = Path(temporary) / 'check.dart'
+    path.write_text(fixture)
+    subprocess.run(['dart', str(path)], check=True)

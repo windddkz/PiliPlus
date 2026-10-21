@@ -124,6 +124,84 @@ void main() {
   }
 
   test(
+    'paused ready source keeps its identity; reopening replaces it',
+    () async {
+      final player = await create();
+      expect(player.resumableIdentity, isNull);
+      var opening = player.openSource(
+        preloadedSource(),
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(player.resumableIdentity, isNull);
+      await emit({'event': 'prepared'});
+      await opening;
+      final identity = player.resumableIdentity;
+      expect(identity, (7, 1));
+      await player.pause();
+      expect(player.resumableIdentity, identity);
+      final seeking = player.seek(const Duration(seconds: 12));
+      await Future<void>.delayed(Duration.zero);
+      expect(player.resumableIdentity, isNull);
+      await emit({
+        'event': 'seek_complete',
+        'target': 12000,
+        'position': 12000,
+        'duration': 60000,
+        'accurate': true,
+        'timedOut': false,
+      });
+      await seeking;
+      expect(player.resumableIdentity, identity);
+      opening = player.openSource(
+        preloadedSource(),
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(player.resumableIdentity, isNull);
+      await emit({'event': 'prepared', 'load': 2});
+      await opening;
+      expect(player.resumableIdentity, (7, 2));
+      await emit({'event': 'completed', 'load': 2});
+      expect(player.resumableIdentity, isNull);
+      await player.dispose();
+      expect(player.resumableIdentity, isNull);
+    },
+  );
+
+  test(
+    'unavailable resources and unverified HDR handoff cannot resume',
+    () async {
+      for (final quality in [125, 126, 129]) {
+        final track = DashTrack(
+          source: 'https://example.invalid/video',
+          id: quality,
+          bandwidth: 4000,
+          urls: const [],
+        );
+        final player = await preparedLadder(
+          source: NetworkSource(
+            videoSource: track.source,
+            videoTrack: track,
+            audioSource: null,
+          ),
+        );
+        expect(player.resumableIdentity, isNull);
+        await player.dispose();
+      }
+      final player = await preparedLadder();
+      expect(player.resumableIdentity, isNotNull);
+      player.resourceUnavailable = true;
+      expect(player.resumableIdentity, isNull);
+      await player.dispose();
+    },
+  );
+
+  test(
     'source handoff waits for the departing frame and forwards its new owner',
     () async {
       final player = await create();

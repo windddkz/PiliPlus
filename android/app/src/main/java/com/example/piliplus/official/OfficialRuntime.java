@@ -132,6 +132,7 @@ final class OfficialRuntime {
     private float speed = 1, volume = 1;
     private long startPosition;
     private boolean initialSeekComplete, pendingFirstVideoFrame;
+    private boolean firstVideoFrameDelivered;
     private int width, height, displayWidth, displayHeight, appliedEndpoint;
     private String loudnessMode = "off";
     private String preparationStage = "idle";
@@ -538,6 +539,7 @@ final class OfficialRuntime {
         if (!pendingFirstVideoFrame || (startPosition > 0 && !initialSeekComplete))
             return;
         pendingFirstVideoFrame = false;
+        firstVideoFrameDelivered = true;
         releaseRetainedHdrSurface();
         if (hdrSurface != null)
             releaseExternalRenderer();
@@ -1751,6 +1753,7 @@ final class OfficialRuntime {
                 invoke(externalRenderer, "setPlayerPauseStateCallback", pauseCallback);
             }
             // A new renderer refreshes zero-sized input to black before its first decoded frame.
+            invoke(externalOutput, "setOnFirstFrameListener", (Object) null);
             invoke(externalRenderer, "resetFirstFrame");
             invoke(externalRenderer, "resetHasCallFirstFrame");
             invoke(externalRenderer, "setDisableFlashBlack", request.getBoolean("preserveOutput"));
@@ -2085,13 +2088,40 @@ final class OfficialRuntime {
         if (externalRenderer != null) {
             if (surface == null)
                 invoke(externalRenderer, "releaseWindowSurface");
-            else if (!Boolean.TRUE.equals(invoke(externalRenderer, "createWindowSurface", surface)))
-                throw new IOException("Official output replacement failed");
+            else {
+                if (firstVideoFrameDelivered)
+                    watchResumedOutput(surface);
+                if (!Boolean.TRUE.equals(invoke(externalRenderer, "createWindowSurface", surface)))
+                    throw new IOException("Official output replacement failed");
+            }
         } else if (player != null) {
             invoke(player, "setSurface", surface);
             if (surface != null && width > 0 && height > 0)
                 invoke(player, "setSurfaceSize", width, height);
         }
+    }
+    private void watchResumedOutput(Surface surface) throws Exception {
+        long token = generation;
+        Object listener = Proxy.newProxyInstance(loader,
+                new Class<?>[] {cls(
+                        "tv.danmaku.ijk.media.player.render.output.IJKEXTRendererInterface$OnFirstFrameListener")},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "toString": return "PiliPlusResumedOutput";
+                        case "hashCode": return System.identityHashCode(proxy);
+                        case "equals": return proxy == args[0];
+                        case "onFirstFrame":
+                            // The official renderer calls this after swapBuffers and glFinish.
+                            worker.post(() -> run(token, () -> {
+                                if (outputSurface == surface && firstVideoFrameDelivered)
+                                    emit("first_video_frame");
+                            }));
+                            return null;
+                        default: throw new UnsupportedOperationException(method.getName());
+                    }
+                });
+        invoke(externalOutput, "setOnFirstFrameListener", listener);
+        invoke(externalRenderer, "resetHasCallFirstFrame");
     }
     void mirror(Bundle request) throws Exception {
         if (openRequest == null || request.getLong("load", 1) != load)
@@ -2289,6 +2319,7 @@ final class OfficialRuntime {
         awaitingOutput = null;
         prepared = false;
         initialSeekComplete = pendingFirstVideoFrame = false;
+        firstVideoFrameDelivered = false;
         wantedPlaying = false;
         awaitingMediaInfo = false;
         if (route != null) {

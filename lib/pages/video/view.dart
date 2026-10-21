@@ -134,6 +134,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   bool _retainVideoOutput = false;
   Animation<double>? _departureAnimation;
   int _departureEpoch = 0;
+  ({
+    OfficialPlayer player,
+    (int, int) identity,
+    Object account,
+    String settings,
+  })?
+  _returnPlayback;
 
   void _cancelOutputRetention() {
     _departureEpoch++;
@@ -417,6 +424,24 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 离开当前页面时
   void didPushNext() {
     super.didPushNext();
+    _returnPlayback = null;
+    final controller = plPlayerController;
+    if (controller != null && !controller.processing) {
+      final player = controller.videoPlayerController;
+      if (player is OfficialPlayer &&
+          player.windowKey == heroTag &&
+          player.frameKey == videoDetailController.frameKey) {
+        final identity = player.resumableIdentity;
+        if (identity != null) {
+          _returnPlayback = (
+            player: player,
+            identity: identity,
+            account: Accounts.video,
+            settings: GStorage.exportAllSettings(),
+          );
+        }
+      }
+    }
     if (VideoHttp.prefetchEnabled &&
         videoDetailController.isUgc &&
         !videoDetailController.isFileSource &&
@@ -477,6 +502,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 返回当前页面时
   Future<void> didPopNext() async {
     super.didPopNext();
+    final returning = _returnPlayback;
+    _returnPlayback = null;
     VideoHttp.preloadQueue.forgetReturn(this);
     if (VideoHttp.prefetchEnabled &&
         videoDetailController.isUgc &&
@@ -533,6 +560,25 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     plPlayerController
       ?..addStatusLister(playerListener)
       ..addPositionListener(positionListener);
+    if (returning != null &&
+        identical(returning.account, Accounts.video) &&
+        returning.settings == GStorage.exportAllSettings() &&
+        identical(
+          returning.player,
+          plPlayerController?.videoPlayerController,
+        ) &&
+        plPlayerController?.processing == false &&
+        returning.identity == returning.player.resumableIdentity) {
+      videoDetailController.videoState.value = true;
+      if (videoDetailController.plPlayerController.enableBlock) {
+        videoDetailController.initSkip();
+      }
+      if (videoDetailController.autoPlay &&
+          (videoDetailController.playerStatus?.isPlaying ?? false)) {
+        unawaited(plPlayerController!.play());
+      }
+      return;
+    }
     if (videoDetailController.autoPlay) {
       videoDetailController.playerInit(
         autoplay: videoDetailController.playerStatus?.isPlaying ?? false,

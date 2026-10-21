@@ -62,6 +62,31 @@ class OfficialPlayer extends PlatformPlayer {
   String? get frameKey => _frameKey;
   String? _windowKey;
   String? get windowKey => _windowKey;
+  (int, int)? get resumableIdentity {
+    final quality = videoQuality ?? _networkSource?.videoTrack?.id;
+    // shortcut: HDR and unknown sources keep reopening until their retained-surface handoff is verified.
+    if (_disposed ||
+        _disposing != null ||
+        _dead ||
+        !_nativePrepared ||
+        isPreparing ||
+        resourceUnavailable ||
+        _initialSeekTarget != null ||
+        _seekTarget != null ||
+        _seekUncertain ||
+        _videoControlResult != null ||
+        _refreshRequest != null ||
+        state.completed ||
+        _isLive ||
+        _audioOnly ||
+        quality == null ||
+        quality <= 0 ||
+        quality > 120) {
+      return null;
+    }
+    return (session, _load);
+  }
+
   final _frameKeys = StreamController<String?>.broadcast();
   Stream<String?> get frameKeys => _frameKeys.stream;
   // A pending source has no dimensions yet; its old pixels still need their old fit.
