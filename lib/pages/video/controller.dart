@@ -216,17 +216,33 @@ class VideoDetailController extends GetxController
         data = response;
         volume = response.volume;
       }
+      var reopen = true;
       if (player is OfficialPlayer &&
+          !player.state.completed &&
           source is NetworkSource &&
           (quality == null ||
               source.videoTracks.any((track) => track.id == quality))) {
-        await player.setVideoQuality(quality);
-      } else {
-        await updatePlayer(videoQuality: quality, automatic: false);
+        try {
+          await player.setVideoQuality(quality);
+          reopen = false;
+        } catch (_) {
+          if (!current() ||
+              !identical(player, plPlayerController.videoPlayerController) ||
+              !identical(source, plPlayerController.dataSource) ||
+              !player.state.completed) {
+            rethrow;
+          }
+        }
+      }
+      if (reopen) {
+        await updatePlayer(videoQuality: quality, automatic: quality == null);
         if (plPlayerController.dataStatus.value != .loaded ||
             plPlayerController.dataSource is! NetworkSource ||
-            (plPlayerController.dataSource as NetworkSource).videoTrack?.id !=
-                quality) {
+            (quality != null &&
+                (plPlayerController.dataSource as NetworkSource)
+                        .videoTrack
+                        ?.id !=
+                    quality)) {
           throw StateError('Quality reopen failed');
         }
       }
@@ -874,12 +890,16 @@ class VideoDetailController extends GetxController
   Future<void> updatePlayer({int? videoQuality, bool? automatic}) async {
     final quality = videoQuality ?? currentVideoQa.value?.code;
     if (quality == null) return;
+    final player = plPlayerController.videoPlayerController;
+    final completed = player is OfficialPlayer && player.state.completed;
     final shouldPlay =
-        audioSessionHandler?.wantsPlayback(plPlayerController) ??
-        plPlayerController.playerStatus.isPlaying;
+        !completed &&
+        (audioSessionHandler?.wantsPlayback(plPlayerController) ??
+            plPlayerController.playerStatus.isPlaying);
     // This flag also keeps the player controls mounted while playback is paused.
     _autoPlay.value = true;
-    playedTime = plPlayerController.videoPlayerController?.state.position;
+    // A completed stream has no future boundary for a smooth quality switch.
+    playedTime = completed ? Duration.zero : player?.state.position;
     plPlayerController
       ..isBuffering.value = false
       ..buffered.value = 0;

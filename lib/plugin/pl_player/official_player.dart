@@ -807,6 +807,11 @@ class OfficialPlayer extends PlatformPlayer {
       case 'completed':
         state.completed = true;
         completedController.add(true);
+        if (_videoControlResult case final pending? when !pending.isCompleted) {
+          _cancelVideoControl(
+            StateError('Playback completed during quality switch'),
+          );
+        }
         state.playing = false;
         playingController.add(false);
       case 'buffering':

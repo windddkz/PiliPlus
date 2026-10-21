@@ -502,6 +502,22 @@ void main() {
       await player.dispose();
     },
   );
+  test('completion cancels an unfinished smooth quality command', () async {
+    final player = await preparedLadder();
+    Object? failure;
+    final pending = player.setVideoQuality(32).catchError((Object error) {
+      failure = error;
+    });
+    try {
+      await Future<void>.delayed(Duration.zero);
+      await emit({'event': 'completed'});
+      expect(failure, isStateError);
+      expect(player.state.completed, true);
+      await pending;
+    } finally {
+      await player.dispose();
+    }
+  });
   test('disposing cancels in-flight and queued quality commands', () async {
     final player = await preparedLadder();
     final first = expectLater(player.setVideoQuality(32), throwsStateError);

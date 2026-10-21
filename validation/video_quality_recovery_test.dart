@@ -5,6 +5,7 @@ import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
+import 'package:PiliPlus/models/common/video/audio_quality.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/common/video/video_quality.dart';
@@ -14,6 +15,9 @@ import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/router/video_entry_transition.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
+import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/official_player.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -25,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart' show PlayerState;
 
 Map<String, Object?> response(List<int> qualities) => {
   'quality': qualities.first,
@@ -68,6 +73,71 @@ class _Detail extends VideoDetailController {
 
   @override
   void onClose() {} // No page was mounted and no native player was created.
+}
+
+class _QualityPlayer implements OfficialPlayer {
+  @override
+  final state = PlayerState();
+  int smoothCalls = 0;
+  late void Function(int?) onSwitch;
+  @override
+  Future<void> setVideoQuality(int? quality) async {
+    smoothCalls++;
+    onSwitch(quality);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _QualityController implements PlPlayerController {
+  @override
+  final _QualityPlayer videoPlayerController = _QualityPlayer();
+  @override
+  late DataSource dataSource;
+  @override
+  PlayerStatus playerStatus = PlayerStatus.completed;
+  @override
+  final isBuffering = false.obs;
+  @override
+  final buffered = 0.obs;
+  @override
+  final backendRevision = 0.obs;
+  @override
+  final onlyPlayAudio = false.obs;
+  @override
+  final dataStatus = DataStatus.loaded.obs;
+  @override
+  bool cacheAutomaticVideo = false;
+  @override
+  int? cacheVideoQa;
+  @override
+  bool get tempPlayerConf => true;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _QualityDetail extends VideoDetailController {
+  final _controller = _QualityController();
+  @override
+  _QualityController get plPlayerController => _controller;
+  int opens = 0;
+  Duration? reopenedPosition;
+  bool? reopenedPlaying;
+  @override
+  Future<void> playerInit({
+    bool? autoplay,
+    bool autoFullScreenFlag = false,
+    bool? automatic,
+  }) async {
+    opens++;
+    reopenedPosition = playedTime;
+    reopenedPlaying = autoplay;
+    plPlayerController.dataSource = networkSource(automatic: automatic);
+  }
+
+  @override
+  void onClose() {}
 }
 
 void main() {
@@ -129,6 +199,95 @@ void main() {
       'data': response([120, 80]),
     };
   });
+
+  for (final phase in [
+    'paused',
+    'completed',
+    'completes-during-switch',
+    'replaced-source',
+  ]) {
+    final completed = phase == 'completed';
+    final reopens = completed || phase == 'completes-during-switch';
+    for (final quality in [80, null]) {
+      testWidgets('quality selection $phase target=$quality', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: FlutterSmartDialog.init(),
+            home: const SizedBox(),
+          ),
+        );
+        final raw = response([120, 80]);
+        final dash = raw['dash'] as Map;
+        for (final track in dash['video'] as List) {
+          track['bandwidth'] = track['id'] == 120 ? 4000 : 1000;
+        }
+        dash['audio'] = [
+          {
+            'id': 30280,
+            'base_url': 'https://media.invalid/audio',
+            'bandwidth': 128,
+          },
+        ];
+        final c = _QualityDetail()
+          ..bvid = 'BV-quality-eof'
+          ..cid = 1.obs
+          ..isFileSource = false
+          ..videoType = VideoType.ugc
+          ..data = PlayUrlModel.fromJson(raw, retainSnapshot: true)
+          ..currentAudioQa = AudioQuality.fromCode(30280)
+          ..currentDecodeFormats = VideoDecodeFormatType.HEVC
+          ..preferCodecs = [VideoDecodeFormatType.HEVC];
+        c.currentVideoQa.value = VideoQuality.fromCode(120);
+        final controller = c.plPlayerController;
+        final player = controller.videoPlayerController;
+        player.state
+          ..completed = completed
+          ..position = const Duration(seconds: 60)
+          ..duration = const Duration(seconds: 60);
+        controller.playerStatus = completed
+            ? PlayerStatus.completed
+            : PlayerStatus.paused;
+        await c.updatePlayer(videoQuality: 120, automatic: false);
+        c.opens = 0;
+        player.onSwitch = (target) {
+          if (phase == 'completes-during-switch' ||
+              phase == 'replaced-source') {
+            player.state.completed = true;
+            if (phase == 'replaced-source') {
+              controller.dataSource = (controller.dataSource as NetworkSource)
+                  .withVideoSelection(120);
+            }
+            throw StateError('Playback completed during switch');
+          }
+          controller.dataSource = (controller.dataSource as NetworkSource)
+              .withVideoSelection(target);
+        };
+        await tester.runAsync(() => c.selectVideoQuality(quality));
+        expect(player.smoothCalls, completed ? 0 : 1);
+        expect(c.opens, reopens ? 1 : 0);
+        if (reopens) {
+          expect(c.reopenedPosition, Duration.zero);
+          expect(c.reopenedPlaying, false);
+        }
+        final source = controller.dataSource as NetworkSource;
+        expect(
+          source.automaticVideo,
+          phase != 'replaced-source' && quality == null,
+        );
+        if (phase == 'replaced-source') {
+          expect(source.videoTrack!.id, 120);
+        } else if (quality != null) {
+          expect(source.videoTrack!.id, quality);
+        }
+        expect(source.audioTrack!.id, 30280);
+        expect(c.qualityChanging.value, false);
+        c.onDelete();
+        await tester.pumpAndSettle();
+      });
+    }
+  }
 
   for (final scenario in ['request-error', 'manual-play']) {
     testWidgets('entry cover yields to $scenario', (tester) async {
