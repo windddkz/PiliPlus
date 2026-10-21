@@ -1737,6 +1737,17 @@
         "validation/video_quality_recovery_test.dart"
       ],
       "validation": "E408"
+    },
+    {
+      "commit": "94b59525a4b79aaf453e268ac21585a673a3cb8d",
+      "title": "fix: keep audio seeking after video reaches the target",
+      "source_candidate": 402,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/official_audio/clock_adapter.h",
+        "android/validation/OfficialRuntimeImageCheck.java"
+      ],
+      "validation": "E411"
     }
   ]
 }
