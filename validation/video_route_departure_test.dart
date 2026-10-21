@@ -41,42 +41,57 @@ class _DeparturePageState extends State<_DeparturePage> with RouteAware {
 }
 
 void main() {
-  testWidgets('departure follows the next video through enter and return', (
-    tester,
-  ) async {
-    final observer = RouteObserver<GetPageRoute>();
-    final statuses = <AnimationStatus>[];
-    await tester.pumpWidget(
-      VideoRouteApp(
-        initialRoute: '/',
-        navigatorObservers: [observer],
-        getPages: [
-          GetPage(name: '/', page: () => const SizedBox.expand()),
-          GetPage(
-            name: '/videoV',
-            page: () => _DeparturePage(observer, statuses),
-          ),
-        ],
-      ),
-    );
-    await tester.pumpAndSettle();
-    Get.toNamed<dynamic>('/videoV');
-    await tester.pumpAndSettle();
-    Get.toNamed<dynamic>('/videoV', preventDuplicates: false);
-    await tester.pump();
-    await tester.pump();
-    expect(statuses.last, AnimationStatus.forward);
-    await tester.pump(const Duration(milliseconds: 80));
-    expect(statuses.last, AnimationStatus.forward);
-    await tester.pumpAndSettle();
-    expect(statuses.last, AnimationStatus.completed);
-    Get.back<dynamic>();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 80));
-    expect(statuses.last, AnimationStatus.reverse);
-    await tester.pumpAndSettle();
-    expect(statuses.last, AnimationStatus.dismissed);
-    await tester.pumpWidget(const SizedBox.shrink());
-    Get.reset();
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  tearDown(Get.reset);
+  for (final target in ['/videoV', '/member']) {
+    for (final transition in [
+      Transition.native,
+      Transition.zoom,
+      Transition.fadeIn,
+      Transition.rightToLeft,
+    ]) {
+      testWidgets(
+        'departure follows $target with $transition through enter and return',
+        (
+          tester,
+        ) async {
+          final observer = RouteObserver<GetPageRoute>();
+          final statuses = <AnimationStatus>[];
+          await tester.pumpWidget(
+            VideoRouteApp(
+              initialRoute: '/',
+              defaultTransition: transition,
+              navigatorObservers: [observer],
+              getPages: [
+                GetPage(name: '/', page: () => const SizedBox.expand()),
+                GetPage(name: '/member', page: () => const SizedBox.expand()),
+                GetPage(
+                  name: '/videoV',
+                  page: () => _DeparturePage(observer, statuses),
+                ),
+              ],
+            ),
+          );
+          await tester.pumpAndSettle();
+          Get.toNamed<dynamic>('/videoV');
+          await tester.pumpAndSettle();
+          Get.toNamed<dynamic>(target, preventDuplicates: false);
+          await tester.pump();
+          await tester.pump();
+          expect(statuses.last, AnimationStatus.forward);
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(statuses.last, AnimationStatus.forward);
+          await tester.pumpAndSettle();
+          expect(statuses.last, AnimationStatus.completed);
+          Get.back<dynamic>();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(statuses.last, AnimationStatus.reverse);
+          await tester.pumpAndSettle();
+          expect(statuses.last, AnimationStatus.dismissed);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.android),
+      );
+    }
+  }
 }

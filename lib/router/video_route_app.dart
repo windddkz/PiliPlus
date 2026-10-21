@@ -61,7 +61,8 @@ class _LiveVideoRoute extends GetPageRoute<dynamic> {
 
   @override
   bool canTransitionTo(TransitionRoute<dynamic> nextRoute) =>
-      (nextRoute is _LiveVideoRoute && !nextRoute.fullscreenDialog) ||
+      // Keep the video mounted until ordinary pages finish covering it too.
+      (nextRoute is GetPageRoute && !nextRoute.fullscreenDialog) ||
       super.canTransitionTo(nextRoute);
 
   final VideoEntrySnapshot? entry;
