@@ -38,6 +38,52 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  for (final (portrait, offset, shouldExpand) in [
+    (true, 0.0, false),
+    (true, 200.0, false),
+    (true, 349.05, false),
+    (true, 353.5, false),
+    (true, 353.500001, false),
+    (true, 450.0, true),
+    (false, 0.0, false),
+    (false, 100.0, true),
+  ]) {
+    testWidgets('resume preserves a visible player: $portrait/$offset', (
+      tester,
+    ) async {
+      final detail = _Detail()
+        ..isVertical = portrait.obs
+        ..minVideoHeight = 225
+        ..maxVideoHeight = 578.5
+        ..videoHeight = portrait ? 578.5 : 225
+        ..animHeight = portrait ? 578.5 : 225;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ListView(
+            controller: detail.scrollCtr,
+            children: const [SizedBox(height: 2000)],
+          ),
+        ),
+      );
+      addTearDown(() async {
+        detail.animController?.dispose();
+        await tester.pumpWidget(const SizedBox.shrink());
+        detail.scrollCtr.dispose();
+      });
+      detail.scrollCtr.jumpTo(offset);
+      detail.ensurePlayingVideoVisible();
+      expect(detail.isExpanding, shouldExpand);
+      await tester.pumpAndSettle();
+      if (!shouldExpand) expect(detail.scrollCtr.offset, offset);
+      detail
+        ..isExpanding = false
+        ..ensurePlayingVideoVisible();
+      expect(detail.isExpanding, shouldExpand);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (portrait, offset) in [
     (false, 0.0),
     (false, 100.0),

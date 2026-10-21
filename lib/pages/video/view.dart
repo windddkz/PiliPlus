@@ -274,19 +274,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     try {
       if (videoDetailController.scrollCtr.hasClients) {
         if (isPlaying) {
-          if (!videoDetailController.isExpanding &&
-              videoDetailController.scrollCtr.offset != 0 &&
-              !videoDetailController.animationController.isAnimating) {
-            videoDetailController.isExpanding = true;
-            videoDetailController.animationController.forward(
-              from:
-                  1 -
-                  videoDetailController.scrollCtr.offset /
-                      videoDetailController.videoHeight,
-            );
-          } else {
-            videoDetailController.refreshPage();
-          }
+          videoDetailController.ensurePlayingVideoVisible();
         } else {
           videoDetailController.refreshPage();
         }

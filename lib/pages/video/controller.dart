@@ -367,6 +367,20 @@ class VideoDetailController extends GetxController
     scrollKey.currentState?.refresh();
   }
 
+  void ensurePlayingVideoVisible() {
+    if (_scrollCtr?.hasClients != true) return;
+    // Resuming an already visible portrait player must preserve the list offset.
+    if (!isExpanding &&
+        (videoHeight - scrollCtr.offset).toPrecision(2) <
+            minVideoHeight.toPrecision(2) &&
+        !animationController.isAnimating) {
+      isExpanding = true;
+      animationController.forward(from: 1 - scrollCtr.offset / videoHeight);
+    } else {
+      refreshPage();
+    }
+  }
+
   void _animListener() {
     if (animationController.isForwardOrCompleted) {
       _calcAnimHeight();
