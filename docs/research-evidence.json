@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-21T23:54:59+08:00",
+  "as_of": "2026-10-22T02:41:59+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6176,6 +6176,16 @@
       "public_text_sha256": "c9ed3ca6a77cfaf93bb198a66ff7b4c19d431dfb7561263cbae33f2085961604",
       "redacted": false,
       "text": "# 片尾切档等待与重播配置差异\n\n400在小米14上复现了一个与返回配置相关的边界问题：视频已经播完时，通过菜单选择其它画质，原生平滑切档停留在开始状态；Dart等待20秒后将结果标为不确定。随后重新播放，原生画质回调报告80，但页面及OfficialPlayer保存、供返回重开使用的网络源仍选择112。本轮尚未修改产品。\n\n## 实际过程\n\n使用BV1VPBYBVEhy、cid34986329628，原始梯度包含112、80、64、32、16。通过应用已有深链入口指定1315秒，等待真实completed状态，再在菜单选择80。样本总时长1323.946秒；原生日志记录请求时位置1323.95秒，计算出的平滑切换位置为1326.95秒，超过片尾约3秒。\n\n设备epoch 1792604347.435记录请求1的state=0；随后读取线程接受请求、清除EOF并准备目标档数据。1792604348.475记录切换边界完成，但播放器仍处于kCompleted，日志窗口内没有请求1的state=1或2终态。两秒后的Dart采样仍pending；等待超过20秒后pending清除、uncertain=true，画质选择操作结束。这里必须区分读取线程的边界处理与控制请求的终态：前者成功并没有完成后者。\n\n第一次尝试通过两次中心点击重播没有触发播放，状态仍为completed，保存为工具操作失败。显示控制栏并按实际“播放”按钮后，位置推进到4.856秒、playing=true；`videoQuality=80`，Dart `playingPolicy.selectedQuality=112`，uncertain仍为true。完整原生日志分别保存在`native.log`和`replay-native.log`；采样脚本读取的videoQuality来自原生quality事件镜像，实际解码档位尚未取得独立轨道证据。\n\n## 与前一轮异常的关系\n\nE406准备阶段也出现回调80、Dart源112，但该次uncertain=false。本轮确认了“片尾平滑切档越过时长、等待终态超时、重播后保存源未同步”这条具体路径，尚不能据此认定两次所有时序相同。持续播放状态下的两次真实菜单确认及五轮返回已经在E406通过。\n\n当前代码的`_setVideoQuality`要求已prepared，但没有判断已completed；仅在匹配终态成功后才写回网络源。这个约束可以解释本轮超时后源仍选112；直接把quality事件当成所有控制成功会破坏已有的取消、迟到和自动切档区分，需要继续核查官方上层如何处理片尾选择。\n\n已复查9.14的官方Java约定及既有DEX交叉证据（E274/E288）：平滑切档受理与终态分开，requestId/state/mediaType/target共同匹配。已保存的IJKPlayerImpl协程处理会合并同目标在途请求、取消被替代请求，并等待结果；这段代码没有提供官方业务层在completed状态下是否改走重开或延迟应用的证据。已保存的旧V2适配器则调用switchDashVideoStream，当前反编译材料没有把它与新API的片尾行为建立等价关系。base APK中switchStreamSmooth字串仅见于classes8.dex，此项只能定位代码，不能证明业务分支启用。下一步对照官方实际片尾菜单及其分支，再确定产品修复及失败回归。\n\n## 收尾与后续\n\n本轮没有改动默认画质和自动画质存储，完整setting/video及13项设置前后相等。已返回应用首页并停止播放，再退回系统桌面；原始400、回退包和用户数据保留。私有设置快照、VM连接文件、UI中转及Python缓存已清理，无活动采集或端口转发。没有构建或云盘上传。\n\n`verify.py`检查已保存状态、越界切换位置、缺少终态及重播差异。完整转场目标继续进行，片尾路径待修，4K准确定位等待与自然URL过期边界继续沿既有证据推进。\n"
+    },
+    {
+      "id": "E408",
+      "source_ref": "execution/20261022-eof-reference400/RESULTS-PARTIAL.md",
+      "source_sha256": "1e73490c9a0ea71aa92781521b68288e31d5adac1e7f918f7e489db53b55aa2e",
+      "source_bytes": 7108,
+      "title": "片尾画质切换与返回播放源修复",
+      "public_text_sha256": "1e73490c9a0ea71aa92781521b68288e31d5adac1e7f918f7e489db53b55aa2e",
+      "redacted": false,
+      "text": "# 片尾画质切换与返回播放源修复\n\n401针对400已复现的片尾切档问题增加了完成态处理，并保留重新播放所需的最新音视频地址。产品提交为`e6eef9c`和`85925ec`。自动回归与静态检查已通过；最终构建用时131.7秒，已覆盖安装小米14，安装整包与本地SHA一致，重新启动后实际运行库核验通过。本轮真机片尾切档、重播、普通手动及自动切档、推荐页返回均通过，范围如下。\n\n## 故障机制与官方参考\n\nE407中，片尾平滑切档将切换点计算到总时长之后，底层发出开始事件，却一直缺少成功或失败终态。重播时又出现画质回调和Dart保存源不一致。这条路径需要在播放器完成态处分流，才能避免继续等待未来切点。\n\n本轮沿官方9.14.0的`IPlayerCoreService.switchQuality`重新检查调用者，在原始DEX指令中找到四个调用类，再沿播放器核心的质量控制器追到三个上层入口。`QualityController.java`对应的A.c根据当前资源、目标档与内核能力区分平滑切档、资源重开和无需切换；`PCSFacadeImpl`的重开回调调用`setMediaResource`，实际画质回调更新已解析档位。JADX还原结果与`quality-callers.json`、`precondition-callers.json`所索引的原始指令相互核对，保留混淆类名以便追溯。\n\n这条调用链确认了官方同时保留平滑切档和资源重开机制。切档前回调仅发送质量变化事件，现有静态证据仍未确认官方业务层在EOF时的具体分流策略。401采用的是对已复现故障的宿主适配：已完成视频重开到片头并保持暂停，由用户继续播放；普通暂停及播放中切档仍使用原有平滑路径。\n\n## 状态与资源处理\n\nOfficialPlayer在完成事件到达时结束尚未完成的画质请求。控制器只在页面请求、账号、播放器实例和原始播放源仍匹配时执行重开，页面已离开或资源已替换则保持现有取消行为。选择自动画质同样经过这些检查，完成后的界面状态以加载结果为准。\n\n扩展测试又发现重开路径会从旧的播放接口响应重建地址。即使播放器先前已经接受刷新后的资源，重开仍可能丢失新音频地址和其它画质的备用地址。`85925ec`在适用的片尾分支把当前完整NetworkSource及目标选择传入初始化；加载成功后，再依据源对象身份写回页面的已确认资源。这样重新播放和后续导航返回使用同一份画质列表与音视频地址。刷新过程中资源再次被替换时，既有身份检查会拒绝旧结果。\n\n## 自动验证\n\n测试覆盖普通暂停、已完成、切档过程中完成、期间资源被替换四种情形，每种分别选择手动画质和自动画质。测试保留真实VideoDetailController.playerInit与返回源构造，只替换底层播放器调用。旧代码在四个EOF用例中丢失刷新地址；修复后八项通过，并检查重新播放的位置、暂停状态、完整梯度和返回时使用的地址。\n\n最终回归包括`video_quality_recovery_test.dart`、`official_player_test.dart`、`seek_display_test.dart`和`official_seek_test.dart`，合计124项通过；四个相关文件静态检查通过，既有生产返回源检查通过。日志分别为`fresh-source-baseline.log`、`fresh-source-after.log`、`final-regression-corrected.log`、`final-analyze.log`和`final-return-source.log`。\n\n本轮保留两类工具错误：首次扩展测试遗漏初始化isVertical，修正测试环境后才得到有效的地址丢失反例；一次回归命令包含不存在的测试文件，随后按实际文件列表重新执行完整四文件回归。工具错误没有计为产品回归结果。\n\n## 构建与回退产物\n\n正常包为`artifacts/piliplus-transition401-20261022/piliplus-transition401-arm64.apk`，SHA256为`942883303662145a3a6bab27475a313a648a955af40cc6479fe7eec2d9e745d1`。源码85925ec，官方运行库启用，profile/ARM64，安装号401；包名与既有开发版相同，签名及内嵌资源逐项核验通过。\n\n357回退包为`artifacts/piliplus-rollback357-for401-20261022/piliplus-rollback357-for401-arm64.apk`，SHA256为`7bd0dabf1629020a7e34abbd94cb622356174f65c077c62a5d3599c349432650`。与原始357逐项比较，仅AndroidManifest.xml中的安装号改为401；沿用已有同签名覆盖回退机制。本轮没有再次降级手机。\n\n构建完成并确认保留产物后，已停止Gradle，清理四处构建输出、Gradle transforms及临时DEX，数据盘回收约5.67GiB。根盘剩余123.53GiB，数据盘剩余187.99GiB。初次清理命令的进程检查误匹配自身shell文本，尚未删除文件即停止；改成独立脚本后重新核实进程并完成清理。\n\n## 小米14验证结果\n\n使用BV1VPBYBVEhy、cid34986329628，实际1080p AVC与AAC 48kHz双声道、扬声器输出。等待1323.946秒真实播放完成后，在菜单将112切至80；新版回到0秒并保持暂停，控制请求已经结束且uncertain=false。实际播放按钮重播后，位置推进到5.320秒，保存源选择80。原生日志显示片尾旧实例结束并重建，此时没有发起超出片尾的平滑切档请求。\n\n继续通过真实菜单选择112、自动画质、80；采样位置依次为28.147、51.018、73.882秒。两次手动切档分别收到匹配的state=1终态，自动模式已保存在网络源。随后点击推荐视频BV1Y8MczcE4G并返回，原视频恢复到83.210秒，完整播放配置与离开前相等，页面确认资源与当前源一致。推荐视频本身沿已有历史进度播放；本轮没有清除观看历史。\n\n三个视觉窗口覆盖片尾重开、推荐进入和返回，共8张联系表397个录制帧，已全部审阅。片尾菜单退出后由最后画面过渡到片头预览；推荐卡片等比展开，列表和视频完成交接；返回保持原列表与画面区域。所审窗口未见非等比拉伸、整窗黑闪或旧页残留。返回后仍有约一秒的留帧等待再恢复运动，继续作为恢复播放体验的改进项。录屏时间叠层用于定位视觉窗口，本轮没有重新测量物理呈现帧率。\n\n收尾读取到1个导航快照，其图片已释放，详情页面状态实例数为0。完整setting/video通过应用导入恢复，重启后的13项键值与存在状态相同；手机已回桌面，自有播放NONE、官方PAUSED，录屏、采集、转发及私有连接和设置快照均已清理。401未上传云盘，夸克仍为用户上次要求的400。\n\n## 验证边界与后续\n\n本轮证明了单条长视频的已完成切档、重播和一次A→B→A返回链路；切档在途遇EOF及刷新地址保留由自动测试覆盖，真实地址自然过期仍待端到端采样。E406中uncertain=false的原始差异没有在本轮重现，保留独立追踪。官方业务层EOF策略、4K长GOP返回等待、缺数据入口及其他机型仍按当前矩阵记录。既有全入口、五轮多层、快速30轮和357呈现对照继续引用各自版本证据。\n"
     }
   ],
   "current_preload_validation": {
@@ -6522,6 +6532,23 @@
       "after_replay_dart_source": 112,
       "control_uncertain": true,
       "official_business_branch": "not yet established; E274/E288 validate API protocol only"
+    },
+    "eof401": {
+      "source": "E408",
+      "product_commits": [
+        "e6eef9c",
+        "85925ec"
+      ],
+      "installed_version": 401,
+      "tests": 124,
+      "visual_windows": 3,
+      "visual_frames": 397,
+      "return_position_seconds": [
+        73.882,
+        83.21
+      ],
+      "settings_restored": true,
+      "remaining": "About one-second retained-frame wait; actual naturally expired URL, other-device and missing-data scenarios remain unverified"
     }
   }
 }

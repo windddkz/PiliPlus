@@ -1683,6 +1683,60 @@
         "validation/video_return_source_test.py"
       ],
       "validation": "E392"
+    },
+    {
+      "commit": "e29c66a8f3073fabcce3306863630306f3d1f36a",
+      "title": "fix(video): preserve visible portrait player size on resume",
+      "source_candidate": 398,
+      "files": [
+        "lib/pages/video/controller.dart",
+        "lib/pages/video/view.dart",
+        "validation/video_geometry_test.dart"
+      ],
+      "validation": "E396"
+    },
+    {
+      "commit": "da5feb8b3b0c59031d2b4096f4dcc3ea9043f119",
+      "title": "fix(ui): honor motion settings when an existing list refreshes",
+      "source_candidate": 399,
+      "files": [
+        "lib/common/widgets/sliver_content_transition.dart",
+        "validation/sliver_content_transition_test.dart",
+        "validation/video_entry_transition_test.dart"
+      ],
+      "validation": "E401"
+    },
+    {
+      "commit": "56c4270d581dfcae4cf929145b2739d97e85852a",
+      "title": "fix(player): preserve accepted quality URLs for return preloads",
+      "source_candidate": 400,
+      "files": [
+        "lib/pages/video/controller.dart",
+        "validation/video_return_source_test.py"
+      ],
+      "validation": "E405"
+    },
+    {
+      "commit": "e6eef9c166fec50bf3fcc9d5de0a40b22576144f",
+      "title": "fix: reopen completed videos for quality changes and cancel unfinished switches",
+      "source_candidate": 401,
+      "files": [
+        "lib/pages/video/controller.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "validation/official_player_test.dart",
+        "validation/video_quality_recovery_test.dart"
+      ],
+      "validation": "E408"
+    },
+    {
+      "commit": "85925ec0d17594468cef200de1bc6f7fa4459121",
+      "title": "fix: preserve refreshed playback sources across completed quality reopen",
+      "source_candidate": 401,
+      "files": [
+        "lib/pages/video/controller.dart",
+        "validation/video_quality_recovery_test.dart"
+      ],
+      "validation": "E408"
     }
   ]
 }
