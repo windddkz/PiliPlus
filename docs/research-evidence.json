@@ -6026,6 +6026,16 @@
       "public_text_sha256": "0bde2d9cb6b84199b335c5a5c3dc2b9010fda3b4eea79c595d1bc44d3b54052b",
       "redacted": false,
       "text": "# 返回预载的播放源一致性与397多层导航验证\n\n397将仍在导航栈中的页面作为返回预载的播放源提供者。预载准备和返回播放共用同一处网络播放配置，读取实际音视频地址、轨道和最新断点，减少旧响应快照与当前播放器配置分离的机会。小米14完成五轮A→B→C→B→A，十次返回均接管已就绪的后台对象。20个转场窗口的66张联系表、3788个录制帧已全部审阅，未见整块黑闪、比例拉伸或旧整页闪回；两次4K返回仍有明显等待。\n\n## 实现与既有失败的关系\n\n396长进度补充轮已记录同token、同断点下音频主地址不同，导致完整媒体键不同而无法接管。代码审查发现，播放器接受刷新后的URL时，页面预载仍可能使用旧响应快照。该次旧日志缺少真正的刷新事件，现有证据能够确认地址分歧和代码缺口，直接触发时序仍待补证。\n\n产品提交23f25095819b963dc5b0a103952349b9e8328525提取页面原有networkSource构造，返回播放与返回预载共用该方法。队列为导航祖先保存所属页面的准备回调，执行时读取最新状态；页面释放、当前页重新可见、视频或分P身份改变以及账号变化时，原回调放弃准备。保留旧的普通列表候选加载路径，并继续使用30项容量、Wi-Fi和主播放缓冲门控。\n\n资源刷新同时保留officialPreloadToken，并拒绝账号切换后的迟到响应。旧生产refresh方法在token保持检查中失败，新方法通过；生产方法和实际源读取检查、124项队列及官方桥回归、5文件静态检查、重置和分P路由检查通过，原始输出在coverage396/cache-identity。此改动覆盖仍存活的导航祖先页面；已关闭页面重新进入和全局播放地址快照同步属于不同生命周期。\n\n原生库继续按完整MediaAsset匹配对象。没有对不同主机的URL作相等处理，也没有放松准确定位后才揭示首帧的条件。这两处契约分别保护资源身份和画面断点正确性。\n\n## 真机样本与实际结果\n\n设备为小米14（7a2fba65），包名com.example.piliplus.audio.dev，ARM64/profile397，使用官方播放后端。A为BV1VPBYBVEhy，实际112档1080p AVC；B为BV1WJXHBeEzb、C为BV1cVd1BqEUx，实际120档4K 10bit AV1。三者音频均为AAC、48kHz双声道。A从975.379秒开始，最后返回到1030.699秒；B从5.043秒推进到62.940秒。各轮视频身份、恢复位置和继续播放状态核对通过，采样中没有后端回退或初始seek超时。\n\n十次返回在输入前均已有对应后台READY，随后OPEN retained=true、DETACHED error=0。下表耗时从设备输入标记到原生NotifyFirstVideoRendered回调，准确定位完成时间和物理显示时间需要各自采样。\n\n|轮次|返回B（ms）|返回A（ms）|\n|---|---:|---:|\n|1|491.7|802.0|\n|2|665.9|615.1|\n|3|1443.9|686.7|\n|4|595.2|755.9|\n|5|1623.8|592.5|\n\n后两组较慢B返回仍保留原画面，随后衔接播放。缓存命中只省去了部分资源准备，现有样本显示后续阶段依然有长尾；本轮没有新的性能trace用于细分这些等待。进入窗口可见来源卡片展开、首帧淡入以及推荐列表从占位到内容的渐变，窗口中的画面比例保持稳定。录像适用于这20个操作窗口，屏幕录制帧数与物理显示帧率分别统计。\n\n尝试通过VM调用native选档来构造不同于默认快照的播放源时，profile AOT未保留该调用入口，返回NoSuchMethodError。调用前后实际source指纹一致，诊断失败已保存并停止该路线。本轮五轮导航没有触发真实URL过期刷新，因此普通成功接管与原故障重现验证分开记录。\n\n## 构建、交付与清理\n\n第一次397构建因media-kit依赖下载Unexpected EOF失败，没有用于安装。确认本地三ABI JAR与插件锁定SHA一致后，预置构建目录，重建227.5秒成功；依赖版本保持原值。正常包、回退包均已核验签名和身份，397设备base.apk完整SHA、fresh进程实际映射库验证通过。\n\n|产物|本地路径|SHA-256|\n|---|---|---|\n|正常397|artifacts/piliplus-transition397-20261021/piliplus-transition397-arm64.apk|8cad6a0a84dbae15e448252a91fb18c1567e6b0cc5d9f623f50494971b7d3c8f|\n|357回退|artifacts/piliplus-rollback357-for397-20261021/piliplus-rollback357-for397-arm64.apk|ebfac80ac9e198f4ac5b2434eead2a6bb9e980bf897a641addd4f8bf18e8cdde|\n\n回退产物以正常357为内容基线，将安装号调整为397并使用同一签名。本轮沿用已验证的保数据回退机制，尚未在手机重复降级。12项设置的值和键存在状态前后完全一致，临时日志属性、采集和转发已收尾。构建结束即删除build397和Gradle transforms，后续复核根盘约123.9GiB可用；新采集、工具链和交付归档位于数据盘。详细清理量按各次记录分别计算。\n\n## 证据与剩余验收\n\n本目录identity397-final.json、installed397.json、runtime397-verified.json记录产物和安装；nested397-five/events.json、native.log、verified-handoffs.json及各状态快照记录真实接管。五份原始录像的传输校验已完成，visual-review/manifest.json保存帧号和PTS，reviewed-complete.json记录全部审查范围。settings-before/after和final-cleanup397.json记录设备收尾。\n\n完整转场目标仍需补齐入口覆盖矩阵的剩余窗口、最终357/候选同条件十次进入与十次返回呈现对照，以及4K恢复等待调查。缺素材的下载、私信分享等入口继续保留未测状态。真实URL过期路径和其他机型也仍待验证。本轮没有云盘上传。\n"
+    },
+    {
+      "id": "E393",
+      "source_ref": "execution/20261021-performance397/RESULTS.md",
+      "source_sha256": "5d75d4f15e112de34f5808a717d441db8b01da23d506a68e175bffe5ee16e6e9",
+      "source_bytes": 4926,
+      "title": "357与397的进入和返回呈现对照",
+      "public_text_sha256": "5d75d4f15e112de34f5808a717d441db8b01da23d506a68e175bffe5ee16e6e9",
+      "redacted": false,
+      "text": "# 357与397的进入和返回呈现对照\n\n397在本次固定入口的十进十返对照中保留了较低的绘制耗时，返回迟呈降为零。进入仍有迟呈，其他入口、多层4K恢复和不同设备继续按覆盖矩阵验证。测试结束已恢复397，实际安装整包SHA与交付包一致，12项设置的值及键存在状态保持原样。\n\n## 采集条件与统计方法\n\n设备为小米14（7a2fba65），同账号、Wi-Fi及原显示设置，UP20763118站内搜索gtx980的唯一结果BV1VPBYBVEhy。397和357均为ARM64/profile；357使用正常357内容、同签名且安装号调整为397的回退包。两版安装后均读取设备base.apk的完整SHA核验。先测397，再测357，每组预热一轮，随后各十次进入和十次系统返回。\n\n原生日志确认两组每轮均产生首视频帧回调和实际AVC High 1920×1080、AAC 48kHz双声道轨道信息。播放器音频渲染为AudioEngine。媒体断点自然推进，内容和网络条件随时间变化；本轮为完整版本比较，没有交替采集顺序，也没有逐项拆开转场实现。四次采集前后thermalservice报告Thermal Status: 0，服务中的温度条目可能为缓存值。\n\nPerfetto与Dart时间线同时采集，性能窗口内没有录屏负载。进入窗口从触摸分发后的第一个Flutter Frame起算，返回从flutter/navigation响应后的第一个Frame起算，各取200ms。Dart单调时钟经Perfetto clock_snapshot校准；357偏移离散0ns，397为103ns，两组trace均未报告记录错误。窗口起点有约一帧的对齐不确定性。原始timeline flags在finally恢复并核对一致。\n\n## 同入口测量结果\n\n|版本及方向|Flutter生成帧|平均raster耗时|根窗口帧／迟呈|显示合成帧／迟呈／丢弃|\n|---|---:|---:|---:|---:|\n|357 进入|137|7.54 ms|73／29|141／11／11|\n|357 返回|188|9.08 ms|123／13|149／2／3|\n|397 进入|167|4.33 ms|100／22|140／5／7|\n|397 返回|239|3.91 ms|217／0|210／0／0|\n\n平均raster耗时按GPURasterizer::Draw区间样本数加权。Flutter Frame表示生成过程，应用根窗口帧来自TX FrameTimeline，显示合成来自SurfaceFlinger display timeline，三者分别覆盖不同的生成与合成工作。根窗口这四组记录均为按时或迟呈，显示合成另有丢弃记录。这里的帧数描述选定窗口内的事件，物理屏幕独立Flutter图像的扫描帧率还需要另一层测量。\n\n与357相比，397进入绘制耗时从7.54ms降到4.33ms，根窗口迟呈从29/73降到22/100；显示合成总帧数接近，迟呈和丢弃较少。返回绘制耗时从9.08ms降到3.91ms，根窗口帧从123增至217，迟呈从13降至0；对应显示合成迟呈、丢弃也为0。结果支持保留这条路径上的当前转场实现。进入依然存在22个根窗口迟呈，整体顺滑程度还有改进余地。\n\n此前E378的386数据属于另一批时段。当前397样本的进入迟呈多于那一批386，但两批网络、媒体位置、运行时调度均不同，现有证据适合比较本轮357与397，而不能据此直接归因某个中间提交。多层返回的约1.44／1.62秒原生回调等待记录在E392，和本节动画绘制耗时分别处理。\n\n## 工具失败与收尾\n\n暂停后首次读取诊断状态，旧VM端点已清理且启动日志被覆盖，读取失败。fresh重启自有APP后立即读取成功，该失败日志保留。首次357准备阶段的界面树为空，UID检查中止；finally已恢复397并核验设置。随后将准备脚本改为在自有APP前台下最多六次等待指定UID页面，每次保留XML；第二次准备成功，实际测量仅包含完成的十轮。baseline-attempt1保存零性能样本的失败与恢复记录。\n\n完成对照后安装正常397，设备SHA为8cad6a0a84dbae15e448252a91fb18c1567e6b0cc5d9f623f50494971b7d3c8f。回退包SHA为ebfac80ac9e198f4ac5b2434eead2a6bb9e980bf897a641addd4f8bf18e8cdde。正常包fresh进程实际映射库再次核验，手机回到桌面，端口转发、采集及临时VM凭据收尾。整个对照没有重构建APK，也没有云盘上传。\n\nmatched-performance.json、perf357/perf397及两个-return目录保存时间窗口、Dart时间线、Perfetto、原生日志和统计结果。settings-before/settings357/settings-restored397记录设置，installed357/restored397记录安装身份，runtime397-verified与final-cleanup397记录恢复后的核验。全部新增采集位于数据盘，既有构建缓存保持清空。\n\n## 验收范围\n\n本轮补齐当前397与357同条件各十次进入和返回的呈现性能对照，视觉结论继续引用E392的多层录像及入口覆盖矩阵所列窗口。热门、收藏等旧入口尚有入场尾段待审，稍后再看等入口的数据状态需要复核，实际资源过期刷新路径、跨比例缺尺寸和4K恢复等待也保留在原目标中。完整双向转场验收继续进行。\n"
     }
   ],
   "current_preload_validation": {
@@ -6079,43 +6089,43 @@
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Finish entry matrix gaps and357/final matched performance; investigate remaining4K wait.",
+    "next": "Finish remaining entry visual tails and data-dependent coverage; investigate4K recovery waiting and real expired-source refresh. Matched357/397 performance complete in E393.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "final_performance_comparison": {
-      "evidence": "E378",
-      "candidate": 386,
+      "evidence": "E393",
+      "candidate": 397,
       "baseline": 357,
       "rounds_each_direction": 10,
-      "material": "BV1VPBYBVEhy 1080p AVC/AAC48k speaker",
+      "material": "BV1VPBYBVEhy 1080p AVC/AAC48k",
       "entry_raster_ms": [
-        7.255986928104575,
-        4.428980487804878
+        7.5397884615384605,
+        4.32909793814433
       ],
       "return_raster_ms": [
-        8.95289005235602,
-        3.8628697478991594
+        9.082638743455497,
+        3.9065714285714286
       ],
       "entry_root_frames_late": [
         [
-          79,
-          21
+          73,
+          29
         ],
         [
-          118,
-          5
+          100,
+          22
         ]
       ],
       "return_root_frames_late": [
         [
-          128,
-          9
+          123,
+          13
         ],
         [
-          222,
-          1
+          217,
+          0
         ]
       ],
-      "limit": "200ms calibrated windows,386 then357, no repeated crossover, not physical120FPS"
+      "limit": "200ms calibrated windows,397 then357, no crossover; generated/root/display frames distinguished from physicalFPS"
     },
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
     "installed_code_version": 397,
