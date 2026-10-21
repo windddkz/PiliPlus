@@ -235,7 +235,18 @@ class VideoDetailController extends GetxController
         }
       }
       if (reopen) {
-        await updatePlayer(videoQuality: quality, automatic: quality == null);
+        await updatePlayer(
+          videoQuality: quality,
+          automatic: quality == null,
+          source:
+              player is OfficialPlayer &&
+                  player.state.completed &&
+                  source is NetworkSource &&
+                  (quality == null ||
+                      source.videoTracks.any((track) => track.id == quality))
+              ? source.withVideoSelection(quality)
+              : null,
+        );
         if (plPlayerController.dataStatus.value != .loaded ||
             plPlayerController.dataSource is! NetworkSource ||
             (quality != null &&
@@ -887,7 +898,11 @@ class VideoDetailController extends GetxController
   }
 
   /// 更新画质、音质
-  Future<void> updatePlayer({int? videoQuality, bool? automatic}) async {
+  Future<void> updatePlayer({
+    int? videoQuality,
+    bool? automatic,
+    NetworkSource? source,
+  }) async {
     final quality = videoQuality ?? currentVideoQa.value?.code;
     if (quality == null) return;
     final player = plPlayerController.videoPlayerController;
@@ -936,7 +951,11 @@ class VideoDetailController extends GetxController
       audioUrl = '';
     }
 
-    await playerInit(autoplay: shouldPlay, automatic: automatic);
+    await playerInit(
+      autoplay: shouldPlay,
+      automatic: automatic,
+      source: source,
+    );
   }
 
   Worker? _entryStatusWorker;
@@ -996,6 +1015,7 @@ class VideoDetailController extends GetxController
     bool? autoplay,
     bool autoFullScreenFlag = false,
     bool? automatic,
+    NetworkSource? source,
   }) async {
     final entrySnapshot = args['videoEntry'] as VideoEntrySnapshot?;
     if (entrySnapshot?.image != null) {
@@ -1028,7 +1048,7 @@ class VideoDetailController extends GetxController
               isMp4: entry.mediaType == 1,
               hasDashAudio: entry.hasDashAudio,
             )
-          : networkSource(automatic: automatic),
+          : source ?? networkSource(automatic: automatic),
       seekTo: seek,
       duration: data.timeLength == null
           ? null
@@ -1061,6 +1081,10 @@ class VideoDetailController extends GetxController
     );
 
     if (isClosed) return;
+    if (source != null && plPlayerController.dataStatus.value == .loaded) {
+      // Keep refreshed addresses for both replay and subsequent return preloads.
+      _acceptRefreshedSource(source, source);
+    }
 
     if (plPlayerController.enableBlock) {
       initSkip();

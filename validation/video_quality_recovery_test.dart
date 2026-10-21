@@ -54,7 +54,11 @@ Map<String, Object?> response(List<int> qualities) => {
 class _Detail extends VideoDetailController {
   int switches = 0;
   @override
-  Future<void> updatePlayer({int? videoQuality, bool? automatic}) async {
+  Future<void> updatePlayer({
+    int? videoQuality,
+    bool? automatic,
+    NetworkSource? source,
+  }) async {
     switches++;
     final video = findVideoByQa(videoQuality!);
     plPlayerController
@@ -114,7 +118,17 @@ class _QualityController implements PlPlayerController {
   @override
   bool get tempPlayerConf => true;
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  bool get enableBlock => false;
+  @override
+  bool get showDmChart => false;
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #setDataSource) {
+      dataSource = invocation.positionalArguments.single as DataSource;
+      return Future<void>.value();
+    }
+    return super.noSuchMethod(invocation);
+  }
 }
 
 class _QualityDetail extends VideoDetailController {
@@ -129,11 +143,17 @@ class _QualityDetail extends VideoDetailController {
     bool? autoplay,
     bool autoFullScreenFlag = false,
     bool? automatic,
+    NetworkSource? source,
   }) async {
     opens++;
     reopenedPosition = playedTime;
     reopenedPlaying = autoplay;
-    plPlayerController.dataSource = networkSource(automatic: automatic);
+    await super.playerInit(
+      autoplay: autoplay,
+      autoFullScreenFlag: autoFullScreenFlag,
+      automatic: automatic,
+      source: source,
+    );
   }
 
   @override
@@ -231,6 +251,10 @@ void main() {
           },
         ];
         final c = _QualityDetail()
+          ..args = {}
+          ..aid = 1
+          ..heroTag = 'quality-test'
+          ..isVertical = false.obs
           ..bvid = 'BV-quality-eof'
           ..cid = 1.obs
           ..isFileSource = false
@@ -240,6 +264,7 @@ void main() {
           ..currentDecodeFormats = VideoDecodeFormatType.HEVC
           ..preferCodecs = [VideoDecodeFormatType.HEVC];
         c.currentVideoQa.value = VideoQuality.fromCode(120);
+        c.vttSubtitlesIndex.value = 0;
         final controller = c.plPlayerController;
         final player = controller.videoPlayerController;
         player.state
@@ -251,6 +276,28 @@ void main() {
             : PlayerStatus.paused;
         await c.updatePlayer(videoQuality: 120, automatic: false);
         c.opens = 0;
+        final old = controller.dataSource as NetworkSource;
+        DashTrack freshTrack(DashTrack track) => DashTrack(
+          source: '${track.source}?fresh=1',
+          id: track.id,
+          bandwidth: track.bandwidth,
+          codecs: track.codecs,
+          urls: ['${track.source}?fresh=1', '${track.source}?backup=1'],
+        );
+        final ladder = old.videoTracks.map(freshTrack).toList();
+        final audio = freshTrack(old.audioTrack!);
+        final fresh = NetworkSource(
+          videoSource: ladder.first.source,
+          audioSource: audio.source,
+          videoTrack: ladder.first,
+          audioTrack: audio,
+          videoTracks: ladder,
+          officialPreloadToken: old.officialPreloadToken,
+          onRefreshed: old.onRefreshed,
+          refresh: old.refresh,
+          onVideoQuality: old.onVideoQuality,
+        );
+        old.onRefreshed!(old, fresh);
         player.onSwitch = (target) {
           if (phase == 'completes-during-switch' ||
               phase == 'replaced-source') {
@@ -282,6 +329,14 @@ void main() {
           expect(source.videoTrack!.id, quality);
         }
         expect(source.audioTrack!.id, 30280);
+        expect(source.audioSource, audio.source);
+        expect(source.videoTracks, orderedEquals(ladder));
+        if (reopens) {
+          final returned = c.networkSource(automatic: quality == null);
+          expect(returned.videoSource, source.videoSource);
+          expect(returned.audioSource, source.audioSource);
+          expect(returned.videoTracks, orderedEquals(ladder));
+        }
         expect(c.qualityChanging.value, false);
         c.onDelete();
         await tester.pumpAndSettle();
