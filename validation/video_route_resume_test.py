@@ -39,11 +39,11 @@ class Detail {
  bool isUgc=true,isFileSource=false,isClosed=false,setSystemBrightness=false,autoPlay=true,isQuerying=false;
  String? videoUrl='valid';Duration? playedTime=Duration(seconds:123);
  final videoState=Rx<bool>(true);Status? playerStatus;double? brightness;
- int opens=0,skipStarts=0;
+ int opens=0,skipStarts=0;bool? openedAutoplay;
  Object networkSource()=>Object();
  void cancelBlockListener() {}
  void makeHeartBeat() {}
- Future<void> playerInit({bool? autoplay}) async {opens++;}
+ Future<void> playerInit({bool? autoplay}) async {opens++;openedAutoplay=autoplay;}
  void initSkip(){skipStarts++;}
 }
 class Intro {void startTimer(){} void cancelTimer(){}}
@@ -68,12 +68,12 @@ class WidgetsBinding {
 void removeObserverMobile(Object p){} void addObserverMobile(Object p){}
 class Base {void didPushNext(){} Future<void> didPopNext() async {}}
 class Page extends Base {
- bool mounted=true,isShowing=true;final context=Object();final heroTag='route-A';
+ bool mounted=true,isShowing=true,_returnFramePending=false;int _departureEpoch=0;final context=Object();final heroTag='route-A';
  Controls? plPlayerController=Controls();late final videoDetailController=Detail(plPlayerController!);
  final introController=Intro();
  ({OfficialPlayer player,(int,int) identity,Object account,String settings})? _returnPlayback;
  void setState(void Function() cb)=>cb();void _setPlayCallBack(){}
- void _holdOutputDuring(dynamic animation){} void _cancelOutputRetention(){}
+ void _holdOutputDuring(dynamic animation){_cancelOutputRetention();} void _cancelOutputRetention(){_departureEpoch++;}
  void playerListener(dynamic value){} void positionListener(dynamic value){}
 // METHODS
 }
@@ -114,6 +114,26 @@ Future<void> main() async {
  await returning;WidgetsBinding.instance.pending=null;
  check(p.videoDetailController.opens==0&&p.plPlayerController!.plays==0,'covered again while awaiting frame');
  scenarios++;
+ final failures=<String>[];
+ for(final kind in ['changed','ready','paused']) {
+  final q=Page();
+  if(kind=='paused')q.plPlayerController!.playerStatus=Status.paused;
+  q.didPushNext();WidgetsBinding.instance.pending=Completer<void>();
+  final first=q.didPopNext();
+  q.didPushNext();
+  if(kind=='changed') {
+   (q.plPlayerController!.videoPlayerController as OfficialPlayer).resumableIdentity=(7,2);
+  }
+  final second=q.didPopNext();WidgetsBinding.instance.pending!.complete();
+  await Future.wait([first,second]);WidgetsBinding.instance.pending=null;
+  final detail=q.videoDetailController,ctr=q.plPlayerController!;
+  final valid=kind=='changed'
+      ? detail.opens==1&&detail.openedAutoplay==true
+      : detail.opens==0&&ctr.plays==(kind=='ready'?1:0);
+  if(!valid)failures.add('$kind: opens=${detail.opens}, autoplay=${detail.openedAutoplay}, plays=${ctr.plays}');
+  scenarios++;
+ }
+ check(failures.isEmpty,'latest return only; preserve play intent: $failures');
  print('$scenarios production route-resume scenarios passed');
 }
 '''.replace('// METHODS', methods)

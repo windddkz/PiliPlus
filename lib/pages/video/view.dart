@@ -132,6 +132,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   bool isShowing = true;
   bool _retainVideoOutput = false;
+  bool _returnFramePending = false;
   Animation<double>? _departureAnimation;
   int _departureEpoch = 0;
   ({
@@ -424,6 +425,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 离开当前页面时
   void didPushNext() {
     super.didPushNext();
+    final wasReturning = _returnFramePending;
+    _returnFramePending = false;
     _returnPlayback = null;
     final controller = plPlayerController;
     if (controller != null && !controller.processing) {
@@ -484,10 +487,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     introController.cancelTimer();
 
+    // A second cover before the return frame must keep the original play intent.
+    if (!wasReturning) {
+      videoDetailController.playerStatus = plPlayerController?.playerStatus;
+    }
     videoDetailController
       ..videoState.value = false
       ..cancelBlockListener()
-      ..playerStatus = plPlayerController?.playerStatus
       ..brightness = plPlayerController?.brightness.value;
     if (plPlayerController != null) {
       videoDetailController.makeHeartBeat();
@@ -523,9 +529,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       return;
     }
 
+    final returnEpoch = _departureEpoch;
+    _returnFramePending = true;
     setState(() => isShowing = true);
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !isShowing) return;
+    if (!mounted || !isShowing || returnEpoch != _departureEpoch) return;
+    _returnFramePending = false;
 
     addObserverMobile(this);
 

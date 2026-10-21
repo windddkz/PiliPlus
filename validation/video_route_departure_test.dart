@@ -40,8 +40,65 @@ class _DeparturePageState extends State<_DeparturePage> with RouteAware {
   Widget build(BuildContext context) => const SizedBox.expand();
 }
 
+class _ReturnRecorder with RouteAware {
+  final events = <String>[];
+
+  @override
+  void didPushNext() => events.add('covered');
+
+  @override
+  Future<void> didPopNext() async {
+    events.add('return-start');
+    await WidgetsBinding.instance.endOfFrame;
+    events.add('return-frame');
+  }
+}
+
 void main() {
   tearDown(Get.reset);
+  testWidgets(
+    'two returns can await the same frame',
+    (tester) async {
+      final observer = RouteObserver<GetPageRoute>();
+      await tester.pumpWidget(
+        VideoRouteApp(
+          initialRoute: '/',
+          navigatorObservers: [observer],
+          getPages: [
+            GetPage(name: '/', page: () => const SizedBox.expand()),
+            GetPage(name: '/videoV', page: () => const SizedBox.expand()),
+            GetPage(name: '/member', page: () => const SizedBox.expand()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      Get.toNamed<dynamic>('/videoV');
+      await tester.pumpAndSettle();
+      final recorder = _ReturnRecorder();
+      observer.subscribe(recorder, Get.routing.route as GetPageRoute);
+      Get.toNamed<dynamic>('/member');
+      await tester.pumpAndSettle();
+      Get
+        ..back<dynamic>()
+        ..toNamed<dynamic>('/member', preventDuplicates: false)
+        ..back<dynamic>();
+      expect(recorder.events, [
+        'covered',
+        'return-start',
+        'covered',
+        'return-start',
+      ]);
+      await tester.pumpAndSettle();
+      expect(
+        recorder.events.where((event) => event == 'return-frame'),
+        hasLength(2),
+      );
+      observer.unsubscribe(recorder);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   for (final target in ['/videoV', '/member']) {
     for (final transition in [
       Transition.native,
