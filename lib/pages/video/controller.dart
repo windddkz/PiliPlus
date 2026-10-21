@@ -906,6 +906,15 @@ class VideoDetailController extends GetxController
 
   Worker? _entryStatusWorker;
 
+  void _releaseCurrentOutputFrame() {
+    final player = plPlayerController.videoPlayerController;
+    if (player is OfficialPlayer && player.windowKey == heroTag) {
+      if (player.frameKey case final key?) {
+        unawaited(OfficialPlayer.releaseVideoFrame(key));
+      }
+    }
+  }
+
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
     if (!_autoPlay.value) {
       (args['videoEntry'] as VideoEntrySnapshot?)?.revealVideo();
@@ -919,6 +928,7 @@ class VideoDetailController extends GetxController
         autoFullScreenFlag: autoFullScreenFlag && _autoPlay.value,
       );
     }
+    _releaseCurrentOutputFrame();
     return null;
   }
 
@@ -1191,10 +1201,14 @@ class VideoDetailController extends GetxController
     isQuerying = true;
     try {
       await _queryVideoUrl(fromReset, autoFullScreenFlag, request, warmup);
+    } catch (_) {
+      if (_isCurrentVideoUrl(request)) _releaseCurrentOutputFrame();
+      rethrow;
     } finally {
       if (_isCurrentVideoUrl(request)) {
         isQuerying = false;
         if (!videoState.value) {
+          _releaseCurrentOutputFrame();
           (args['videoEntry'] as VideoEntrySnapshot?)?.revealVideo();
         }
       }
@@ -1635,6 +1649,7 @@ class VideoDetailController extends GetxController
   void onClose() {
     _entryStatusWorker?.dispose();
     _invalidateVideoUrl();
+    _releaseCurrentOutputFrame();
     cid.close();
     if (isFileSource) {
       cacheLocalProgress();
@@ -1652,9 +1667,18 @@ class VideoDetailController extends GetxController
     super.onClose();
   }
 
-  void onReset({bool isStein = false}) {
-    (args['videoEntry'] as VideoEntrySnapshot?)?.revealVideo();
+  Future<bool> onReset({bool isStein = false}) async {
     _invalidateVideoUrl();
+    final request = _videoUrlRequest;
+    final player = plPlayerController.videoPlayerController;
+    if (player is OfficialPlayer && player.windowKey == heroTag) {
+      if (player.frameKey case final key?) {
+        // Capture before new media metadata changes the old output's geometry.
+        await player.retainVideoFrame(key);
+      }
+    }
+    if (!_isCurrentVideoUrl(request)) return false;
+    (args['videoEntry'] as VideoEntrySnapshot?)?.revealVideo();
     if (isFileSource) {
       cacheLocalProgress();
     }
@@ -1703,6 +1727,7 @@ class VideoDetailController extends GetxController
       steinEdgeInfo = null;
       showSteinEdgeInfo.value = false;
     }
+    return true;
   }
 
   late final Rx<LoadingState<List<double>>?> dmTrend =

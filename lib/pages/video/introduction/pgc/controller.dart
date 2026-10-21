@@ -250,27 +250,34 @@ class PgcIntroController extends CommonIntroController {
     );
   }
 
+  int _episodeChangeRequest = 0;
+
   // 修改分P或番剧分集
   Future<bool> onChangeEpisode(BaseEpisodeItem episode) async {
+    final request = ++_episodeChangeRequest;
     try {
       final int epId = episode.epId ?? episode.id!;
       final String bvid = episode.bvid ?? this.bvid;
       final int aid = episode.aid ?? IdUtils.bv2av(bvid);
       final int? cid =
           episode.cid ?? await SearchHttp.ab2c(aid: aid, bvid: bvid);
-      if (cid == null) {
+      if (isClosed || request != _episodeChangeRequest || cid == null) {
         return false;
       }
       final String? cover = episode.cover;
 
       // 重新获取视频资源
-      this.epId = epId;
-      this.bvid = bvid;
-
       videoDetailCtr
         ..plPlayerController.pause()
-        ..makeHeartBeat()
-        ..onReset()
+        ..makeHeartBeat();
+      if (!await videoDetailCtr.onReset() ||
+          isClosed ||
+          request != _episodeChangeRequest) {
+        return false;
+      }
+      this.epId = epId;
+      this.bvid = bvid;
+      videoDetailCtr
         ..epId = epId
         ..bvid = bvid
         ..aid = aid

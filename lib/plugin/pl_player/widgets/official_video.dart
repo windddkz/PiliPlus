@@ -26,7 +26,8 @@ class OfficialVideo extends StatelessWidget {
     stream: player.frameKeys,
     initialData: player.frameKey,
     builder: (context, owner) => StreamBuilder<(int, int)>(
-      stream: player.stream.size,
+      key: ValueKey((player.session, windowKey ?? owner.data ?? frameKey)),
+      stream: player.knownVideoSizes,
       initialData: (player.state.width, player.state.height),
       builder: (context, snapshot) {
         // Keep the current output while a newly selected episode is still resolving.

@@ -50,10 +50,16 @@ h.advance(2500);check(shown(returning),"slow return must retain image until firs
 returning.reveal();check(!shown(returning),"first frame reveals output");
 var failed=f.new Window(c,3,"A","page-A");f.release("A");check(!shown(failed),"failure clears visible frame");
 check(!shown(f.new Window(c,4,"A","page-A")),"failure evicts cached frame");
-f.capture(returning,"A",()->true,()->{});returning.retarget("B");check(!shown(returning),"different media cannot retain A");
+f.capture(returning,"A",()->true,()->{});returning.retarget("B");check(shown(returning),"same-page handoff retains old pixels until new first frame");
+f.release("A");check(shown(returning),"old media release cannot remove new owner still");
+returning.retarget("C");check(shown(returning),"rapid second switch keeps pending still");
+f.release("C");check(!shown(returning),"new media failure releases retained pixels");
+returning.retarget("A");f.capture(returning,"A",()->true,()->{});
 var trim=f.new Window(c,5,"A","page-A");check(shown(trim),"cached A exists");f.onTrimMemory(10);check(!shown(trim),"memory pressure clears frame");
 PixelCopy.delayed=true;f.capture(trim,"A",()->true,()->done[0]++);h.advance(51);PixelCopy.pending.done(0);
 check(done[0]==2&&PixelCopy.bitmap.recycled&&!shown(trim),"late copy cannot revive expired capture");PixelCopy.delayed=false;
+PixelCopy.delayed=true;f.capture(trim,"A",()->true,()->done[0]++);trim.retarget("D");PixelCopy.pending.done(0);
+check(done[0]==3&&PixelCopy.bitmap.recycled&&!shown(trim),"late copy cannot attach to a new window owner");PixelCopy.delayed=false;trim.retarget("A");
 f.capture(trim,"A",()->true,()->{});trim.dispose();check(!shown(trim),"dispose clears image");
 for(int i=0;i<6;i++){var w=f.new Window(c,10+i,"K"+i,"p"+i);f.capture(w,"K"+i,()->true,()->{});w.dispose();}
 check(!shown(f.new Window(c,30,"K0","p0")),"cache stays bounded");

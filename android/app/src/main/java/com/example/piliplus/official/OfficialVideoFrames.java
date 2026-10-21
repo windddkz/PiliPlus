@@ -55,7 +55,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         void retarget(String key) {
             if (java.util.Objects.equals(this.key, key)) return;
             this.key = key;
-            reveal();
+            // Same-page ownership changes before the replacement's first decoded frame.
         }
         private void show(Bitmap bitmap) {
             if (disposed || bitmap == null) return;
@@ -109,7 +109,8 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         ui.postDelayed(finish, 50);
         try {
             PixelCopy.request(window.surface.getHolder().getSurface(), bitmap, result -> {
-                if (!finished[0] && !closed && !window.disposed && current.getAsBoolean()
+                if (!finished[0] && !closed && !window.disposed && key.equals(window.key)
+                        && current.getAsBoolean()
                         && result == PixelCopy.SUCCESS) {
                     frames.put(key, bitmap);
                     window.show(bitmap);

@@ -199,12 +199,57 @@ void main() {
       );
       await open('route-A/media-1', window: 'route-A');
       await layout(BoxFit.contain, owner: 'route-A/media-1', window: 'route-A');
+      await tester.runAsync(
+        () => messenger.handlePlatformMessage(
+          events.name,
+          const StandardMethodCodec().encodeSuccessEnvelope({
+            'session': 7,
+            'event': 'video_size',
+            'width': 100,
+            'height': 200,
+          }),
+          (_) {},
+        ),
+      );
+      await tester.pump();
       final samePage = tester.state(find.byType(PlatformViewLink));
+      final portrait = tester.getRect(find.byType(PlatformViewLink));
+      expect(portrait.size, const Size(150, 300));
       await open('route-A/media-2', window: 'route-A');
-      await layout(BoxFit.contain, owner: 'route-A/media-2', window: 'route-A');
+      final pending = await layout(
+        BoxFit.contain,
+        owner: 'route-A/media-2',
+        window: 'route-A',
+      );
+      expect(
+        pending,
+        portrait,
+        reason: 'unknown new dimensions keep old frame geometry',
+      );
       expect(tester.state(find.byType(PlatformViewLink)), same(samePage));
+      await tester.runAsync(
+        () => messenger.handlePlatformMessage(
+          events.name,
+          const StandardMethodCodec().encodeSuccessEnvelope({
+            'session': 7,
+            'event': 'video_size',
+            'width': 200,
+            'height': 100,
+          }),
+          (_) {},
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester.getRect(find.byType(PlatformViewLink)).size,
+        const Size(300, 150),
+      );
       await open('route-B/media-2', window: 'route-B');
       await layout(BoxFit.contain, owner: 'route-B/media-2', window: 'route-B');
+      expect(
+        tester.getRect(find.byType(PlatformViewLink)).size,
+        const Size(300, 168.75),
+      );
       expect(
         tester.state(find.byType(PlatformViewLink)),
         isNot(same(samePage)),

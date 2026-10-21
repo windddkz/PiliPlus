@@ -124,13 +124,13 @@ class LocalIntroController extends CommonIntroController {
     return false;
   }
 
-  void playIndex(
+  Future<void> playIndex(
     int index, {
     BiliDownloadEntryInfo? entry,
-  }) {
+  }) async {
     entry ??= list[index];
+    if (!await videoDetailCtr.onReset() || isClosed) return;
     videoDetailCtr
-      ..onReset()
       ..cover.value = entry.cover
       ..aid = entry.avid
       ..bvid = entry.bvid

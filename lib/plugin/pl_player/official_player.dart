@@ -64,6 +64,10 @@ class OfficialPlayer extends PlatformPlayer {
   String? get windowKey => _windowKey;
   final _frameKeys = StreamController<String?>.broadcast();
   Stream<String?> get frameKeys => _frameKeys.stream;
+  // A pending source has no dimensions yet; its old pixels still need their old fit.
+  late final knownVideoSizes = stream.size.where(
+    (size) => size.$1 > 0 && size.$2 > 0,
+  );
   Future<void>? _frameCapture;
 
   Future<void> retainVideoFrame(String frameKey) {

@@ -515,8 +515,13 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
       videoDetailCtr
         ..plPlayerController.pause()
         ..makeHeartBeat()
-        ..updateMediaListHistory(aid)
-        ..onReset(isStein: isStein)
+        ..updateMediaListHistory(aid);
+      if (!await videoDetailCtr.onReset(isStein: isStein) ||
+          isClosed ||
+          request != _episodeChangeRequest) {
+        return false;
+      }
+      videoDetailCtr
         ..bvid = bvid
         ..aid = aid
         ..cid.value = cid
