@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-21T22:19:21+08:00",
+  "as_of": "2026-10-21T22:45:02+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6126,6 +6126,16 @@
       "public_text_sha256": "59b379933722491c0f95f50428f4cfcf0b9cae9acfee3e6d5e849efa741454c5",
       "redacted": false,
       "text": "# 399禁动画设置的真机核验\n\n在小米14的399开发版中，通过“我的→设置→外观设置→页面过渡动画”选择noTransition，再返回之前已打开的首页。首页刷新后完成三轮实际视频进入、系统返回；731次列表状态采样和完整录制画面支持新配置已生效。产品仍为da5feb8，本轮没有修改代码或构建APK。\n\n## 设置、列表与导航\n\n开始前pageTransition键不存在，界面显示默认native；实际选择noTransition后，该键为10。首页保持同一个已挂载SliverContentTransition状态实例，内容scene在刷新中发生一次替换。约44.984秒的731次采样里，透明度始终为1，outgoing始终为false。该观测与E401的旧实现失败回归相互补充，说明已有列表在后续刷新时采用新配置。\n\n三次点击均为刷新后的BV1fdpQ6KE3a、cid42674290764，官方后端1920×1080，playing=true且无回退。采样位置依次4.281、8.808、13.357秒；三次都没有VideoEntrySnapshot实例。视频身份保持，反复进入继续播放断点。\n\n## 录像范围\n\n整段录制包含1555帧，按时间分为31张联系表，全部已审；静止时段没有输出帧的分段不会生成空联系表。刷新时最新列表直接替换，封面网络图片仍有自身的加载淡入。三轮详情进入和返回直接切换，没有残留卡片放大或侧滑，也未见非等比拉伸、旧整页闪回或导航卡死。\n\n关闭动画后，进入详情仍可看到准备阶段的黑色播放区域和加载标志，随后出现视频。该现象保留为实际加载表现；本次结论限定为关闭导航及整列表替换动画生效。录制帧数用于视觉审查，物理呈现帧率沿独立Perfetto方法测量。本轮同一视频三次进入，不能替代三种不同素材的覆盖。\n\n## 设置恢复与工具问题\n\n恢复时误用了历史restore-hot-deleteall.dart失败脚本。profile中的String.split不可调用，抛出NoSuchMethodError，尚未修改设置。复核E394报告后采用当时实际成功的UI导入方法：读取setting/video两组完整当前值，仅移除临时pageTransition，确认输入文本解析后与预期JSON完全一致，再通过应用设置导入界面提交。\n\n导入后两组全部值逐项一致，setting保留10项、video保留1项；重启后独立读取13项配置，其值和键存在状态与开始前完全一致。私有完整设置快照和手机输入中转已删除。这个过程再次说明，脚本文件存在不表示历史执行成功，应以对应结果与失败日志判断工具可用性。\n\n## 收尾与剩余工作\n\n手机回到桌面，录屏和采样进程结束，无ADB转发；两份私有VM端点已删除。没有产生新构建缓存；根盘约123.63GiB、数据盘约189.68GiB可用。399正常包及357-for399回退包SHA复核一致，云盘仍为393。\n\n动画关闭的真机增量验证完成。正常动画的完整快速、多层及呈现组仍为398；399代表性性能对照、4K返回准确定位阶段的等待、真实URL过期及缺数据入口继续按完整目标保留。\n"
+    },
+    {
+      "id": "E403",
+      "source_ref": "execution/20261021-performance399/RESULTS.md",
+      "source_sha256": "e0653c881776dc634f37ddf8b5a4c7f2e110be9b46c9e93799994810bf34e301",
+      "source_bytes": 4559,
+      "title": "399与357的转场呈现对照",
+      "public_text_sha256": "e0653c881776dc634f37ddf8b5a4c7f2e110be9b46c9e93799994810bf34e301",
+      "redacted": false,
+      "text": "# 399与357的转场呈现对照\n\n小米14上，两版各完成十次进入和十次返回。399的平均绘制耗时明显降低，返回迟呈由9次减少到1次；进入迟呈由23次减少到19次，但迟呈帧平均超时更长。现有改造值得保留，进入阶段的偶发停顿仍有调查空间。产品源码保持da5feb8，本轮没有新增代码、构建或云盘上传。\n\n## 测量条件与实际轨道\n\n使用同一账号、Wi-Fi和原有显示设置，从UP20763118的站内搜索gtx980结果点击BV1VPBYBVEhy。顺序为399→357，每版预热一轮，再采十轮；同时采Perfetto和Dart时间线，关闭录屏。357通过同签名、安装号399的回退包覆盖安装，最后恢复正常399。四份设置快照中的13项值及键存在状态完全一致。\n\n两组各十次原生首帧事件，逐个VideoInfo核验均为cid34986329628的30112.m4s：实际官方graph播放器、1920×1080 AVC 30fps、AAC 48kHz双声道。素材位置随往返自然推进，网络时刻、媒体画面和缓存状态并非完全固定。两组采集前后Thermal Status均为0，该状态用于排除已报告的热限制，温度列表中的缓存值不能代替精确持续温控。\n\n进入窗口从触摸分发后的首个Flutter Frame开始，返回从navigation响应后的首个Frame开始，各取200ms，边界约有一帧的不确定性。MONOTONIC偏差为−156ns，组内偏差范围为0/52ns，trace error均为空。Flutter生成事件、raster绘制、根窗口呈现和显示合成分别统计，物理屏幕帧率尚需独立测量。\n\n## 对照结果\n\n|版本|方向|生成Frame|平均raster ms|根窗口迟呈/总数|显示迟呈/总数|显示丢弃|\n|---|---|---:|---:|---|---|---:|\n|357|进入|156|6.58|23/95|5/160|8|\n|399|进入|173|3.91|19/114|1/155|6|\n|357|返回|194|8.79|9/129|0/152|3|\n|399|返回|239|3.86|1/217|0/209|1|\n\n返回结果与E399的398两顺序对照方向一致，支持绘制和返回改造带来的收益。本轮399仍有一次根窗口迟呈和一次显示帧丢弃，不能沿用398两组均为零的表述。当前数据来自一个代表性入口；其他入口的真实操作和视觉覆盖继续按覆盖矩阵列出的版本及素材判断。\n\n## 进入迟呈的时间边界\n\n399的19条根窗口迟呈中，14条落在进入窗口后100ms，13条记录的实际开始时间已经越过对应expected frame的预期完成时间；357对应为13/23和10/23。两版这些迟呈记录的实际持续时间都短于expected记录的13.667ms预算。它们表明单纯继续压缩这段窗口的绘制耗时，未必能消除全部超时，后续需要追查帧到达根窗口之前的调度及提交过程。\n\n399迟呈帧的平均超时为11.68ms，高于357的6.93ms。迟呈数量降低与单次超时加重同时存在，原始反例全部保留在late-details.json和late-start-boundary.json。此处只比较FrameTimeline边界；当前采集配置没有sched和thread_state记录，无法据此区分CPU抢占、线程阻塞、GPU等待或平台消息处理的具体责任。下一次定向采集应增加线程调度证据，避免再重复相同配置的总量对照。\n\n## 分析校验与资源收尾\n\n返回窗口分析器首次与历史结果对比失败，原因是重建脚本用了8.33ms阈值和额外指标，且漏了navigationCallbackUs字段。修正为原有统计字段后，E399两顺序四组、共40个历史返回窗口的时间及指标逐项完全一致，再用于本轮分析。新结果按原始数据保留，历史文件保持原样。\n\n399十轮结束后，同一进程中的11个导航快照（含预热）图片全部释放，详情状态实例数为0；采样没有请求GC。这是导航快照所有权的检查结果，长时间进程内存行为仍需另外观察。\n\n正常399恢复后的设备base.apk SHA为d851e1c7dc0bda0e1a61e57ab4d82d1c07cff9089135792d86a848c012b944a6；357-for399回退SHA为22efd086b94161fd88964f60dcd9a051bf29a65e2dbfd2411ae7398a45804c49。新进程实际官方库映射已验证，13项设置一致。手机回桌面，自有会话NONE、官方PAUSED，无录屏、Perfetto或ADB转发，私有VM端点已删除。\n\n结束后按明确清单删除10处Python字节码缓存，逻辑量1027433字节；根盘可用空间快照未增加，不能把逻辑删除量当作实际回收量。根盘仍约123.63GiB、数据盘189.48GiB可用，四处构建缓存保持清空。原始trace、源码、交付包和回退包保留；完整目标继续，4K准确定位等待、真实URL过期触发及缺数据入口仍在矩阵中。\n"
     }
   ],
   "current_preload_validation": {
@@ -6330,7 +6340,104 @@
       "limit": "200ms calibrated windows,397 then357, no crossover; generated/root/display frames distinguished from physicalFPS"
     },
     "official_navigation_lifecycle": "E398: official9.14 real A/B/A three rounds, six MediaCodec replacements while same A Activity resumes. Actual720p AV1; Java share/refcount/release checked against identical APK dex. No evidence for resident ancestor hardware decoder in this path.",
-    "final_resources": "E400: same process after rapid+nested,35 VideoEntrySnapshot images all released and0 detail states; no forced GC.13 settings unchanged; HOME,ownedNONE/officialPAUSED,no recording/forward/private endpoints.",
-    "runtime_motion_validation": "E401: idle/fading existing list obeys newly disabled preference; old2 fail,new43 pass; partial/offscreen/unpainted/removed source cases added.399 default-settings playback smoke,13settings unchanged; handset setting-toggle visual test not added. E402: handset UI switches default native→noTransition(10), same mounted home refresh scene changes;731 samples opacity1/outgoingfalse;3 official playback entries and backs,1555frames/31sheets reviewed. Initial loading black remains. Full setting/video restore and fresh13keys including absence verified."
+    "final_resources": "E403:399 same-process11 snapshots including warmup, all images released;0 detail states; no requested GC. Restored normal399 APK SHA/fresh official runtime verified,13 settings including absence unchanged; HOME,ownedNONE/officialPAUSED,no capture/forward/private endpoints. Root123.63GiB/data189.48GiB free.",
+    "runtime_motion_validation": "E401: idle/fading existing list obeys newly disabled preference; old2 fail,new43 pass; partial/offscreen/unpainted/removed source cases added.399 default-settings playback smoke,13settings unchanged; handset setting-toggle visual test not added. E402: handset UI switches default native→noTransition(10), same mounted home refresh scene changes;731 samples opacity1/outgoingfalse;3 official playback entries and backs,1555frames/31sheets reviewed. Initial loading black remains. Full setting/video restore and fresh13keys including absence verified.",
+    "performance399": {
+      "evidence": "E403",
+      "candidate": 399,
+      "baseline": 357,
+      "rounds_each_direction": 10,
+      "order": [
+        399,
+        357
+      ],
+      "rows": [
+        {
+          "version": 357,
+          "direction": "enter",
+          "generatedFrames": 156,
+          "rasterMeanMs": 6.580649425287356,
+          "rasterSamples": 174,
+          "rootFrames": 95,
+          "rootLate": 23,
+          "displayFrames": 160,
+          "displayLate": 5,
+          "displayDropped": 8,
+          "clockOffsetNs": -156,
+          "clockSpreadNs": 52,
+          "traceErrors": [],
+          "actualTracks": [
+            "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+            "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+          ],
+          "nativeFirstFrames": 10
+        },
+        {
+          "version": 357,
+          "direction": "return",
+          "generatedFrames": 194,
+          "rasterMeanMs": 8.786548223350254,
+          "rasterSamples": 197,
+          "rootFrames": 129,
+          "rootLate": 9,
+          "displayFrames": 152,
+          "displayLate": 0,
+          "displayDropped": 3,
+          "clockOffsetNs": -156,
+          "clockSpreadNs": 52,
+          "traceErrors": [],
+          "actualTracks": [
+            "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+            "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+          ],
+          "nativeFirstFrames": 10
+        },
+        {
+          "version": 399,
+          "direction": "enter",
+          "generatedFrames": 173,
+          "rasterMeanMs": 3.9078250000000003,
+          "rasterSamples": 200,
+          "rootFrames": 114,
+          "rootLate": 19,
+          "displayFrames": 155,
+          "displayLate": 1,
+          "displayDropped": 6,
+          "clockOffsetNs": -156,
+          "clockSpreadNs": 0,
+          "traceErrors": [],
+          "actualTracks": [
+            "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+            "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+          ],
+          "nativeFirstFrames": 10
+        },
+        {
+          "version": 399,
+          "direction": "return",
+          "generatedFrames": 239,
+          "rasterMeanMs": 3.8625481171548115,
+          "rasterSamples": 239,
+          "rootFrames": 217,
+          "rootLate": 1,
+          "displayFrames": 209,
+          "displayLate": 0,
+          "displayDropped": 1,
+          "clockOffsetNs": -156,
+          "clockSpreadNs": 0,
+          "traceErrors": [],
+          "actualTracks": [
+            "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+            "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+          ],
+          "nativeFirstFrames": 10
+        }
+      ],
+      "entry_late_mean_ms": {
+        "357": 6.925975086956521,
+        "399": 11.676676315789473
+      },
+      "scope": "200ms calibrated generated/root/display windows; no screen recording or CPU scheduling events; physical FPS not measured"
+    }
   }
 }
