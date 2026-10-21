@@ -1650,6 +1650,24 @@
         "validation/play_url_prefetch_test.dart"
       ],
       "validation": "E388"
+    },
+    {
+      "commit": "a6f4f029d7a30f9dc034d614407fd15b6cfac469",
+      "title": "fix(player): retain fitted frames across same-page media changes",
+      "source_candidate": 396,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialVideoFrames.java",
+        "lib/pages/video/controller.dart",
+        "lib/pages/video/introduction/local/controller.dart",
+        "lib/pages/video/introduction/pgc/controller.dart",
+        "lib/pages/video/introduction/ugc/controller.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "lib/plugin/pl_player/widgets/official_video.dart",
+        "validation/official_video_test.dart",
+        "validation/video_frame_retention_test.py",
+        "validation/video_reset_handoff_test.py"
+      ],
+      "validation": "E389"
     }
   ]
 }
