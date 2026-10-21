@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-22T02:41:59+08:00",
+  "as_of": "2026-10-22T03:14:24+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6186,6 +6186,16 @@
       "public_text_sha256": "1e73490c9a0ea71aa92781521b68288e31d5adac1e7f918f7e489db53b55aa2e",
       "redacted": false,
       "text": "# 片尾画质切换与返回播放源修复\n\n401针对400已复现的片尾切档问题增加了完成态处理，并保留重新播放所需的最新音视频地址。产品提交为`e6eef9c`和`85925ec`。自动回归与静态检查已通过；最终构建用时131.7秒，已覆盖安装小米14，安装整包与本地SHA一致，重新启动后实际运行库核验通过。本轮真机片尾切档、重播、普通手动及自动切档、推荐页返回均通过，范围如下。\n\n## 故障机制与官方参考\n\nE407中，片尾平滑切档将切换点计算到总时长之后，底层发出开始事件，却一直缺少成功或失败终态。重播时又出现画质回调和Dart保存源不一致。这条路径需要在播放器完成态处分流，才能避免继续等待未来切点。\n\n本轮沿官方9.14.0的`IPlayerCoreService.switchQuality`重新检查调用者，在原始DEX指令中找到四个调用类，再沿播放器核心的质量控制器追到三个上层入口。`QualityController.java`对应的A.c根据当前资源、目标档与内核能力区分平滑切档、资源重开和无需切换；`PCSFacadeImpl`的重开回调调用`setMediaResource`，实际画质回调更新已解析档位。JADX还原结果与`quality-callers.json`、`precondition-callers.json`所索引的原始指令相互核对，保留混淆类名以便追溯。\n\n这条调用链确认了官方同时保留平滑切档和资源重开机制。切档前回调仅发送质量变化事件，现有静态证据仍未确认官方业务层在EOF时的具体分流策略。401采用的是对已复现故障的宿主适配：已完成视频重开到片头并保持暂停，由用户继续播放；普通暂停及播放中切档仍使用原有平滑路径。\n\n## 状态与资源处理\n\nOfficialPlayer在完成事件到达时结束尚未完成的画质请求。控制器只在页面请求、账号、播放器实例和原始播放源仍匹配时执行重开，页面已离开或资源已替换则保持现有取消行为。选择自动画质同样经过这些检查，完成后的界面状态以加载结果为准。\n\n扩展测试又发现重开路径会从旧的播放接口响应重建地址。即使播放器先前已经接受刷新后的资源，重开仍可能丢失新音频地址和其它画质的备用地址。`85925ec`在适用的片尾分支把当前完整NetworkSource及目标选择传入初始化；加载成功后，再依据源对象身份写回页面的已确认资源。这样重新播放和后续导航返回使用同一份画质列表与音视频地址。刷新过程中资源再次被替换时，既有身份检查会拒绝旧结果。\n\n## 自动验证\n\n测试覆盖普通暂停、已完成、切档过程中完成、期间资源被替换四种情形，每种分别选择手动画质和自动画质。测试保留真实VideoDetailController.playerInit与返回源构造，只替换底层播放器调用。旧代码在四个EOF用例中丢失刷新地址；修复后八项通过，并检查重新播放的位置、暂停状态、完整梯度和返回时使用的地址。\n\n最终回归包括`video_quality_recovery_test.dart`、`official_player_test.dart`、`seek_display_test.dart`和`official_seek_test.dart`，合计124项通过；四个相关文件静态检查通过，既有生产返回源检查通过。日志分别为`fresh-source-baseline.log`、`fresh-source-after.log`、`final-regression-corrected.log`、`final-analyze.log`和`final-return-source.log`。\n\n本轮保留两类工具错误：首次扩展测试遗漏初始化isVertical，修正测试环境后才得到有效的地址丢失反例；一次回归命令包含不存在的测试文件，随后按实际文件列表重新执行完整四文件回归。工具错误没有计为产品回归结果。\n\n## 构建与回退产物\n\n正常包为`artifacts/piliplus-transition401-20261022/piliplus-transition401-arm64.apk`，SHA256为`942883303662145a3a6bab27475a313a648a955af40cc6479fe7eec2d9e745d1`。源码85925ec，官方运行库启用，profile/ARM64，安装号401；包名与既有开发版相同，签名及内嵌资源逐项核验通过。\n\n357回退包为`artifacts/piliplus-rollback357-for401-20261022/piliplus-rollback357-for401-arm64.apk`，SHA256为`7bd0dabf1629020a7e34abbd94cb622356174f65c077c62a5d3599c349432650`。与原始357逐项比较，仅AndroidManifest.xml中的安装号改为401；沿用已有同签名覆盖回退机制。本轮没有再次降级手机。\n\n构建完成并确认保留产物后，已停止Gradle，清理四处构建输出、Gradle transforms及临时DEX，数据盘回收约5.67GiB。根盘剩余123.53GiB，数据盘剩余187.99GiB。初次清理命令的进程检查误匹配自身shell文本，尚未删除文件即停止；改成独立脚本后重新核实进程并完成清理。\n\n## 小米14验证结果\n\n使用BV1VPBYBVEhy、cid34986329628，实际1080p AVC与AAC 48kHz双声道、扬声器输出。等待1323.946秒真实播放完成后，在菜单将112切至80；新版回到0秒并保持暂停，控制请求已经结束且uncertain=false。实际播放按钮重播后，位置推进到5.320秒，保存源选择80。原生日志显示片尾旧实例结束并重建，此时没有发起超出片尾的平滑切档请求。\n\n继续通过真实菜单选择112、自动画质、80；采样位置依次为28.147、51.018、73.882秒。两次手动切档分别收到匹配的state=1终态，自动模式已保存在网络源。随后点击推荐视频BV1Y8MczcE4G并返回，原视频恢复到83.210秒，完整播放配置与离开前相等，页面确认资源与当前源一致。推荐视频本身沿已有历史进度播放；本轮没有清除观看历史。\n\n三个视觉窗口覆盖片尾重开、推荐进入和返回，共8张联系表397个录制帧，已全部审阅。片尾菜单退出后由最后画面过渡到片头预览；推荐卡片等比展开，列表和视频完成交接；返回保持原列表与画面区域。所审窗口未见非等比拉伸、整窗黑闪或旧页残留。返回后仍有约一秒的留帧等待再恢复运动，继续作为恢复播放体验的改进项。录屏时间叠层用于定位视觉窗口，本轮没有重新测量物理呈现帧率。\n\n收尾读取到1个导航快照，其图片已释放，详情页面状态实例数为0。完整setting/video通过应用导入恢复，重启后的13项键值与存在状态相同；手机已回桌面，自有播放NONE、官方PAUSED，录屏、采集、转发及私有连接和设置快照均已清理。401未上传云盘，夸克仍为用户上次要求的400。\n\n## 验证边界与后续\n\n本轮证明了单条长视频的已完成切档、重播和一次A→B→A返回链路；切档在途遇EOF及刷新地址保留由自动测试覆盖，真实地址自然过期仍待端到端采样。E406中uncertain=false的原始差异没有在本轮重现，保留独立追踪。官方业务层EOF策略、4K长GOP返回等待、缺数据入口及其他机型仍按当前矩阵记录。既有全入口、五轮多层、快速30轮和357呈现对照继续引用各自版本证据。\n"
+    },
+    {
+      "id": "E409",
+      "source_ref": "execution/20261022-return-stages401/RESULTS-PARTIAL.md",
+      "source_sha256": "1f157e9b5b2e665574a2e18ae64b41834fd2f9b2f0c4a9cfec8fe875a7412f0c",
+      "source_bytes": 7733,
+      "title": "返回播放的定位与输出等待",
+      "public_text_sha256": "1f157e9b5b2e665574a2e18ae64b41834fd2f9b2f0c4a9cfec8fe875a7412f0c",
+      "redacted": false,
+      "text": "# 返回播放的定位与输出等待\n\n本轮复用小米14上397、400、401的21次导航返回日志，确认返回等待包含两个阶段：从关键帧解码到断点，以及断点画面已经提交后的输出等待。后一个阶段与音频起播位置早于画面、音频时钟尚未追上画面有关。官方9.14.0同包的两条播放路径采用不同的定位协调方式，值得据此做受控验证。产品源码及手机安装保持401；本轮完成离线分析，尚未加入播放行为修改。\n\n## 样本与测量方法\n\n样本来自E392的397五轮多层导航（10次返回）、E406的400五轮多层导航（10次返回），以及E408的401推荐页返回（1次）。设备均为小米14，实际后端为官方新内核，音频为AAC 48kHz双声道、扬声器输出；视频包含4K60 AV1与1080p AVC。音频输出日志为AudioEngine/AudioTrack，首次启动时记录的latency均为269ms。该值是软件查询结果，物理扬声器延迟仍需独立测量。\n\n`extract.py`按真实返回事件的设备时间戳寻找新播放器的seek，再绑定播放器编号和MediaCodec编号。输入到各阶段的时间差使用同一设备epoch日志；媒体PTS只用于比较音视频内容位置。准确定位回调可能比对应视频输出晚到，因此目标画面按PTS匹配。首次提取增加严格检查后，在397/player5发现回调晚于目标画面14ms；已经修正，避免把下一帧误当目标首帧。原始日志保持原样。\n\n`stages.json`保存21个样本的原始证据行、音频起点、准确定位状态和队列水位；`summarize.py`含精确样本断言，可从原日志重新得到统计。`stages-audio.json`是同一份完整结果，保留前轮使用的文件名。\n\n|指标|结果|\n|---|---|\n|目标视频帧与首个音频PTS之差|0.188–431.355ms，均值148.770ms|\n|目标视频帧开始后前四个输出间隔中的最大值|235–730ms，均值416.905ms|\n|视频定位完成时音频仍在定位|16/21次|\n|能取得同次缓冲结束队列水位|18/21次；其余3次缺少可归属记录|\n|这18次的最小队列时长|视频2298ms，音频3583ms|\n\n两组时间的相关系数为0.9876，线性拟合斜率约1.096、截距约254ms；“输出间隔减去PTS差与269ms”的残差为−39.855至54ms。这是已有样本的描述性关系；线程调度、音频启动和视频帧周期也参与实际间隔，尚无单变量干预结果。\n\n## 401的实际返回过程\n\nE408的返回A发生在设备epoch 1792607709.6346257，目标位置77.850秒。旧播放器暂停结束约在点击后146ms，释放结束约327ms；新播放器准备约429ms，发出seek约433ms，解码首帧约578ms，准确定位完成约691ms。定位从75秒关键帧推进到77.867秒，解码追赶约111–114ms。\n\n77.867和77.900秒两帧先后提交，后续77.933秒帧相隔约325ms；MediaCodec自身日志的timediff记为326ms，两个时钟采样口径保留各自数值。音频首个PTS为77.802645秒，比目标视频帧早64.355ms。缓冲结束时已有16.056秒视频与17.194秒音频包。E408录像中的约一秒留帧等待，由播放器生命周期、定位以及随后输出等待共同组成。\n\n400/player9更明显：目标932.822秒，准确视频帧932.837秒。视频定位结束时音频仍在932.480秒，首个实际音频锚点为932.501312秒，早335.688ms；随后视频出现600ms输出间隔。这支持继续检查定位结束条件及音频起点，单纯扩大预载难以解释这一段现象。\n\n## 官方新内核的定位结束条件\n\n锁定输入为`execution/20261011-xiaomi14/official914/native/libijk.so`，SHA256 `d3971ffa09006581cf612f4d803fc8fd1677fe687f3712ae6d64953e55db5bc2`。Ghidra项目基址为0x100000，以下均使用ELF地址。\n\n`AccurateSeekingSync`位于0x148484。它分别保存video、audio、subtitle的定位状态，另外选择一路作为indicator。0x1481c8设置indicator；准备阶段调用者0x11bb10根据视频轨道是否存在选择该状态，本轮运行日志明确记录`AccurateSeekIndicator : video`。\n\n当当前帧PTS或帧末位置达到目标时，本路结束定位。若结束的是indicator，0x148848的比较通过，0x148860调用`ResetAllSeekLocked`（0x148be8）；后者在0x148d20、0x148d28、0x148d30依次重置三路状态。完成回调随后发出。已记录的16次样本在重置前，音频状态仍为`is_accurate_seeking:true`，位置尚未到目标；重置后从较早音频继续供数。\n\n`GetIndicatorAccurateSeekLocked`的Ghidra伪代码错误显示为void返回。0x148110从对象+0x10读取指针到x0，0x14816c返回；为空时使用对象+0x18的视频状态。这里以指令确认返回值，未直接依赖伪代码类型。\n\n视频调度函数0x149974通过0x13d0dc读取主时钟。当画面时间领先主时钟时，0x14b470–0x14b4b0按差值安排5–100ms的下一次调度，持续等待时钟推进。这解释了已有目标首帧之后仍可出现较长输出间隔。269ms并非该函数里的固定等待常量，来自音频链路当时报告的延迟；要缩短等待，需要先验证音频起点与时钟建立过程。\n\n## 同包另一条播放路径的参照\n\n官方APP既有实测常走`libijkplayer.so`的旧SDL路径，本宿主使用`libijk.so`的新AudioEngine路径。这里比较的是同一9.14.0 APK内的两种实现，版本年代本身不是归因依据。\n\n旧路径的`audio_thread`（0x443c4）在送出音频帧前调用`do_accurate_seeking`（0x46838）。0x44488调用后，返回非零便释放当前帧并继续解码。`do_accurate_seeking`在0x4697c–0x46984比较本路PTS和主定位流的当前位置，落后则继续丢弃；追上但主流未完成时，通过10ms条件等待继续协调。完成的一路会通知另一侧，再检查对方是否结束；0x46a8c–0x46a94使用50ms条件等待，0x46a3c设置两秒上限，取消与serial变化也能退出。\n\n因此，旧路径具有双路定位协调，新路径则允许indicator先结束后统一清除定位。相关伪代码与指令已同时导出。旧路径是否在当前官方首页返回样本中启用了准确定位、具体起播差值是多少，仍缺同条件动态证据；已有E398的解码器重建记录只能证明生命周期。\n\n## 后续验证与改动边界\n\n下一步优先比较同一媒体、同一断点下两条路径的首个音频PTS、准确视频PTS、定位耗时和连续输出起点。先在隔离宿主或自有诊断入口确认双路协调是否缩短总恢复时间，并覆盖取消、serial变化、EOF和超时，再决定是否适配到当前桥接。双路等待可能把耗时从输出阶段挪到定位阶段，也可能因线程或队列关系形成额外等待，收益须看点击到连续播放的总耗时。\n\n现有证据不足以支持删除122以来的音频延迟处理，也不足以保证改定位完成条件后声音仍然准确。当前保持单一媒体时钟、既有同步适配和首帧覆盖行为。自然URL过期、缺数据入口、其他机型及完整goal的剩余项继续保留。\n\n## 复现与归档\n\n在项目根目录运行：\n\n```bash\npython3 execution/20261022-return-stages401/extract.py\npython3 execution/20261022-return-stages401/summarize.py\n```\n\nGhidra使用已有`execution/20261010-timbre/ghidra-tool/support/analyzeHeadless`，读取`execution/20261012-dolby-online/ghidra/dolby914`，以`-readOnly -noanalysis`导出。每次命令的目标程序、参数和输出记录在`ghidra-*.log`；采用既有`ExportContaining.java`。本轮工具索引声称Ghidra未安装，与实际工具不符，按已验证工具执行。所有分析写入数据盘，未生成APK或采集缓存，未操作手机或新增云盘上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -6549,6 +6559,18 @@
       ],
       "settings_restored": true,
       "remaining": "About one-second retained-frame wait; actual naturally expired URL, other-device and missing-data scenarios remain unverified"
+    },
+    "return_stages401": {
+      "source": "E409",
+      "samples": 21,
+      "audio_still_seeking_at_video_completion": 16,
+      "native_output_gap_ms": [
+        235,
+        730
+      ],
+      "official_reference": "Same9.14 libijk indicator reset versus libijkplayer bidirectional accurate-seek coordination; instruction checked",
+      "product_changed": false,
+      "remaining": "Controlled same-media comparison; no physical output or causal intervention result"
     }
   }
 }
