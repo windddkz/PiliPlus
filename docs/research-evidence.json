@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-21T20:50:43+08:00",
+  "as_of": "2026-10-21T21:28:18+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6096,6 +6096,16 @@
       "public_text_sha256": "decabd9cf3297022aa7c4a27a4e08c566c12c6198be2e218a0c7c6b5131c4e12",
       "redacted": false,
       "text": "# 357与398双顺序转场呈现对照\n\n在小米14上完成两组顺序相反的对照，每组两版各十次进入和十次返回。398的平均绘制耗时在两组中均明显降低，返回的根窗口迟呈均为0；进入的迟呈表现有波动，尚未形成稳定优势。数据支持保留当前绘制与返回改造，同时继续核查进入阶段的呈现调度。\n\n## 测量条件\n\n同一账号、Wi-Fi、原显示设置，UP20763118站内搜索gtx980，实际点击BV1VPBYBVEhy。两版ARM64/profile，各预热一轮；采样期间同时采Perfetto与Dart时间线，关闭录屏。第一组398→357，第二组357→398；每次切换使用已有同签名同安装号包，保持用户数据，最终恢复正常398。13项设置及其键存在状态逐项相同，四组前后Thermal Status均为0；温度列表含缓存值，未作精确持续温控证据。\n\n进入窗口取触摸分发后的首个Flutter Frame，返回窗口取navigation响应后的首个Frame，各统计200毫秒。clock_snapshot的MONOTONIC偏差已校准，四组偏差范围为0至105纳秒，trace error计数均为空。Frame表示Flutter生成事件，raster是实际绘制区间，根窗口与显示合成使用各自FrameTimeline，屏幕物理扫描帧率仍属另一层测量。\n\n## 两组结果\n\n|顺序|版本|方向|生成Frame|平均raster ms|根窗口迟呈/总数|显示迟呈/总数|显示丢弃|\n|---|---:|---|---:|---:|---|---|---:|\n|398→357|357|进入|159|7.05|20/94|0/161|7|\n|398→357|357|返回|181|9.44|8/120|0/150|0|\n|398→357|398|进入|172|3.93|26/100|9/147|7|\n|398→357|398|返回|238|3.87|0/218|0/211|0|\n|357→398|357|进入|151|6.88|23/86|5/146|8|\n|357→398|357|返回|190|8.94|9/126|1/153|3|\n|357→398|398|进入|167|3.93|22/108|1/146|5|\n|357→398|398|返回|237|3.93|0/216|0/205|0|\n\n第一组进入中，398根窗口迟呈26/100，高于357的20/94；显示合成还有9条Unknown Jank迟呈，而357为0。因此保留首组反例，并追加一次反向顺序采样。第二组398根窗口迟呈22/108、显示迟呈1，357分别23/86和5；两组都显示398绘制更快，进入迟呈却随批次变化。第一组逐帧对应expected timeline的记录保存于late-details.json，其中398多数迟呈落在窗口后100毫秒，精确调度根因仍需进一步分析。\n\n返回的改善在两组中一致：357平均raster为9.44/8.94毫秒，根窗口迟呈8/9；398为3.87/3.93毫秒，根窗口迟呈均0，显示合成迟呈和丢弃也均0。上述结论限定这条代表性入口与当前设备。录制视觉验收继续引用E392、E394至E396所列素材和窗口，本轮性能trace没有用于宣称每个视频的视觉验收通过。\n\n## 实际播放轨道核验\n\n四组各十次原生首帧回调，后台实际为官方graph播放器。逐个播放实例的VideoInfo均指向cid34986329628的30112.m4s文件，实际1920×1080 AVC 30fps、AAC48kHz双声道；actual-track-files.json保留逐实例路径证据。媒体位置随操作自然推进，网络时刻、缓存和播放画面并非完全固定。\n\n第一组357最后一个实际实例报告的视频码率为5.67857Mbps，其余为10.3327Mbps。最初按整份日志聚合的轨道一致性断言失败；改按前台实例筛选后该差异仍在，因此撤回“后台预载混入”的初步解释。此实例的实际媒体文件、所选112档、尺寸和编码与其余相同，报告码率变化原因保持未知。原始值完整保留，没有通过去掉该样本改善结果。\n\n## 资源与最终身份\n\n最后一组十次返回后，在同一398进程中读取Dart对象：共11个VideoEntrySnapshot（含预热），图片字段全部已释放；_VideoDetailPageVState实例数为0。采样没有请求GC，范围限于导航快照所有权，完整进程内存泄漏仍需要长时间观测。尝试run-as读取缓存磁盘占用被系统拒绝，因为profile包不可调试；该步骤没有产生可用占用结果，也未改变应用权限。\n\n两批均恢复正常398并核验设备base.apk SHA：e8d0bc8bd715372358a1d7fb4ef48e4d82164ce8149f8d984b05d79d58288eda。357-for398回退SHA为1afd6fa298d4f241d66c6cbbf3aae10e4de2caaa5d3ba59648251a2af350c9dd；13项设置保持。最终再次启动fresh进程，核验实际官方库映射，暂停并返回桌面。采集与转发已结束，VM端点和UI中转文件已清；原始trace放在数据盘，本轮没有重构建或云盘上传。\n\n## 后续验收\n\n完整目标仍active。398修复了播放状态触发竖屏窗口展开，已有三轮竖屏多层录像通过；需要补足当前候选的剩余多层轮次和快速点击返回，以覆盖修复后的最终行为。进入迟呈、4K准确定位阶段供数、真实资源过期路径继续保留为待查项；缺账号数据入口和其他机型的覆盖范围沿入口矩阵标注。\n"
+    },
+    {
+      "id": "E400",
+      "source_ref": "execution/20261021-final398/RESULTS.md",
+      "source_sha256": "73091f1b1c8ceac8a1227d3e58c77c745039bd54358e008ed06ebc82abc533a4",
+      "source_bytes": 3794,
+      "title": "398快速取消与竖屏多层回归",
+      "public_text_sha256": "73091f1b1c8ceac8a1227d3e58c77c745039bd54358e008ed06ebc82abc533a4",
+      "redacted": false,
+      "text": "# 398快速取消与竖屏多层回归\n\n398在小米14上补完30轮首页快速进入返回，以及两轮竖屏A→B→C→B→A。快速录像全部2745帧、竖屏八个转场窗口1341帧均已审阅，所列窗口未见非等比拉伸、旧整页闪回、空黑底交接或返回时窗口自动撑大。产品代码保持e29c66a，本轮只增加验证证据。\n\n## 快速进入与取消\n\n从首页四个卡片位置轮换点击，每次点击后等待20、60或120毫秒再发送系统返回，共30轮、60次操作。实际ADB输入包含自身分发开销，因此这些等待参数不等于用户触摸间隔。录像可见30次进入/退出过程；中间轮次没有逐个读取视频身份，也没有要求每次取消前都完成准备。\n\n整个录制序列按0.8秒分段，共41张联系表2745帧，无抽帧遗漏。加载时可见骨架占位，最后一次正常打开后，封面渐隐并出现连续视频画面。最后读取BV1gV7Y6sEPB，官方后端、1920×1080、位置6.861秒、playing=true且无回退。rapid398-thirty/actions.json、state.json及visual-review/reviewed-complete.json记录具体范围；录像结果用于取消与交接验收，物理帧率另行测量。\n\n## 竖屏多层返回\n\n本轮A为BV1vwh769Eqq，B为BV1bee26KEdz，C为实际推荐卡片BV1PxpC6REjM。三者均1080×1920 AV1/AAC44.1kHz双声道，由官方后端通过扬声器播放。A开始约325.936秒，第二轮返回约352.774秒；B两轮进入约136.111/153.446秒，返回约147.478/164.717秒，视频身份和断点继续检查通过。\n\n四次返回均在输入前达到后台READY，随后OPEN retained=true并完成DETACHED error=0。输入标记至原生首帧回调为529.0、879.7、965.9、653.1毫秒；原生回调可能为预览，沿E397与实际揭示分开解释。八个完整转场窗口共24张联系表1341帧，原比例、播放区域和列表位置保持，进入时横向卡片封面与竖屏视频按各自比例渐变交接。其余录像时段作为原始记录保留，未计入逐帧验收范围。\n\n与E396的三轮合计，最终398完成五轮竖屏三层导航、十次返回接管；总计20个转场窗口、62张联系表3533录制帧已审。前组三轮C为BV1AiSCBHE7C，本轮C为另一条推荐，两组素材差异保留。\n\n## 资源释放与工具边界\n\n本轮快速和多层操作在同一进程内完成。最后退出详情页后读取35个VideoEntrySnapshot，其图片字段全部为空，_VideoDetailPageVState实例数为0；检查未强制GC，结论覆盖导航图片所有权。13项设置的值和键存在状态与开始前一致，手机已回桌面，自有媒体NONE、官方PAUSED，录屏、日志采集与转发结束，临时VM端点和UI文件删除。\n\n两次竖屏预检分别遇到准备中和暂停态，均在推荐点击前停止。恢复前台和发送播放命令没有直接当作播放成功；最终通过即时UI树定位播放按钮，并独立核验playing=true后才开始两轮。未声明的深链协议、隐藏控件旧坐标以及一次前置断言失败后的脚本不存在错误均记在tool-notes.txt，失败目录保留。\n\n清理按明确路径删除已结束性能分析的Python字节码，共1021379字节；磁盘快照未测出可用空间增量，未计作新的根盘释放。根盘可用132791877632字节，数据盘204282552320字节。398与357-for398最终签名APK的SHA再次一致，源码、原始输入、有效证据和交付产物保留。\n\n## 当前缺口\n\n最终398已有两顺序各十进十返性能对照（E399），绘制与返回呈现改善一致，进入迟呈仍有批次波动。4K返回准确定位阶段的供数等待、真实URL过期触发和缺数据入口继续保留。当前完整goal仍在进行，本轮未构建新APK或上传云盘。\n"
     }
   ],
   "current_preload_validation": {
@@ -6138,18 +6148,18 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E396",
+    "evidence": "E400",
     "version": 398,
     "source_commit": "e29c66a8f3073fabcce3306863630306f3d1f36a",
     "normal_apk_sha256": "e8d0bc8bd715372358a1d7fb4ef48e4d82164ce8149f8d984b05d79d58288eda",
-    "status": "partial; portrait return expansion fixed and three nested rounds fully reviewed; complete goal active",
+    "status": "partial;398 five portrait nested rounds and rapid30 fully reviewed; baseline357 crossover performance complete; full goal active",
     "scope": "E392:124 regressions,5-file analysis;10 actual return handoffs and20 visual windows/66 sheets/3788 frames. Real expired-URL trigger remains untested. Prior evidence retained.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Complete current398 rapid30 and two extra portrait nested rounds; investigate entry presentation variability,4K accurate-seek supply and real expired-source refresh. Data-dependent entries remain untested.",
+    "next": "Investigate entry presentation variability,4K accurate-seek supply and real expired-source refresh; audit remaining shared-boundary coverage. Data-dependent entries remain untested.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "final_performance_comparison": {
       "evidence": "E399",
@@ -6256,12 +6266,12 @@
     "rollback_apk_sha256": "1afd6fa298d4f241d66c6cbbf3aae10e4de2caaa5d3ba59648251a2af350c9dd",
     "cold_part_persistence": "E388:12485df; account-scoped128 rows/20min Hive snapshot; serialized5s/pause/dispose/completion flush; history-paused rows excluded. P2/P1/P2 restart restores126130/36070/171497ms and continues; actual AV1/AAC44.1k speaker. Long-term/server ordering remains unverified.",
     "search_result_entries": "E390:396 history search and favorite search,3 enter/return rounds each;6 OPEN retained/DETACHED handoffs,2092 event-window frames reviewed; resume and result list retained, sampled snapshot images released. Route output policy prediction only.",
-    "rapid_visual_review": "E390:392 all42 sheets2701 recording frames reviewed,30 tap/back pairs plus final playback; no stretch/stale whole-page flash/navigation deadlock observed. Two Harry Potter dark regions consistent with independently decoded AV1 source opening; exact old callback/frame alignment unavailable.",
+    "rapid_visual_review": "E400:398 thirty rapid tap/back pairs and final playback; all41 sheets2745 recorded frames reviewed. No nonuniform stretch,stale whole-page flash,empty black handoff or navigation deadlock observed. Intermediate video IDs not individually read; final BV1gV7Y6sEPB official backend playing.",
     "nested396": "E391:396 five A/B/C/B/A rounds,10 background READY/OPEN retained/DETACHED handoffs;77 sheets4170 frames fully reviewed. Long-position supplemental round has B hit/A miss despite A READY;same token+position,different audio host and media key;16 sheets910 frames fully reviewed. No black/stretch/stale whole-page flash in listed windows;retained-image waits remain. Refresh/cache synchronization is a code gap;exact real failure trigger remains unverified.",
     "return_source_consistency": "E392:page-owned preparation shares networkSource with playback; account/cancellation guards; token retained on refresh. Ten returns ready before back and detached; two4K native callback waits1443.9/1623.8ms.",
     "additional_397_entry_validation": "E394: hot/weekly/precious3 each,69 sheets3981 frames all reviewed; actual backend, correct identity/progress/return. Hot3 background handoffs; weekly/precious6 foreground prepares. Weekly black matched independent same-track source. Later empty;13 preference keys and presence restored.",
     "remaining_397_entry_validation": "E395: favorite/member-home/member-series/global-search3 each;24 windows67 sheets3788 frames fully reviewed;12 retained opens and background detachments, continuous resume and original lists. Portrait favorite geometry stable; search color bars matched independent same-track decode.13 settings unchanged; scoped cleanup complete. Full goal remains active.",
-    "portrait_return_validation": "E396:397 visual failure preserved; old condition fails four visible-player cases.398 passes35 tests and3-file analysis;3 portrait A/B/C/B/A rounds,6 ready-before-back retained handoffs;12 windows38 sheets2192 frames fully reviewed.13 settings unchanged.375 zone first-entry tail375frames reviewed.",
+    "portrait_return_validation": "E396:397 visual failure preserved; old condition fails four visible-player cases.398 passes35 tests and3-file analysis;3 portrait A/B/C/B/A rounds,6 ready-before-back retained handoffs;12 windows38 sheets2192 frames fully reviewed.13 settings unchanged.375 zone first-entry tail375frames reviewed. E400 adds2 rounds/4 retained handoffs/8 windows24 sheets1341 frames;398 total5 rounds/10 returns/20 windows62 sheets3533 frames,all reviewed. Extra C=BV1PxpC6REjM; A/B unchanged.",
     "return_wait_investigation": "E397:397 ten returns decomposed by device epoch/player ID. Three4K decode-to-accurate intervals827/885/1061ms with media spans2867/3317/4017ms. Raw first-video callbacks may be previews. Official old-player operating-rate/priority path verified;8 original ARM64 formula cases. Xiaomi14 isolated local4K60 AV1 four modes x6 measured trials plus4 warmups, all30 frames. Means209-212ms; no stable gain,398 unchanged. Supply blocking and actual long-GOP player lifecycle remain open.",
     "prior_performance_comparison_397": {
       "evidence": "E393",
@@ -6299,6 +6309,7 @@
       ],
       "limit": "200ms calibrated windows,397 then357, no crossover; generated/root/display frames distinguished from physicalFPS"
     },
-    "official_navigation_lifecycle": "E398: official9.14 real A/B/A three rounds, six MediaCodec replacements while same A Activity resumes. Actual720p AV1; Java share/refcount/release checked against identical APK dex. No evidence for resident ancestor hardware decoder in this path."
+    "official_navigation_lifecycle": "E398: official9.14 real A/B/A three rounds, six MediaCodec replacements while same A Activity resumes. Actual720p AV1; Java share/refcount/release checked against identical APK dex. No evidence for resident ancestor hardware decoder in this path.",
+    "final_resources": "E400: same process after rapid+nested,35 VideoEntrySnapshot images all released and0 detail states; no forced GC.13 settings unchanged; HOME,ownedNONE/officialPAUSED,no recording/forward/private endpoints."
   }
 }
