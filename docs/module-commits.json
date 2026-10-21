@@ -1668,6 +1668,21 @@
         "validation/video_reset_handoff_test.py"
       ],
       "validation": "E389"
+    },
+    {
+      "commit": "23f25095819b963dc5b0a103952349b9e8328525",
+      "title": "fix: prepare navigation returns from the page playback source",
+      "source_candidate": 397,
+      "files": [
+        "lib/http/preload_queue.dart",
+        "lib/http/video.dart",
+        "lib/pages/video/controller.dart",
+        "lib/pages/video/view.dart",
+        "validation/preload_playback_source_test.py",
+        "validation/preload_queue_test.dart",
+        "validation/video_return_source_test.py"
+      ],
+      "validation": "E392"
     }
   ]
 }
