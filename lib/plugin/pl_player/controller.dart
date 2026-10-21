@@ -1493,6 +1493,7 @@ class PlPlayerController
         }
 
         final seconds = videoPlayerController!.state.position.inSeconds;
+        if (!playing) VideoHttp.persistPlayback(force: true);
         if (seconds != 0) {
           makeHeartBeat(seconds, type: .status);
         }
@@ -2193,6 +2194,7 @@ class PlPlayerController
   }
 
   void dispose() {
+    VideoHttp.persistPlayback(force: true);
     // 每次减1，最后销毁
     resetScreenRotation();
     cancelLongPressTimer();

@@ -5,13 +5,24 @@ typedef PlayUrlKey = ({String bvid, int cid, bool tryLook, bool voiceBalance});
 
 /// Retains server snapshots; every caller gets its own mutable playback model.
 class PlayUrlPrefetch {
-  PlayUrlPrefetch({DateTime Function()? now, this.onAccountChanged})
-    : _now = now ?? DateTime.now;
+  PlayUrlPrefetch({
+    DateTime Function()? now,
+    this.onAccountChanged,
+    this.readPlayback,
+    this.writePlayback,
+  }) : _now = now ?? DateTime.now;
 
   final DateTime Function() _now;
   final void Function()? onAccountChanged;
+  final Object? Function(Object account)? readPlayback;
+  final Future<void> Function(Object account, List<List<Object>> rows)?
+  writePlayback;
+  Future<void>? _savingPlayback;
+  int _playbackRevision = 0;
+  bool _playbackDirty = false;
   final _entries = <PlayUrlKey, _Entry>{};
-  final _playback = <String, ({int cid, int position, DateTime at})>{};
+  final _playback =
+      <String, ({int cid, int position, DateTime at, bool persist})>{};
   Object? _account;
   int _generation = 0;
   int _active = 0;
@@ -26,6 +37,29 @@ class PlayUrlPrefetch {
       _generation++;
       _entries.clear();
       _playback.clear();
+      _playbackDirty = false;
+      final rows = readPlayback?.call(account);
+      if (rows is List && rows.length <= capacity) {
+        for (final row in rows) {
+          if (row case [String bvid, int cid, int position, int at]
+              when bvid.isNotEmpty &&
+                  bvid.length <= 32 &&
+                  cid > 0 &&
+                  position >= 0 &&
+                  at > 0 &&
+                  at <= _now().millisecondsSinceEpoch) {
+            final time = DateTime.fromMillisecondsSinceEpoch(at);
+            if (_freshAt(time)) {
+              _playback[bvid] = (
+                cid: cid,
+                position: position,
+                at: time,
+                persist: true,
+              );
+            }
+          }
+        }
+      }
       onAccountChanged?.call();
     }
   }
@@ -38,6 +72,7 @@ class PlayUrlPrefetch {
   }
 
   ({int cid, int position})? latestPlayback(Object account, String bvid) {
+    if (_account == null) _useAccount(account);
     if (!identical(_account, account)) return null;
     final played = _playback[bvid];
     if (played == null || !_freshAt(played.at)) return null;
@@ -69,6 +104,7 @@ class PlayUrlPrefetch {
     String token,
     int milliseconds, {
     bool completed = false,
+    bool persist = true,
   }) {
     _useAccount(account);
     if (milliseconds < 0) return;
@@ -83,9 +119,49 @@ class PlayUrlPrefetch {
         if (_playback.length >= capacity) {
           _playback.remove(_playback.keys.first);
         }
-        _playback[key.bvid] = (cid: key.cid, position: position, at: _now());
+        _playback[key.bvid] = (
+          cid: key.cid,
+          position: position,
+          at: _now(),
+          persist: persist,
+        );
+        _playbackRevision++;
+        _playbackDirty = true;
         return;
       }
+    }
+  }
+
+  Future<void> flushPlayback(Object account) async {
+    if (_savingPlayback case final pending?) {
+      await pending;
+      return flushPlayback(account);
+    }
+    final save = writePlayback;
+    if (!identical(_account, account) || !_playbackDirty || save == null) {
+      return;
+    }
+    final generation = _generation;
+    final revision = _playbackRevision;
+    final rows = [
+      for (final MapEntry(key: bvid, value: played) in _playback.entries)
+        if (played.persist && _freshAt(played.at))
+          <Object>[
+            bvid,
+            played.cid,
+            played.position,
+            played.at.millisecondsSinceEpoch,
+          ],
+    ];
+    final saving = save(account, rows);
+    _savingPlayback = saving;
+    try {
+      await saving;
+      if (_generation == generation && _playbackRevision == revision) {
+        _playbackDirty = false;
+      }
+    } finally {
+      if (identical(_savingPlayback, saving)) _savingPlayback = null;
     }
   }
 

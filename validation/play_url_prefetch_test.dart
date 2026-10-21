@@ -23,6 +23,168 @@ void main() {
     now = DateTime.utc(2026);
     cache = PlayUrlPrefetch(now: () => now);
   });
+
+  test(
+    'restart restores the last watched part without restoring media URLs',
+    () async {
+      List<List<Object>>? saved;
+      PlayUrlPrefetch create() => PlayUrlPrefetch(
+        now: () => now,
+        readPlayback: (owner) => identical(owner, account) ? saved : null,
+        writePlayback: (_, rows) async => saved = rows,
+      );
+      cache = create();
+      final model = fixture();
+      cache
+        ..remember(account, key, model)
+        ..recordPosition(account, model.officialPreloadToken!, 123456);
+      await cache.flushPlayback(account);
+      cache = create();
+      expect(cache.latestPlayback(account, key.bvid), (
+        cid: 1,
+        position: 123456,
+      ));
+      expect(await cache.take(account, key), isNull);
+      expect(cache.latestPlayback(Object(), key.bvid), isNull);
+      cache
+        ..remember(account, key, model)
+        ..recordPosition(
+          account,
+          model.officialPreloadToken!,
+          0,
+          completed: true,
+        );
+      await cache.flushPlayback(account);
+      cache = create();
+      expect(cache.latestPlayback(account, key.bvid), (cid: 1, position: 0));
+      now = now.add(PlayUrlPrefetch.lifetime);
+      expect(create().latestPlayback(account, key.bvid), isNull);
+    },
+  );
+
+  test('restore filters corrupt, future and expired rows and rejects oversized snapshots', () {
+    final stamp = now.millisecondsSinceEpoch;
+    final rows = <Object?>[
+      ['BV-good', 2, 9000, stamp],
+      ['BV-negative', 2, -1, stamp],
+      ['BV-zero', 0, 100, stamp],
+      ['', 2, 100, stamp],
+      ['BV-future', 2, 100, stamp + 1],
+      ['BV-expired', 2, 100, stamp - PlayUrlPrefetch.lifetime.inMilliseconds],
+      ['BV-type', '2', 100, stamp],
+      null,
+    ];
+    cache = PlayUrlPrefetch(now: () => now, readPlayback: (_) => rows);
+    expect(cache.latestPlayback(account, 'BV-good'), (cid: 2, position: 9000));
+    for (final name in [
+      'BV-negative',
+      'BV-zero',
+      '',
+      'BV-future',
+      'BV-expired',
+      'BV-type',
+    ]) {
+      expect(cache.latestPlayback(account, name), isNull);
+    }
+    final oversized = PlayUrlPrefetch(
+      readPlayback: (_) =>
+          List.filled(PlayUrlPrefetch.capacity + 1, rows.first),
+      now: () => now,
+    );
+    expect(oversized.latestPlayback(account, 'BV-good'), isNull);
+  });
+
+  test('failed persistence retries and overlapping flushes keep the latest position', () async {
+    var fail = true;
+    var calls = 0;
+    final blocked = Completer<void>();
+    final writes = <List<List<Object>>>[];
+    cache = PlayUrlPrefetch(
+      now: () => now,
+      writePlayback: (_, rows) async {
+        calls++;
+        if (fail) throw StateError('disk unavailable');
+        if (calls == 2) await blocked.future;
+        writes.add(rows);
+      },
+    );
+    final model = fixture();
+    cache
+      ..remember(account, key, model)
+      ..recordPosition(account, model.officialPreloadToken!, 1000);
+    await expectLater(cache.flushPlayback(account), throwsStateError);
+    fail = false;
+    final first = cache.flushPlayback(account);
+    cache.recordPosition(account, model.officialPreloadToken!, 2000);
+    final second = cache.flushPlayback(account);
+    blocked.complete();
+    await Future.wait([first, second]);
+    expect(writes.map((r) => r.single[2]), [1000, 2000]);
+    await cache.flushPlayback(account);
+    expect(calls, 3);
+  });
+
+  test(
+    'paused history stays available in memory but is never persisted later',
+    () async {
+      List<List<Object>>? saved;
+      cache = PlayUrlPrefetch(
+        now: () => now,
+        writePlayback: (_, rows) async {
+          saved = rows;
+        },
+      );
+      final model = fixture();
+      cache
+        ..remember(account, key, model)
+        ..recordPosition(
+          account,
+          model.officialPreloadToken!,
+          9000,
+          persist: false,
+        );
+      expect(cache.latestPlayback(account, key.bvid), (cid: 1, position: 9000));
+      await cache.flushPlayback(account);
+      expect(saved, isEmpty);
+      cache.recordPosition(account, model.officialPreloadToken!, 10000);
+      await cache.flushPlayback(account);
+      expect(saved!.single[2], 10000);
+    },
+  );
+
+  test(
+    'account switch during a save cannot overwrite the next account history',
+    () async {
+      final blocked = Completer<void>();
+      final other = Object();
+      final owners = <Object>[];
+      final writes = <List<List<Object>>>[];
+      cache = PlayUrlPrefetch(
+        now: () => now,
+        writePlayback: (owner, rows) async {
+          if (identical(owner, account)) await blocked.future;
+          owners.add(owner);
+          writes.add(rows);
+        },
+      );
+      final old = fixture();
+      cache
+        ..remember(account, key, old)
+        ..recordPosition(account, old.officialPreloadToken!, 1000);
+      final first = cache.flushPlayback(account);
+      final next = fixture();
+      cache
+        ..remember(other, key, next)
+        ..recordPosition(other, next.officialPreloadToken!, 5000);
+      final second = cache.flushPlayback(other);
+      blocked.complete();
+      await Future.wait([first, second]);
+      expect(owners, [account, other]);
+      expect(writes.map((r) => r.single[2]), [1000, 5000]);
+      expect(cache.latestPlayback(other, key.bvid), (cid: 1, position: 5000));
+      expect(cache.latestPlayback(account, key.bvid), isNull);
+    },
+  );
   test(
     'expired media URL refresh preserves the actual playback position',
     () async {
@@ -54,8 +216,9 @@ void main() {
     final second = (bvid: key.bvid, cid: 2, tryLook: false, voiceBalance: true);
     cache.remember(account, key, fixture(position: 1000));
     final first = (await cache.take(account, key))!;
-    cache.recordPosition(account, first.officialPreloadToken!, 120000);
-    cache.remember(account, second, fixture(position: 9000));
+    cache
+      ..recordPosition(account, first.officialPreloadToken!, 120000)
+      ..remember(account, second, fixture(position: 9000));
     expect(cache.latestPlayback(account, key.bvid), (cid: 1, position: 120000));
     final next = (await cache.take(account, second))!;
     cache.recordPosition(account, next.officialPreloadToken!, 240000);
@@ -91,8 +254,9 @@ void main() {
         voiceBalance: true,
       );
       final model = fixture();
-      cache.remember(account, item, model);
-      cache.recordPosition(account, model.officialPreloadToken!, i * 1000);
+      cache
+        ..remember(account, item, model)
+        ..recordPosition(account, model.officialPreloadToken!, i * 1000);
     }
     expect(cache.latestPlayback(account, 'BV-0'), isNull);
     expect(cache.latestPlayback(account, 'BV-1'), (cid: 2, position: 1000));
@@ -107,10 +271,11 @@ void main() {
 
   test(
     'actual playback after a long pause renews the viewing record',
-    () async {
+    () {
       final model = fixture();
-      cache.remember(account, key, model);
-      cache.recordPosition(account, model.officialPreloadToken!, 10000);
+      cache
+        ..remember(account, key, model)
+        ..recordPosition(account, model.officialPreloadToken!, 10000);
       now = now.add(PlayUrlPrefetch.lifetime);
       expect(cache.latestPlayback(account, key.bvid), isNull);
       cache.recordPosition(account, model.officialPreloadToken!, 11000);

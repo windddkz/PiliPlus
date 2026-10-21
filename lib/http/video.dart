@@ -57,8 +57,28 @@ import 'package:protobuf/protobuf.dart';
 
 /// view层根据 status 判断渲染逻辑
 abstract final class VideoHttp {
+  static const _playbackCacheKey = 'officialRecentPlayback';
+  static DateTime? _lastPlaybackSave;
   static final _prefetch = PlayUrlPrefetch(
+    readPlayback: (account) {
+      try {
+        final stored = GStorage.localCache.get(_playbackCacheKey);
+        if (stored is Map && stored['account'] == (account as Account).mid) {
+          return stored['rows'];
+        }
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('Read playback history: ${error.runtimeType}');
+        }
+      }
+      return null;
+    },
+    writePlayback: (account, rows) => GStorage.localCache.put(
+      _playbackCacheKey,
+      {'account': (account as Account).mid, 'rows': rows},
+    ),
     onAccountChanged: () {
+      _lastPlaybackSave = null;
       preloadQueue.clearReturns();
       OfficialPlayer.invalidatePreloads(
         cacheScope: switch (Accounts.video) {
@@ -299,8 +319,28 @@ abstract final class VideoHttp {
         token,
         position.inMilliseconds,
         completed: completed,
+        persist: !Pref.historyPause,
       );
+      persistPlayback(force: completed);
     }
+  }
+
+  static void persistPlayback({bool force = false}) {
+    if (!prefetchEnabled || Pref.historyPause) return;
+    final now = DateTime.now();
+    if (!force &&
+        _lastPlaybackSave != null &&
+        now.difference(_lastPlaybackSave!) < const Duration(seconds: 5)) {
+      return;
+    }
+    _lastPlaybackSave = now;
+    unawaited(
+      _prefetch.flushPlayback(Accounts.video).catchError((Object error) {
+        if (kDebugMode) {
+          debugPrint('Save playback history: ${error.runtimeType}');
+        }
+      }),
+    );
   }
 
   static RegExp zoneRegExp = RegExp(Pref.banWordForZone, caseSensitive: false);
