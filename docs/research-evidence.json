@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-21T21:52:41+08:00",
+  "as_of": "2026-10-21T22:19:21+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6116,6 +6116,16 @@
       "public_text_sha256": "b15f062ed52e7078168d432c1d43dfbe281d89e7ace0d899195af24469c1d0c4",
       "redacted": false,
       "text": "# 动画设置切换与失效卡片边界\n\n398的来源捕获和路由测试补齐后，41项通过。随后新增“列表已经挂载，再关闭动画”的两个用例，均在旧实现失败：新列表C尚未显示，仍保留旧列表A执行渐变。这是设置读取时机的问题。\n\n## 配置更新\n\n样式设置页修改Get.rootController.defaultTransition并写入pageTransition。SliverContentTransition原先只在didChangeDependencies中保存禁动画状态；普通列表刷新触发didUpdateWidget时继续读取旧值。全局转场设置变化本身不会保证该组件重新执行依赖更新。\n\n修复在读取时取得当前MediaQuery与Get配置。关闭动画时直接采用最新列表，将动画值恢复至1，从而停止已有渐变并恢复点击。重新启用后，下次列表替换继续执行正常渐变。改动位于共用组件，调用范围包括首页、热门、分区、历史、收藏、稍后再看、UP视频、搜索和详情推荐。\n\n## 自动验证\n\n两个回归分别从空闲列表、正在渐变的列表关闭动画，断言下一次刷新直接显示最新数据、透明度为1、点击未被阻挡；重新启用后验证渐变恢复。旧实现2失败/3通过，修复后连同路由、快照、PGC/PUGV延迟回调等六文件共43项通过。3个修改文件静态检查通过。\n\n另补4个真实布局状态：未绘制的Offstage卡片已布局且debugNeedsPaint为true，捕获返回空；完全离屏和移除卡片返回空；部分可见卡片保留完整100×80比例并能释放图片。无来源导航的双向侧滑和禁动画路径沿现有路由测试验证。\n\n## 验证范围\n\n本轮自动证据覆盖Flutter配置更新、布局和资源所有权。4K恢复等待与真实URL过期属于独立剩余问题。页面过渡的双顺序性能对照仍为398的E399；本次没有将旧性能数据标成399的新测量。\n\n## 399交付与收尾\n\n产品提交da5feb8b3b0c59031d2b4096f4dcc3ea9043f119。ARM64/profile构建197.3秒，三ABI固定media-kit依赖预置前核验SHA。正常包同包名覆盖安装，设备base.apk整包SHA与本地一致；签名、内置runtime资产和新进程实际映射库核验通过。357回退包沿已验证机制仅将manifest安装号改为399，代码和资源保留357版本。\n\n首页实际点击BV1JyeJ6CEWh，官方后端1920×1080播放，位置从6.116秒增长至11.057秒，随后返回原首页。两张截图已检查，属于正常播放与返回落点检查；本轮没有新增完整动画录像，也未在手机设置页切换禁动画。禁动画修复依据前述可复现的widget回归。\n\n13项设置的值及键存在状态前后一致；手机回桌面，自有媒体NONE、官方PAUSED，无转发，临时VM端点清理。Gradle已停止，五处可重建缓存删除，数据盘可用空间增加5.64GiB；根盘可用123.64GiB。本轮没有上传云盘。\n\n|产物|SHA256|\n|---|---|\n|`artifacts/piliplus-transition399-20261021/piliplus-transition399-arm64.apk`|`d851e1c7dc0bda0e1a61e57ab4d82d1c07cff9089135792d86a848c012b944a6`|\n|`artifacts/piliplus-rollback357-for399-20261021/piliplus-rollback357-for399-arm64.apk`|`22efd086b94161fd88964f60dcd9a051bf29a65e2dbfd2411ae7398a45804c49`|\n\n打包目录替换错误和Duration字段误读属于工具问题，均在tool-notes.txt保留。两次有效播放状态已经采到后才出现字段断言错误，修正读取inMicroseconds并核验递增后，从返回步骤继续。原始状态文件和失败说明共同保留。\n"
+    },
+    {
+      "id": "E402",
+      "source_ref": "execution/20261021-motion399/RESULTS.md",
+      "source_sha256": "59b379933722491c0f95f50428f4cfcf0b9cae9acfee3e6d5e849efa741454c5",
+      "source_bytes": 3128,
+      "title": "399禁动画设置的真机核验",
+      "public_text_sha256": "59b379933722491c0f95f50428f4cfcf0b9cae9acfee3e6d5e849efa741454c5",
+      "redacted": false,
+      "text": "# 399禁动画设置的真机核验\n\n在小米14的399开发版中，通过“我的→设置→外观设置→页面过渡动画”选择noTransition，再返回之前已打开的首页。首页刷新后完成三轮实际视频进入、系统返回；731次列表状态采样和完整录制画面支持新配置已生效。产品仍为da5feb8，本轮没有修改代码或构建APK。\n\n## 设置、列表与导航\n\n开始前pageTransition键不存在，界面显示默认native；实际选择noTransition后，该键为10。首页保持同一个已挂载SliverContentTransition状态实例，内容scene在刷新中发生一次替换。约44.984秒的731次采样里，透明度始终为1，outgoing始终为false。该观测与E401的旧实现失败回归相互补充，说明已有列表在后续刷新时采用新配置。\n\n三次点击均为刷新后的BV1fdpQ6KE3a、cid42674290764，官方后端1920×1080，playing=true且无回退。采样位置依次4.281、8.808、13.357秒；三次都没有VideoEntrySnapshot实例。视频身份保持，反复进入继续播放断点。\n\n## 录像范围\n\n整段录制包含1555帧，按时间分为31张联系表，全部已审；静止时段没有输出帧的分段不会生成空联系表。刷新时最新列表直接替换，封面网络图片仍有自身的加载淡入。三轮详情进入和返回直接切换，没有残留卡片放大或侧滑，也未见非等比拉伸、旧整页闪回或导航卡死。\n\n关闭动画后，进入详情仍可看到准备阶段的黑色播放区域和加载标志，随后出现视频。该现象保留为实际加载表现；本次结论限定为关闭导航及整列表替换动画生效。录制帧数用于视觉审查，物理呈现帧率沿独立Perfetto方法测量。本轮同一视频三次进入，不能替代三种不同素材的覆盖。\n\n## 设置恢复与工具问题\n\n恢复时误用了历史restore-hot-deleteall.dart失败脚本。profile中的String.split不可调用，抛出NoSuchMethodError，尚未修改设置。复核E394报告后采用当时实际成功的UI导入方法：读取setting/video两组完整当前值，仅移除临时pageTransition，确认输入文本解析后与预期JSON完全一致，再通过应用设置导入界面提交。\n\n导入后两组全部值逐项一致，setting保留10项、video保留1项；重启后独立读取13项配置，其值和键存在状态与开始前完全一致。私有完整设置快照和手机输入中转已删除。这个过程再次说明，脚本文件存在不表示历史执行成功，应以对应结果与失败日志判断工具可用性。\n\n## 收尾与剩余工作\n\n手机回到桌面，录屏和采样进程结束，无ADB转发；两份私有VM端点已删除。没有产生新构建缓存；根盘约123.63GiB、数据盘约189.68GiB可用。399正常包及357-for399回退包SHA复核一致，云盘仍为393。\n\n动画关闭的真机增量验证完成。正常动画的完整快速、多层及呈现组仍为398；399代表性性能对照、4K返回准确定位阶段的等待、真实URL过期及缺数据入口继续按完整目标保留。\n"
     }
   ],
   "current_preload_validation": {
@@ -6158,7 +6168,7 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E401",
+    "evidence": "E402",
     "version": 399,
     "source_commit": "da5feb8b3b0c59031d2b4096f4dcc3ea9043f119",
     "normal_apk_sha256": "d851e1c7dc0bda0e1a61e57ab4d82d1c07cff9089135792d86a848c012b944a6",
@@ -6321,6 +6331,6 @@
     },
     "official_navigation_lifecycle": "E398: official9.14 real A/B/A three rounds, six MediaCodec replacements while same A Activity resumes. Actual720p AV1; Java share/refcount/release checked against identical APK dex. No evidence for resident ancestor hardware decoder in this path.",
     "final_resources": "E400: same process after rapid+nested,35 VideoEntrySnapshot images all released and0 detail states; no forced GC.13 settings unchanged; HOME,ownedNONE/officialPAUSED,no recording/forward/private endpoints.",
-    "runtime_motion_validation": "E401: idle/fading existing list obeys newly disabled preference; old2 fail,new43 pass; partial/offscreen/unpainted/removed source cases added.399 default-settings playback smoke,13settings unchanged; handset setting-toggle visual test not added."
+    "runtime_motion_validation": "E401: idle/fading existing list obeys newly disabled preference; old2 fail,new43 pass; partial/offscreen/unpainted/removed source cases added.399 default-settings playback smoke,13settings unchanged; handset setting-toggle visual test not added. E402: handset UI switches default native→noTransition(10), same mounted home refresh scene changes;731 samples opacity1/outgoingfalse;3 official playback entries and backs,1555frames/31sheets reviewed. Initial loading black remains. Full setting/video restore and fresh13keys including absence verified."
   }
 }
