@@ -6156,6 +6156,16 @@
       "public_text_sha256": "d65cf4259106c162da77c22c9f27aa574e3ce99d4b0da86395cb725b63987c89",
       "redacted": false,
       "text": "# 返回预载保留完整的已更新画质列表（400）\n\n399仍有一处地址一致性缺陷：资源刷新成功后，当前视频轨和音轨使用新地址，页面为返回预载重新构造播放配置时，却从旧取流响应生成其它画质的地址。400保留已确认生效的整组画质列表，避免返回后自动或手动切档重新使用旧地址。产品提交为56c4270；旧代码在新增双画质用例中失败，修复后通过。小米14已安装400并通过普通播放、进度推进和返回首页检查。\n\n## 根因与修复范围\n\n397让返回播放和预载共用页面的networkSource，解决了当前音视频URL与旧快照分离的问题。但networkSource调用DashSelection.videoLadder(data, selected)时，只有selected来自更新后的配置，其余画质来自data或officialPreloadVideos。资源刷新不会修改这两个历史响应字段，因此可以产生“当前档新URL、其它档旧URL”的混合列表。\n\n旧测试把videoLadder替换成只返回selected的桩，丢掉了发生问题所需的第二档。此次测试直接提取生产DashSelection的梯度构造、刷新和兼容性方法，用两档同编码响应及备用地址重现。数据模型、网络响应和控制器外围仍为受控夹具；测试结果证明代码合同缺陷，尚不能确定它就是此前真机某一次偶发等待的原因。\n\n400在页面中保存最后确认的NetworkSource，仅当音视频轨对象仍属于该配置时复用其中完整的videoTracks。新选轨继续按新响应构造，分P重置会清除保存值。共享播放器切到详情B后，A仍能读取自己的已确认配置。接受更新前继续保留旧源；迟到回调、关闭页面、账号或请求变化沿原有约束处理。原生MediaAsset匹配、30项池容量、播放断点和准确定位揭示条件保持原来的合同。\n\n## 自动化证据\n\nbefore.log和baseline-expanded.log保存399生产方法在“返回配置保留全部更新画质URL”断言上的失败。after.log记录修复通过，新增检查包括：确认前不泄露新源、全部画质及备源更新、共享播放器转到其它页、手动选择已更新档位、迟到提交、新选轨隔离及单档策略保持。原有五类异步取消仍通过。\n\n三文件回归共102项通过，涵盖实际DashSelection、PreloadQueue及OfficialPlayer平台桥；controller.dart静态检查无问题。原生OfficialVideoTracks.validateRefresh仍要求梯度大小及编码相容，Dart侧在resource_updated后提交，这些契约未作放松。刷新结果的网络取得和原生确认分开验收。\n\n## 构建与设备验证\n\nARM64/profile400构建194.4秒成功，固定media-kit三JAR预置前逐SHA核验。APK签名、runtime清单内全部资产及已安装base.apk完整SHA一致；新进程运行库验证日志通过。357回退只调整安装号至400，沿用已验证的同签名保数据覆盖机制，本轮未重复降级。\n\n小米14通过首页实际点击BV1zunq6WEJ8，cid42920970424；实际OfficialPlayer、120档3840×2160 AV1、30280 AAC，报告采样率44100Hz双声道。播放位置从6.316秒推进至12.008秒，随后返回原首页；两张截图已审阅。该检查属于普通播放和返回落点，未新增完整转场录像或性能采样。服务器自然过期后的真实刷新及多层返回仍需补证，不能由此检查宣布通过。\n\n|产物|SHA-256|\n|---|---|\n|artifacts/piliplus-transition400-20261021/piliplus-transition400-arm64.apk|b7b49d2cc6b538c0a00d108945ee364d8a83eb716a1460d12e02c9d2e5f2987e|\n|artifacts/piliplus-rollback357-for400-20261021/piliplus-rollback357-for400-arm64.apk|9082d7c89f863b136f5291d4ada4d5b4ea420940a98cf2106b9ce19cd186a203|\n\n## 收尾与剩余工作\n\n13项设置的值和键存在状态一致。手机已回桌面，自有媒体NONE、官方PAUSED，无录屏或转发；VM临时端点已清除。Gradle停止后删除build、flutter_build、hooks_runner、android/.gradle及Gradle transforms五处可重建缓存，核验正常包和回退仍完整。根盘可用123.61GiB，数据盘188.73GiB，详见cleanup.json。\n\n400只在本地及小米14上验证，夸克保留用户本次要求上传的399。进入/返回动画的正式十次对照、快速30轮及多层导航仍按原始版本范围使用，未改写为400实测。完整目标继续；4K返回准确定位的供数与解码成本、真实过期刷新及矩阵中的缺数据入口仍分别跟踪。\n"
+    },
+    {
+      "id": "E406",
+      "source_ref": "execution/20261022-accepted400/RESULTS.md",
+      "source_sha256": "67e7a6800b33f4f576fc5b73cedab04a3a30f1b3b59cbc89ecbed6028b5356f7",
+      "source_bytes": 5754,
+      "title": "400版画质配置与多层返回验证",
+      "public_text_sha256": "67e7a6800b33f4f576fc5b73cedab04a3a30f1b3b59cbc89ecbed6028b5356f7",
+      "redacted": false,
+      "text": "# 400版画质配置与多层返回验证\n\n400版在真实画质菜单切档后完成五轮 A→B→C→B→A。十次返回均接管此前准备的数据，页面保存的完整画质列表、当前播放配置及断点保持一致。20个转场窗口的64张联系表、3600个录制帧已全部审阅，窗口内未见非等比拉伸、整窗闪黑、旧整页残留或自动展开播放区。返回后恢复运动仍有短暂等待，记录如下。\n\n## 环境与样本\n\n测试使用小米14、同包名开发版400，产品提交56c4270，官方播放后端；APK SHA256为`b7b49d2cc6b538c0a00d108945ee364d8a83eb716a1460d12e02c9d2e5f2987e`。实际样本：\n\n|页面|视频|实际播放轨道|\n|---|---|---|\n|A|BV1VPBYBVEhy，cid34986329628|1080p AVC、AAC 48kHz双声道；菜单先确认112，再确认80|\n|B|BV1Y8MczcE4G，cid30457007227|1080p AV1、AAC 48kHz双声道|\n|C|BV1jndGYVEbY，cid29330771029|1080p AV1、AAC 48kHz双声道|\n\nA从UP站内搜索进入。进入B时来源卡片仅部分可见，点击范围为`[0,944,1200,1096]`；随后点击B的推荐视频进入C，再通过系统返回逐层退回A。五轮正式采集发生于2026-10-22 00:26—00:30（东八区）。\n\n## 画质确认与返回接管\n\n通过实际菜单选中112和80后，分别核对控制器、页面保存值及原生播放配置；两次均已确认生效，控制请求无等待或不确定状态。A保存的梯度包括112、80、64、32、16，每档含三个主备地址。B、C占用共享播放器时，A仍保留这份配置及对应轨道对象；返回A后，实际配置与保存值相等。B的六档配置也在进入C前和返回B后保持一致。\n\n`read-source-state.dart`在进程内比较完整配置，包括完整URL、备源、轨道、token和自动画质状态；文件只保存精确相等结果及FNV64指纹，地址凭据未落盘。指纹用于关联样本，精确相等结果来自进程内原值比较。`verify-evidence.py`重放25份状态及两次菜单确认结果，并从原生日志复核十次返回的READY早于返回输入、OPEN retained=true/probe=false、后台DETACHED error=0。\n\nA的首轮开始位置为913.828秒，首轮返回922.633秒，第五轮返回976.669秒；B首轮进入4.774秒、返回13.278秒，第五轮进入65.621秒、返回74.167秒。全部返回保持正确视频身份、官方后端和播放状态，没有初始准确定位超时。本轮验证的是已有有效资源下的多层导航；服务器自然过期后的端到端刷新仍待采样。\n\n## 转场与恢复播放\n\n每轮录制四个操作窗口，范围为输入前0.12秒至输入后3秒，按原录制PTS逐帧生成联系表，未通过降帧抽样替代审阅。五轮分别覆盖933、805、596、671、595帧。进入时来源图片按比例展开，首帧交接及推荐列表更新保持连续；返回时恢复上一页画面、列表和滚动位置。录像帧数用于核验覆盖范围，物理帧率与呈现性能沿E403的独立测量范围记录。\n\n首轮返回B的联系表曾被初判为停住两秒多且有加载指示。放大原帧并查看播放区域像素变化后，这一判断得到纠正：录制PTS约22.1秒已有画面变化，约22.5秒起持续运动，22.5秒原帧没有可见加载指示。中间记录`reviewed-partial.json`保留原判断，最终记录`reviewed-complete.json`明确更正。`check-return-motion.py`提供10Hz裁剪像素诊断，帮助复核该处缓慢运动；完整视觉审查仍以原PTS联系表为准。\n\n同一返回实例的原生日志显示：32.868秒OPEN接管，32.931秒开始准确定位，33.061秒解码首帧，33.306秒定位至8.885秒（目标8.874秒、未超时），33.307秒通知首次视频呈现。33.751秒MediaCodec另记录443毫秒输出间隔。以上时间均为设备epoch的秒尾数；录屏锚点用于视觉窗口对齐，未作为性能时钟校准。现有证据分别确认约半秒的可见快照等待，以及原生日志中的443毫秒输出间隔，后者原因仍待调查。\n\n## 异常与工具边界\n\n正式采集前，A从原有长进度播至片尾。随后一次选80并重新播放的状态中，画质字段为80，实际选中轨仍为112，页面尚无已确认配置；稍后控制通道显示无待处理请求。这次结果保存在`quality-applied.json`、`quality-settled.json`，没有计入成功切档。现有证据尚不能区分片尾重播与切档的时序问题、菜单操作条件或其它原因，需按这一具体路径复现。\n\n另有菜单自动隐藏、滚动位置与画质标签导致的工具失败。后续操作在滚动前确认菜单已出现，并修正连续CANCEL影响单击识别的间隔；原记录保存在`tool-failure-menu/`及`tool-notes.txt`。这些失败与上述实际状态不一致分别保存。\n\n## 资源、设置与交付\n\n结束导航后、重启前读取到11个过渡快照，其图片全部释放，详情页面状态实例数为0；采样未主动触发GC，结论范围为这些对象的所有权。临时改动的默认画质、自动画质通过应用实际导入恢复，完整setting/video存储值和键存在性一致；重启后13项配置复核一致。手机回到桌面，自有播放NONE、官方PAUSED，采集进程、端口转发、私有VM连接文件及本次中转文件均已清理。\n\n400与357-for400回退包保留并核对SHA。用户随后要求的400云盘交付已完成，夸克路径`W/piliplus-transition400-arm64.apk`，完整远端回读校验见`execution/20261022-upload400/receipt.json`。本轮未改产品代码、未重新构建；102项产品回归仍引用E405，呈现性能对照引用E403。4K长GOP返回等待、自然资源过期组合、片尾切档异常及缺数据入口继续保留为待验证项。\n"
     }
   ],
   "current_preload_validation": {
@@ -6198,18 +6208,18 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E402",
-    "version": 399,
-    "source_commit": "da5feb8b3b0c59031d2b4096f4dcc3ea9043f119",
-    "normal_apk_sha256": "d851e1c7dc0bda0e1a61e57ab4d82d1c07cff9089135792d86a848c012b944a6",
-    "status": "partial;399 fixes runtime list motion preference and passes43 checks plus installed playback smoke. Full visual/performance groups are398 E399/E400; full goal active.",
-    "scope": "E392:124 regressions,5-file analysis;10 actual return handoffs and20 visual windows/66 sheets/3788 frames. Real expired-URL trigger remains untested. Prior evidence retained.",
+    "evidence": "E406",
+    "version": 400,
+    "source_commit": "56c4270d581dfcae4cf929145b2739d97e85852a",
+    "normal_apk_sha256": "b7b49d2cc6b538c0a00d108945ee364d8a83eb716a1460d12e02c9d2e5f2987e",
+    "status": "partial;400 installed and uploaded on explicit request. E406 confirms accepted quality policy across five nested rounds with all3600 recorded frames reviewed. Full goal remains active.",
+    "scope": "400:E405102 regressions and installed smoke;E40625 states/2 menu selections/10 retained returns/20 windows64 sheets3600 frames.399:E403 calibrated357 comparison.398:E400 rapid30 and portrait nested evidence retain their version scope.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Investigate entry presentation variability,4K accurate-seek supply and real expired-source refresh; audit remaining shared-boundary coverage. Data-dependent entries remain untested.",
+    "next": "Investigate EOF quality mismatch and native playback-resume interval; continue4K long-GOP analysis and natural-expiry boundary. Data-dependent entrances remain untested.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "final_performance_comparison": {
       "evidence": "E399",
@@ -6294,8 +6304,8 @@
       "limit": "200ms calibrated windows; return improvement consistent, entry lateness mixed. Reported bitrate differs in one baseline instance despite same media file; cause unknown. Physical FPS separate."
     },
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
-    "installed_code_version": 399,
-    "installed_manifest_version_code": 399,
+    "installed_code_version": 400,
+    "installed_manifest_version_code": 400,
     "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK.",
     "search_preview": "E382:390; 514ded4; three native READY/DETACHED playback rounds,19 sheets600 frames reviewed; vertical/horizontal priority updates; three rapid returns and subsequent playback; 7 image snapshots released. Multi-part resume and A/B return stutter remain pending.",
     "multipart_resume": "E383:9b15378; 391 three same-page P1/P2/default-reentry rounds and explicit P1/time passed. History root reentry uses P2 position96350ms and background task182 READY/DETACHED, actual AV1/AAC44.1k speaker. In-process20min history; restart/server history and nested-return stutter remain pending.",
@@ -6313,7 +6323,7 @@
       "scope": "21 automated checks and2-file analysis pass; old pixel check fails. All15 normal sheets688 frames and41 rapid sheets2784 frames reviewed, no early player black exposure, empty black, stretch or stale mask observed. Normal AV1/AAC48k speaker; final rapid AV1/AAC44.1k speaker; official backend.30 snapshots released;11 settings preserved.",
       "restored_apk_sha256": "ecd958870e7db8872795c0ca396c3e96fa7f0b41f40df06a19569d386de321ae"
     },
-    "rollback_apk_sha256": "22efd086b94161fd88964f60dcd9a051bf29a65e2dbfd2411ae7398a45804c49",
+    "rollback_apk_sha256": "9082d7c89f863b136f5291d4ada4d5b4ea420940a98cf2106b9ce19cd186a203",
     "cold_part_persistence": "E388:12485df; account-scoped128 rows/20min Hive snapshot; serialized5s/pause/dispose/completion flush; history-paused rows excluded. P2/P1/P2 restart restores126130/36070/171497ms and continues; actual AV1/AAC44.1k speaker. Long-term/server ordering remains unverified.",
     "search_result_entries": "E390:396 history search and favorite search,3 enter/return rounds each;6 OPEN retained/DETACHED handoffs,2092 event-window frames reviewed; resume and result list retained, sampled snapshot images released. Route output policy prediction only.",
     "rapid_visual_review": "E400:398 thirty rapid tap/back pairs and final playback; all41 sheets2745 recorded frames reviewed. No nonuniform stretch,stale whole-page flash,empty black handoff or navigation deadlock observed. Intermediate video IDs not individually read; final BV1gV7Y6sEPB official backend playing.",
@@ -6476,7 +6486,20 @@
       "regression_tests": 102,
       "old_code_failed": true,
       "installed_sha256": "b7b49d2cc6b538c0a00d108945ee364d8a83eb716a1460d12e02c9d2e5f2987e",
-      "scope": "Production-method two-quality refresh regression; installed ordinary 4K AV1/AAC playback and return. Natural expiry with nested navigation not reproduced. Cloud remains399."
+      "scope": "Production-method two-quality refresh regression plus actual confirmed menu selections and five nested rounds in E406. Natural expiry remains untested. Cloud400 verified."
+    },
+    "accepted_navigation400": {
+      "report": "E406",
+      "states": 25,
+      "confirmed_quality_selections": 2,
+      "nested_rounds": 5,
+      "retained_returns": 10,
+      "visual_windows": 20,
+      "visual_sheets": 64,
+      "recorded_frames": 3600,
+      "released_snapshot_images": 11,
+      "detail_state_instances": 0,
+      "remaining": "EOF selected quality80/actual112 mismatch; native443ms render interval;4K long-GOP waiting;natural URL expiry. Provisional thumbnail freeze judgment corrected by full-resolution and pixel review."
     }
   }
 }
