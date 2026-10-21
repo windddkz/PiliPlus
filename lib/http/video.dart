@@ -253,17 +253,13 @@ abstract final class VideoHttp {
           urls: audio.playUrls,
         ),
       );
-      if (!await _preloadWiFi() ||
-          !prefetchEnabled ||
-          !identical(account, Accounts.video)) {
-        return 'retry';
-      }
-      return await OfficialPlayer.preloadWhenIdle(
-        source,
-        candidate: candidate,
-        position: Duration(milliseconds: response.lastPlayTime),
-        userAgent: BrowserUa.pc,
-        referer: HttpString.baseUrl,
+      return await preloadPlaybackSource(
+        account,
+        candidate,
+        () => (
+          source: source,
+          position: Duration(milliseconds: response.lastPlayTime),
+        ),
       );
     } catch (error) {
       // A failed optional preload must not delay or discard the playurl response.
@@ -272,6 +268,28 @@ abstract final class VideoHttp {
       }
     }
     return 'retry';
+  }
+
+  static Future<String> preloadPlaybackSource(
+    Account account,
+    String candidate,
+    ({NetworkSource source, Duration position})? Function() read,
+  ) async {
+    if (!prefetchEnabled ||
+        !await _preloadWiFi() ||
+        !prefetchEnabled ||
+        !identical(account, Accounts.video)) {
+      return 'retry';
+    }
+    final playback = read();
+    if (playback == null) return 'retry';
+    return OfficialPlayer.preloadWhenIdle(
+      playback.source,
+      candidate: candidate,
+      position: playback.position,
+      userAgent: BrowserUa.pc,
+      referer: HttpString.baseUrl,
+    );
   }
 
   static Future<PlayUrlModel?> takePrefetchedVideoUrl(PlayUrlKey key) async {

@@ -18,15 +18,22 @@ class PreloadQueue {
   bool _enabled = false;
   bool _controlDirty = true;
   List<PreloadCandidate> _candidates = [];
-  final _returnCandidates = <Object, PreloadCandidate>{};
+  final _returnCandidates =
+      <
+        Object,
+        ({PreloadCandidate candidate, Future<String> Function()? prepare})
+      >{};
   int get candidateCount => _candidates.length;
   bool get hasReturnCandidates => _returnCandidates.isNotEmpty;
   bool isReturnCandidate(PreloadCandidate item) =>
-      _returnCandidates.containsValue(item);
+      _returnCandidates.values.any((entry) => entry.candidate == item);
   final Set<PreloadCandidate> _visited = {};
 
   Iterable<PreloadCandidate> get _orderedCandidates {
-    final returns = _returnCandidates.values.toList().reversed;
+    final returns = _returnCandidates.values
+        .map((entry) => entry.candidate)
+        .toList()
+        .reversed;
     return {
       if (returns.isNotEmpty) returns.first,
       ..._candidates.take(_priorityCount),
@@ -35,9 +42,13 @@ class PreloadQueue {
     };
   }
 
-  void retainForReturn(Object page, PreloadCandidate candidate) {
+  void retainForReturn(
+    Object page,
+    PreloadCandidate candidate, {
+    Future<String> Function()? prepare,
+  }) {
     _returnCandidates.remove(page);
-    _returnCandidates[page] = candidate;
+    _returnCandidates[page] = (candidate: candidate, prepare: prepare);
     if (_returnCandidates.length > 30) {
       _returnCandidates.remove(_returnCandidates.keys.first);
     }
@@ -151,7 +162,11 @@ class PreloadQueue {
         if (!wanted || _pending.isEmpty) return;
         final candidate = _pending.removeAt(0);
         try {
-          await load(candidate, _positions[candidate]);
+          final prepare = _returnCandidates.values
+              .where((entry) => entry.candidate == candidate)
+              .lastOrNull
+              ?.prepare;
+          await (prepare?.call() ?? load(candidate, _positions[candidate]));
         } catch (_) {
           // A page refill retries this optional request; playback remains independent.
         }

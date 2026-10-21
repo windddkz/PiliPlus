@@ -434,12 +434,30 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         !videoDetailController.isFileSource &&
         videoDetailController.playedTime != null &&
         videoDetailController.cid.value > 0) {
+      final account = Accounts.video;
+      final bvid = videoDetailController.bvid;
+      final cid = videoDetailController.cid.value;
       VideoHttp.preloadQueue.retainForReturn(
         this,
-        (
-          bvid: videoDetailController.bvid,
-          cid: videoDetailController.cid.value,
-        ),
+        (bvid: bvid, cid: cid),
+        prepare: () =>
+            VideoHttp.preloadPlaybackSource(account, '$bvid:$cid', () {
+              if (!mounted ||
+                  isShowing ||
+                  videoDetailController.isClosed ||
+                  videoDetailController.bvid != bvid ||
+                  videoDetailController.cid.value != cid ||
+                  videoDetailController.videoUrl == null) {
+                return null;
+              }
+              final position = VideoHttp.recentPlaybackPosition(bvid, cid);
+              return (
+                source: videoDetailController.networkSource(),
+                position: position == null
+                    ? videoDetailController.playedTime ?? Duration.zero
+                    : Duration(milliseconds: position),
+              );
+            }),
       );
     }
     _holdOutputDuring(ModalRoute.of(context)?.secondaryAnimation);

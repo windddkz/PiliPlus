@@ -932,6 +932,26 @@ class VideoDetailController extends GetxController
     return null;
   }
 
+  NetworkSource networkSource({bool? automatic}) {
+    final ladder = !isFileSource && _videoTrack != null && _audioTrack != null
+        ? DashSelection.videoLadder(data, _videoTrack!)
+        : const <DashTrack>[];
+    return NetworkSource(
+      videoSource: videoUrl!,
+      audioSource: audioUrl,
+      officialPreloadToken: data.officialPreloadToken,
+      videoTrack: _videoTrack,
+      audioTrack: _audioTrack,
+      videoTracks: ladder,
+      automaticVideo:
+          (automatic ?? plPlayerController.cacheAutomaticVideo) &&
+          DashSelection.supportsAutomatic(ladder),
+      onVideoQuality: _acceptVideoQuality,
+      refresh: _refreshOfficialSource,
+      onRefreshed: _acceptRefreshedSource,
+    );
+  }
+
   Future<void> playerInit({
     bool? autoplay,
     bool autoFullScreenFlag = false,
@@ -957,9 +977,6 @@ class VideoDetailController extends GetxController
     }
     automaticVideo.value = false;
     actualVideoQa.value = null;
-    final ladder = !isFileSource && _videoTrack != null && _audioTrack != null
-        ? DashSelection.videoLadder(data, _videoTrack!)
-        : const <DashTrack>[];
     Duration? seek = defaultST ?? playedTime;
     if (seek == .zero) seek = null;
     seek ??= getFirstSegment();
@@ -971,20 +988,7 @@ class VideoDetailController extends GetxController
               isMp4: entry.mediaType == 1,
               hasDashAudio: entry.hasDashAudio,
             )
-          : NetworkSource(
-              videoSource: videoUrl!,
-              audioSource: audioUrl,
-              officialPreloadToken: data.officialPreloadToken,
-              videoTrack: _videoTrack,
-              audioTrack: _audioTrack,
-              videoTracks: ladder,
-              automaticVideo:
-                  (automatic ?? plPlayerController.cacheAutomaticVideo) &&
-                  DashSelection.supportsAutomatic(ladder),
-              onVideoQuality: _acceptVideoQuality,
-              refresh: _refreshOfficialSource,
-              onRefreshed: _acceptRefreshedSource,
-            ),
+          : networkSource(automatic: automatic),
       seekTo: seek,
       duration: data.timeLength == null
           ? null
@@ -1087,12 +1091,14 @@ class VideoDetailController extends GetxController
 
   Future<NetworkSource?> _refreshOfficialSource(NetworkSource source) async {
     final request = _videoUrlRequest;
+    final account = Accounts.video;
     final videoTrack = source.videoTrack;
     final audioTrack = source.audioTrack;
     final codec = firstVideo.codecid;
     final player = plPlayerController.videoPlayerController;
     bool current() =>
         _isCurrentVideoUrl(request) &&
+        identical(account, Accounts.video) &&
         identical(plPlayerController.dataSource, source) &&
         identical(plPlayerController.videoPlayerController, player);
     if (!current() || videoTrack == null) return null;
@@ -1134,6 +1140,7 @@ class VideoDetailController extends GetxController
       final next = NetworkSource(
         videoSource: videoUrl,
         audioSource: audioUrl,
+        officialPreloadToken: source.officialPreloadToken,
         videoTracks: ladder,
         automaticVideo: source.automaticVideo,
         videoTrack: ladder.isNotEmpty

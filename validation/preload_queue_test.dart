@@ -7,6 +7,54 @@ PreloadCandidate candidate(int n) => (bvid: 'BV$n', cid: n);
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  test(
+    'return preparation uses the owning page source and newest duplicate owner',
+    () async {
+      final prepared = <String>[];
+      final queue = PreloadQueue(
+        load: (item, _) async {
+          prepared.add('default:${item.cid}');
+          return 'ready';
+        },
+        enable: (_, _, _) async {},
+      );
+      final a = Object(), b = Object(), list = Object();
+      var address = 'old';
+      queue.retainForReturn(
+        a,
+        candidate(1),
+        prepare: () async {
+          prepared.add(address);
+          return 'ready';
+        },
+      );
+      address = 'refreshed';
+      queue.refill(list, [candidate(1), candidate(2)]);
+      await settle();
+      expect(prepared, ['refreshed', 'default:2']);
+      prepared.clear();
+      queue.retainForReturn(
+        b,
+        candidate(1),
+        prepare: () async {
+          prepared.add('newest-page');
+          return 'ready';
+        },
+      );
+      await settle();
+      expect(prepared.first, 'newest-page');
+      prepared.clear();
+      queue.forgetReturn(b);
+      await settle();
+      expect(prepared.first, 'refreshed');
+      prepared.clear();
+      queue.clearReturns();
+      await settle();
+      expect(prepared, ['default:1', 'default:2']);
+      queue.pause(list);
+    },
+  );
+
   test('nested return targets survive page replacement and leave on resume or disposal', () async {
     final controls = <List<PreloadCandidate>>[];
     final loaded = <PreloadCandidate>[];
@@ -24,9 +72,10 @@ void main() {
     queue.refill(b, [candidate(2), candidate(3)]);
     await settle();
     expect(controls.last, [candidate(1), candidate(2), candidate(3)]);
-    queue.retainForReturn(b, candidate(2));
-    queue.pause(b);
-    queue.refill(c, [candidate(9), candidate(10)]);
+    queue
+      ..retainForReturn(b, candidate(2))
+      ..pause(b)
+      ..refill(c, [candidate(9), candidate(10)]);
     await settle();
     expect(controls.last, [
       candidate(2),
@@ -34,12 +83,14 @@ void main() {
       candidate(10),
       candidate(1),
     ]);
-    queue.forgetReturn(b);
-    queue.refill(b, [candidate(2), candidate(3)]);
+    queue
+      ..forgetReturn(b)
+      ..refill(b, [candidate(2), candidate(3)]);
     await settle();
     expect(controls.last, [candidate(1), candidate(2), candidate(3)]);
-    queue.forgetReturn(a);
-    queue.pause(b);
+    queue
+      ..forgetReturn(a)
+      ..pause(b);
     await settle();
     expect(queue.hasReturnCandidates, isFalse);
     expect(controls.last, isEmpty);
@@ -53,8 +104,8 @@ void main() {
         load: (_, _) async => 'ready',
         enable: (_, items, _) async => controls.add(items),
       );
-      final sameVideoPart1 = (bvid: 'BV1', cid: 1);
-      final sameVideoPart2 = (bvid: 'BV1', cid: 2);
+      const sameVideoPart1 = (bvid: 'BV1', cid: 1);
+      const sameVideoPart2 = (bvid: 'BV1', cid: 2);
       final owner = Object();
       queue.retainForReturn(owner, sameVideoPart1);
       expect(queue.isReturnCandidate(sameVideoPart1), isTrue);
@@ -87,8 +138,9 @@ void main() {
       enable: (_, _, _) async {},
     );
     final a = Object(), b = Object();
-    queue.retainForReturn(a, candidate(1));
-    queue.refill(b, [candidate(2)]);
+    queue
+      ..retainForReturn(a, candidate(1))
+      ..refill(b, [candidate(2)]);
     await settle();
     queue.forgetReturn(a);
     pending.complete('ready');
