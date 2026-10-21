@@ -443,7 +443,63 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
-  testWidgets('missing, unpainted and reduced-motion cells skip the snapshot', (
+  for (final mode in ['unpainted', 'offscreen', 'removed', 'partial']) {
+    testWidgets('capture handles a $mode source card', (tester) async {
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(size: Size(800, 600)),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Stack(
+              children: [
+                Positioned(
+                  left: mode == 'offscreen'
+                      ? 810
+                      : mode == 'partial'
+                      ? 750
+                      : 20,
+                  top: 20,
+                  child: Offstage(
+                    offstage: mode == 'unpainted',
+                    child: RepaintBoundary(
+                      key: key,
+                      child: const SizedBox(
+                        width: 100,
+                        height: 80,
+                        child: ColoredBox(color: Colors.orange),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (mode == 'unpainted') {
+        final boundary =
+            key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        expect(boundary.hasSize, isTrue);
+        expect(boundary.debugNeedsPaint, isTrue);
+      } else if (mode == 'removed') {
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(key.currentContext, isNull);
+      }
+      final snapshot = VideoEntrySnapshot.capture(key);
+      if (mode == 'partial') {
+        expect(snapshot, isNotNull);
+        expect(snapshot!.rect, const Rect.fromLTWH(750, 20, 100, 80));
+        expect(snapshot.image, isNotNull);
+        snapshot.dispose();
+        expect(snapshot.image, isNull);
+      } else {
+        expect(snapshot, isNull);
+      }
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  }
+  testWidgets('missing and reduced-motion cells skip the snapshot', (
     tester,
   ) async {
     expect(VideoEntrySnapshot.capture(GlobalKey()), isNull);

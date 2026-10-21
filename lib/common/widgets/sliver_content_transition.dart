@@ -28,7 +28,9 @@ class _SliverContentTransitionState extends State<SliverContentTransition>
   late Widget _displayed = widget.child;
   Object? _scene;
   bool _outgoing = false;
-  bool _disabled = false;
+  bool get _disabled =>
+      MediaQuery.disableAnimationsOf(context) ||
+      Get.defaultTransition == Transition.noTransition;
 
   @override
   void initState() {
@@ -39,9 +41,6 @@ class _SliverContentTransitionState extends State<SliverContentTransition>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _disabled =
-        MediaQuery.disableAnimationsOf(context) ||
-        Get.defaultTransition == Transition.noTransition;
     if (_disabled) {
       _adopt();
       _animation.value = 1;
@@ -59,6 +58,7 @@ class _SliverContentTransitionState extends State<SliverContentTransition>
     super.didUpdateWidget(oldWidget);
     if (_disabled) {
       _adopt();
+      _animation.value = 1;
     } else if (identical(widget.scene, _scene)) {
       _displayed = widget.child;
       if (_outgoing) {

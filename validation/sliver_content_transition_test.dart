@@ -5,6 +5,70 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   tearDown(Get.reset);
+  for (final duringFade in [false, true]) {
+    testWidgets('runtime motion setting is respected, fading=$duringFade', (
+      tester,
+    ) async {
+      final scene = ValueNotifier('A');
+      addTearDown(scene.dispose);
+      await tester.pumpWidget(
+        GetMaterialApp(
+          defaultTransition: Transition.rightToLeft,
+          home: ValueListenableBuilder(
+            valueListenable: scene,
+            builder: (_, value, _) => CustomScrollView(
+              slivers: [
+                SliverContentTransition(
+                  scene: value,
+                  child: SliverToBoxAdapter(child: Text(value)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (duringFade) {
+        scene.value = 'B';
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      Get.rootController.defaultTransition = Transition.noTransition;
+      scene.value = 'C';
+      await tester.pump();
+      expect(find.text('C'), findsOneWidget);
+      expect(find.text('A'), findsNothing);
+      expect(
+        tester
+            .widget<SliverFadeTransition>(find.byType(SliverFadeTransition))
+            .opacity
+            .value,
+        1,
+      );
+      expect(
+        tester
+            .widget<SliverIgnorePointer>(find.byType(SliverIgnorePointer))
+            .ignoring,
+        isFalse,
+      );
+      Get.rootController.defaultTransition = Transition.rightToLeft;
+      scene.value = 'D';
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(find.text('C'), findsOneWidget);
+      expect(
+        tester
+            .widget<SliverFadeTransition>(find.byType(SliverFadeTransition))
+            .opacity
+            .value,
+        closeTo(.5, .01),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('D'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
   testWidgets('replacement fades, drops superseded data, and blocks old taps', (
     tester,
   ) async {
