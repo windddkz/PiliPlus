@@ -302,6 +302,7 @@ class VideoDetailController extends GetxController
   String? audioUrl;
   DashTrack? _videoTrack;
   DashTrack? _audioTrack;
+  NetworkSource? _acceptedSource;
   Duration? defaultST;
   Duration? playedTime;
   String playedTimePos(bool hasParams) {
@@ -947,8 +948,13 @@ class VideoDetailController extends GetxController
   }
 
   NetworkSource networkSource({bool? automatic}) {
+    final accepted = _acceptedSource;
     final ladder = !isFileSource && _videoTrack != null && _audioTrack != null
-        ? DashSelection.videoLadder(data, _videoTrack!)
+        ? accepted != null &&
+                  identical(accepted.videoTrack, _videoTrack) &&
+                  identical(accepted.audioTrack, _audioTrack)
+              ? accepted.videoTracks
+              : DashSelection.videoLadder(data, _videoTrack!)
         : const <DashTrack>[];
     return NetworkSource(
       videoSource: videoUrl!,
@@ -1189,6 +1195,8 @@ class VideoDetailController extends GetxController
     audioUrl = next.audioSource;
     _videoTrack = next.videoTrack;
     _audioTrack = next.audioTrack;
+    // Return preparation must keep refreshed URLs for every allowed quality.
+    _acceptedSource = next;
     plPlayerController.dataSource = next;
   }
 
@@ -1710,6 +1718,7 @@ class VideoDetailController extends GetxController
     audioUrl = null;
     _videoTrack = null;
     _audioTrack = null;
+    _acceptedSource = null;
     volume = null;
 
     // danmaku
