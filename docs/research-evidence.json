@@ -6166,6 +6166,16 @@
       "public_text_sha256": "022f114bb503b666b0fe3ea365b6508d04aa60ef9860dbc7b743edf1f4a051b4",
       "redacted": false,
       "text": "# 400版画质配置与多层返回验证\n\n400版在真实画质菜单切档后完成五轮 A→B→C→B→A。十次返回均接管此前准备的数据，页面保存的完整画质列表、当前播放配置及断点保持一致。20个转场窗口的64张联系表、3600个录制帧已全部审阅，窗口内未见非等比拉伸、整窗闪黑、旧整页残留或自动展开播放区。返回后恢复运动仍有短暂等待，记录如下。\n\n## 环境与样本\n\n测试使用小米14、同包名开发版400，产品提交56c4270，官方播放后端；APK SHA256为`b7b49d2cc6b538c0a00d108945ee364d8a83eb716a1460d12e02c9d2e5f2987e`。实际样本：\n\n|页面|视频|实际播放轨道|\n|---|---|---|\n|A|BV1VPBYBVEhy，cid34986329628|1080p AVC、AAC 48kHz双声道；菜单先确认112，再确认80|\n|B|BV1Y8MczcE4G，cid30457007227|1080p AV1、AAC 48kHz双声道|\n|C|BV1jndGYVEbY，cid29330771029|1080p AV1、AAC 48kHz双声道|\n\nA从UP站内搜索进入。进入B时来源卡片仅部分可见，点击范围为`[0,944,1200,1096]`；随后点击B的推荐视频进入C，再通过系统返回逐层退回A。五轮正式采集发生于2026-10-22 00:26—00:30（东八区）。\n\n## 画质确认与返回接管\n\n通过实际菜单选中112和80后，分别核对控制器、页面保存值及原生播放配置；两次均已确认生效，控制请求无等待或不确定状态。A保存的梯度包括112、80、64、32、16，每档含三个主备地址。B、C占用共享播放器时，A仍保留这份配置及对应轨道对象；返回A后，实际配置与保存值相等。B的六档配置也在进入C前和返回B后保持一致。\n\n`read-source-state.dart`在进程内比较完整配置，包括完整URL、备源、轨道、token和自动画质状态；文件只保存精确相等结果及FNV64指纹，地址凭据未落盘。指纹用于关联样本，精确相等结果来自进程内原值比较。`verify-evidence.py`重放25份状态及两次菜单确认结果，并从原生日志复核十次返回的READY早于返回输入、OPEN retained=true/probe=false、后台DETACHED error=0。\n\nA的首轮开始位置为913.828秒，首轮返回922.633秒，第五轮返回976.669秒；B首轮进入4.774秒、返回13.278秒，第五轮进入65.621秒、返回74.167秒。全部返回保持正确视频身份、官方后端和播放状态，没有初始准确定位超时。本轮验证的是已有有效资源下的多层导航；服务器自然过期后的端到端刷新仍待采样。\n\n## 转场与恢复播放\n\n每轮录制四个操作窗口，范围为输入前0.12秒至输入后3秒，按原录制PTS逐帧生成联系表，未通过降帧抽样替代审阅。五轮分别覆盖933、805、596、671、595帧。进入时来源图片按比例展开，首帧交接及推荐列表更新保持连续；返回时恢复上一页画面、列表和滚动位置。录像帧数用于核验覆盖范围，物理帧率与呈现性能沿E403的独立测量范围记录。\n\n首轮返回B的联系表曾被初判为停住两秒多且有加载指示。放大原帧并查看播放区域像素变化后，这一判断得到纠正：录制PTS约22.1秒已有画面变化，约22.5秒起持续运动，22.5秒原帧没有可见加载指示。中间记录`reviewed-partial.json`保留原判断，最终记录`reviewed-complete.json`明确更正。`check-return-motion.py`提供10Hz裁剪像素诊断，帮助复核该处缓慢运动；完整视觉审查仍以原PTS联系表为准。\n\n同一返回实例的原生日志显示：32.868秒OPEN接管，32.931秒开始准确定位，33.061秒解码首帧，33.306秒定位至8.885秒（目标8.874秒、未超时），33.307秒通知首次视频呈现。33.751秒MediaCodec另记录443毫秒输出间隔。以上时间均为设备epoch的秒尾数；录屏锚点用于视觉窗口对齐，未作为性能时钟校准。现有证据分别确认约半秒的可见快照等待，以及原生日志中的443毫秒输出间隔，后者原因仍待调查。\n\n## 异常与工具边界\n\n正式采集前，A从原有长进度播至片尾。随后一次选80并重新播放的状态中，原生回调镜像videoQuality为80，而Dart播放源的选中轨仍为112，页面尚无已确认配置；稍后控制通道显示无待处理请求。这次结果保存在`quality-applied.json`、`quality-settled.json`，没有计入成功切档。现有证据尚不能区分片尾重播与切档的时序问题、菜单操作条件或其它原因，需按这一具体路径复现。采样字段`nativePolicyEqualsController`比较的是OfficialPlayer的Dart网络源与控制器网络源，实际解码档位仍需结合原生轨道切换记录确认。\n\n另有菜单自动隐藏、滚动位置与画质标签导致的工具失败。后续操作在滚动前确认菜单已出现，并修正连续CANCEL影响单击识别的间隔；原记录保存在`tool-failure-menu/`及`tool-notes.txt`。这些失败与上述实际状态不一致分别保存。\n\n## 资源、设置与交付\n\n结束导航后、重启前读取到11个过渡快照，其图片全部释放，详情页面状态实例数为0；采样未主动触发GC，结论范围为这些对象的所有权。临时改动的默认画质、自动画质通过应用实际导入恢复，完整setting/video存储值和键存在性一致；重启后13项配置复核一致。手机回到桌面，自有播放NONE、官方PAUSED，采集进程、端口转发、私有VM连接文件及本次中转文件均已清理。\n\n400与357-for400回退包保留并核对SHA。用户随后要求的400云盘交付已完成，夸克路径`W/piliplus-transition400-arm64.apk`，完整远端回读校验见`execution/20261022-upload400/receipt.json`。本轮未改产品代码、未重新构建；102项产品回归仍引用E405，呈现性能对照引用E403。4K长GOP返回等待、自然资源过期组合、片尾切档异常及缺数据入口继续保留为待验证项。\n"
+    },
+    {
+      "id": "E407",
+      "source_ref": "execution/20261022-quality-eof400/RESULTS-PARTIAL.md",
+      "source_sha256": "c9ed3ca6a77cfaf93bb198a66ff7b4c19d431dfb7561263cbae33f2085961604",
+      "source_bytes": 3743,
+      "title": "片尾切档等待与重播配置差异",
+      "public_text_sha256": "c9ed3ca6a77cfaf93bb198a66ff7b4c19d431dfb7561263cbae33f2085961604",
+      "redacted": false,
+      "text": "# 片尾切档等待与重播配置差异\n\n400在小米14上复现了一个与返回配置相关的边界问题：视频已经播完时，通过菜单选择其它画质，原生平滑切档停留在开始状态；Dart等待20秒后将结果标为不确定。随后重新播放，原生画质回调报告80，但页面及OfficialPlayer保存、供返回重开使用的网络源仍选择112。本轮尚未修改产品。\n\n## 实际过程\n\n使用BV1VPBYBVEhy、cid34986329628，原始梯度包含112、80、64、32、16。通过应用已有深链入口指定1315秒，等待真实completed状态，再在菜单选择80。样本总时长1323.946秒；原生日志记录请求时位置1323.95秒，计算出的平滑切换位置为1326.95秒，超过片尾约3秒。\n\n设备epoch 1792604347.435记录请求1的state=0；随后读取线程接受请求、清除EOF并准备目标档数据。1792604348.475记录切换边界完成，但播放器仍处于kCompleted，日志窗口内没有请求1的state=1或2终态。两秒后的Dart采样仍pending；等待超过20秒后pending清除、uncertain=true，画质选择操作结束。这里必须区分读取线程的边界处理与控制请求的终态：前者成功并没有完成后者。\n\n第一次尝试通过两次中心点击重播没有触发播放，状态仍为completed，保存为工具操作失败。显示控制栏并按实际“播放”按钮后，位置推进到4.856秒、playing=true；`videoQuality=80`，Dart `playingPolicy.selectedQuality=112`，uncertain仍为true。完整原生日志分别保存在`native.log`和`replay-native.log`；采样脚本读取的videoQuality来自原生quality事件镜像，实际解码档位尚未取得独立轨道证据。\n\n## 与前一轮异常的关系\n\nE406准备阶段也出现回调80、Dart源112，但该次uncertain=false。本轮确认了“片尾平滑切档越过时长、等待终态超时、重播后保存源未同步”这条具体路径，尚不能据此认定两次所有时序相同。持续播放状态下的两次真实菜单确认及五轮返回已经在E406通过。\n\n当前代码的`_setVideoQuality`要求已prepared，但没有判断已completed；仅在匹配终态成功后才写回网络源。这个约束可以解释本轮超时后源仍选112；直接把quality事件当成所有控制成功会破坏已有的取消、迟到和自动切档区分，需要继续核查官方上层如何处理片尾选择。\n\n已复查9.14的官方Java约定及既有DEX交叉证据（E274/E288）：平滑切档受理与终态分开，requestId/state/mediaType/target共同匹配。已保存的IJKPlayerImpl协程处理会合并同目标在途请求、取消被替代请求，并等待结果；这段代码没有提供官方业务层在completed状态下是否改走重开或延迟应用的证据。已保存的旧V2适配器则调用switchDashVideoStream，当前反编译材料没有把它与新API的片尾行为建立等价关系。base APK中switchStreamSmooth字串仅见于classes8.dex，此项只能定位代码，不能证明业务分支启用。下一步对照官方实际片尾菜单及其分支，再确定产品修复及失败回归。\n\n## 收尾与后续\n\n本轮没有改动默认画质和自动画质存储，完整setting/video及13项设置前后相等。已返回应用首页并停止播放，再退回系统桌面；原始400、回退包和用户数据保留。私有设置快照、VM连接文件、UI中转及Python缓存已清理，无活动采集或端口转发。没有构建或云盘上传。\n\n`verify.py`检查已保存状态、越界切换位置、缺少终态及重播差异。完整转场目标继续进行，片尾路径待修，4K准确定位等待与自然URL过期边界继续沿既有证据推进。\n"
     }
   ],
   "current_preload_validation": {
@@ -6219,7 +6229,7 @@
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Investigate EOF quality mismatch and native playback-resume interval; continue4K long-GOP analysis and natural-expiry boundary. Data-dependent entrances remain untested.",
+    "next": "Resolve EOF switch lifecycle using actual official branch evidence; preserve timeout/late-callback semantics. Continue4K accurate resume and natural expiry. E406 uncertainty=false mismatch remains a separate observation.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "final_performance_comparison": {
       "evidence": "E399",
@@ -6500,6 +6510,18 @@
       "released_snapshot_images": 11,
       "detail_state_instances": 0,
       "remaining": "EOF native quality callback reports80 while Dart selected source remains112; actual decoded track requires native event evidence. Native443ms render interval;4K long-GOP waiting;natural URL expiry. Provisional thumbnail freeze judgment corrected."
+    },
+    "eof_quality400": {
+      "report": "E407",
+      "status": "reproduced, unresolved",
+      "duration_seconds": 1323.946,
+      "native_switch_point_seconds": 1326.95,
+      "only_start_callback": true,
+      "timeout_seconds": 20,
+      "after_replay_native_report": 80,
+      "after_replay_dart_source": 112,
+      "control_uncertain": true,
+      "official_business_branch": "not yet established; E274/E288 validate API protocol only"
     }
   }
 }
