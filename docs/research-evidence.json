@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-21T23:25:50+08:00",
+  "as_of": "2026-10-21T23:54:59+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6146,6 +6146,16 @@
       "public_text_sha256": "a86dbc154259fae631083cc9b538fcbad4b629736a1906d935008cae23db1752",
       "redacted": false,
       "text": "# 399页面返回与系统侧滑验证\n\n在小米14的399开发版中，分别完成三次播放器返回按钮、三次系统边缘侧滑返回。六次都恢复原UP站内搜索列表，重新进入时接管已有预载并继续断点。六个返回窗口的442录制帧全部审阅，未见播放区整块闪黑、非等比拉伸、旧整页闪回或返回后控件残留。产品仍为da5feb8，本轮增加验证证据，未修改或构建产品。\n\n## 操作与播放结果\n\n素材为BV1VPBYBVEhy、cid34986329628，实际官方后端、112档1920×1080 AVC及30280 AAC音轨。页面按钮由当时的UI树定位，控件隐藏时先显示再点击；系统侧滑从屏幕左边缘向内划入，沿用原有force_fsg_nav_bar=1设置。\n\n|返回方式|轮次|进入后位置 s|持续播放采样 s|\n|---|---:|---:|---:|\n|页面按钮|1|1207.094|1212.790|\n|页面按钮|2|1224.303|1229.951|\n|页面按钮|3|1241.298|1247.181|\n|系统侧滑|1|1257.845|1263.727|\n|系统侧滑|2|1269.731|1275.369|\n|系统侧滑|3|1281.164|1286.790|\n\n六次OPEN均为retained=true、probe=false，随后后台DETACHED error=0，视频身份和时间持续推进。每次返回后的PreloadQueue均重新由搜索列表接管，候选为该BV/cid，处于启用状态。采样日志没有匹配到FATAL EXCEPTION、Fatal signal、ANR或native进程死亡；具体断言和原始状态见verified-results.json及两组目录。\n\n页面按钮组审查三张联系表175帧，系统侧滑组审查六张267帧。窗口覆盖每次返回输入标记前0.15秒至后1.6秒，包含侧滑指示、页面横移和原列表稳定显示。录屏时间戳仅用于窗口对齐；进入首帧、窗口外片段及物理帧率保留原有验证范围。\n\n## 源码审计与边界\n\n采样中出现的SliverPinnedDynamicHeader每次更新maxExtent都会标记布局，即使数值相同。调用者RenderVideoHeader的minVideoHeight仍是直接赋值，依赖这次布局重新计算scrollRatio。因此，单独给maxExtent增加相等短路会漏掉相关更新；在没有确认实际收益与完整依赖修复前，保留现有实现。这个发现排除了一个看似简单的改法，尚未构成新的性能修复。\n\n现有导航仍由PageUtils.toVideoPage集中进入/videoV，Android路径由VideoRouteApp包装；综合搜索UP横向预览通过withPreloads与coverKeyFor接入共同机制。此项调用链核查与实际入口覆盖分别记录，不能用路由集中这一事实替代各入口的真机验证。\n\n末次播放采样中的六个导航快照图片均已释放。导航结束后追加的实例查询因临时VM端点已经清理、启动日志已不在缓冲区而失败，因此没有取得本轮返回后详情实例总数；失败日志保留，E403的资源计数仍按当时范围引用。后续应在清理端点前完成同进程资源检查，重启后计数无法替代原会话证据。\n\n## 收尾状态\n\n13项设置的值和键存在状态一致，临时PiliPreload日志属性已恢复，系统手势模式与Wi-Fi原值保持。手机已确认回到Launcher，自有媒体NONE、官方PAUSED，无录屏、Perfetto或ADB转发，远端MP4及已知UI中转均已移除。399设备APK与本地正常包SHA一致，357-for399回退包SHA再次核验。\n\n本轮没有新增构建缓存；四处构建目录保持清空。根盘约123.62GiB、数据盘189.24GiB可用，录像、日志、源码和交付产物保留。两类返回操作的候选验证已补齐，4K返回准确定位等待、真实地址过期触发及缺数据入口继续按完整目标处理；本轮没有上传。\n"
+    },
+    {
+      "id": "E405",
+      "source_ref": "execution/20261021-return-source399/RESULTS.md",
+      "source_sha256": "d65cf4259106c162da77c22c9f27aa574e3ce99d4b0da86395cb725b63987c89",
+      "source_bytes": 4475,
+      "title": "返回预载保留完整的已更新画质列表（400）",
+      "public_text_sha256": "d65cf4259106c162da77c22c9f27aa574e3ce99d4b0da86395cb725b63987c89",
+      "redacted": false,
+      "text": "# 返回预载保留完整的已更新画质列表（400）\n\n399仍有一处地址一致性缺陷：资源刷新成功后，当前视频轨和音轨使用新地址，页面为返回预载重新构造播放配置时，却从旧取流响应生成其它画质的地址。400保留已确认生效的整组画质列表，避免返回后自动或手动切档重新使用旧地址。产品提交为56c4270；旧代码在新增双画质用例中失败，修复后通过。小米14已安装400并通过普通播放、进度推进和返回首页检查。\n\n## 根因与修复范围\n\n397让返回播放和预载共用页面的networkSource，解决了当前音视频URL与旧快照分离的问题。但networkSource调用DashSelection.videoLadder(data, selected)时，只有selected来自更新后的配置，其余画质来自data或officialPreloadVideos。资源刷新不会修改这两个历史响应字段，因此可以产生“当前档新URL、其它档旧URL”的混合列表。\n\n旧测试把videoLadder替换成只返回selected的桩，丢掉了发生问题所需的第二档。此次测试直接提取生产DashSelection的梯度构造、刷新和兼容性方法，用两档同编码响应及备用地址重现。数据模型、网络响应和控制器外围仍为受控夹具；测试结果证明代码合同缺陷，尚不能确定它就是此前真机某一次偶发等待的原因。\n\n400在页面中保存最后确认的NetworkSource，仅当音视频轨对象仍属于该配置时复用其中完整的videoTracks。新选轨继续按新响应构造，分P重置会清除保存值。共享播放器切到详情B后，A仍能读取自己的已确认配置。接受更新前继续保留旧源；迟到回调、关闭页面、账号或请求变化沿原有约束处理。原生MediaAsset匹配、30项池容量、播放断点和准确定位揭示条件保持原来的合同。\n\n## 自动化证据\n\nbefore.log和baseline-expanded.log保存399生产方法在“返回配置保留全部更新画质URL”断言上的失败。after.log记录修复通过，新增检查包括：确认前不泄露新源、全部画质及备源更新、共享播放器转到其它页、手动选择已更新档位、迟到提交、新选轨隔离及单档策略保持。原有五类异步取消仍通过。\n\n三文件回归共102项通过，涵盖实际DashSelection、PreloadQueue及OfficialPlayer平台桥；controller.dart静态检查无问题。原生OfficialVideoTracks.validateRefresh仍要求梯度大小及编码相容，Dart侧在resource_updated后提交，这些契约未作放松。刷新结果的网络取得和原生确认分开验收。\n\n## 构建与设备验证\n\nARM64/profile400构建194.4秒成功，固定media-kit三JAR预置前逐SHA核验。APK签名、runtime清单内全部资产及已安装base.apk完整SHA一致；新进程运行库验证日志通过。357回退只调整安装号至400，沿用已验证的同签名保数据覆盖机制，本轮未重复降级。\n\n小米14通过首页实际点击BV1zunq6WEJ8，cid42920970424；实际OfficialPlayer、120档3840×2160 AV1、30280 AAC，报告采样率44100Hz双声道。播放位置从6.316秒推进至12.008秒，随后返回原首页；两张截图已审阅。该检查属于普通播放和返回落点，未新增完整转场录像或性能采样。服务器自然过期后的真实刷新及多层返回仍需补证，不能由此检查宣布通过。\n\n|产物|SHA-256|\n|---|---|\n|artifacts/piliplus-transition400-20261021/piliplus-transition400-arm64.apk|b7b49d2cc6b538c0a00d108945ee364d8a83eb716a1460d12e02c9d2e5f2987e|\n|artifacts/piliplus-rollback357-for400-20261021/piliplus-rollback357-for400-arm64.apk|9082d7c89f863b136f5291d4ada4d5b4ea420940a98cf2106b9ce19cd186a203|\n\n## 收尾与剩余工作\n\n13项设置的值和键存在状态一致。手机已回桌面，自有媒体NONE、官方PAUSED，无录屏或转发；VM临时端点已清除。Gradle停止后删除build、flutter_build、hooks_runner、android/.gradle及Gradle transforms五处可重建缓存，核验正常包和回退仍完整。根盘可用123.61GiB，数据盘188.73GiB，详见cleanup.json。\n\n400只在本地及小米14上验证，夸克保留用户本次要求上传的399。进入/返回动画的正式十次对照、快速30轮及多层导航仍按原始版本范围使用，未改写为400实测。完整目标继续；4K返回准确定位的供数与解码成本、真实过期刷新及矩阵中的缺数据入口仍分别跟踪。\n"
     }
   ],
   "current_preload_validation": {
@@ -6458,6 +6468,15 @@
       "source_bytes": 4222,
       "scope": "399 same entry;3 scheduler-only and3 CPU-profile diagnostic rounds. Main running14–29ms in18.8–32.1ms pre-root late windows; runnable wait<0.4ms. CPU samples span layout,paint,mount,initialization; no single causal hotspot established. Diagnostic overhead excluded from official comparison. Flags/preferences restored; CPU artifacts losslessly compressed and replayed."
     },
-    "back_input_validation": "E404:399 page button3/system edge swipe3, same1080p AVC/AAC source;6 retained opens/background detachments and original search list candidates restored. Six return windows9 sheets442 recorded frames fully reviewed, no whole-player black,nonuniform stretch,old whole-page flash or control residue observed. Six images released before last back; later post-return VM count unavailable after endpoint cleanup.13 settings preserved; HOME/NONE/officialPAUSED; normal399 and357 rollback hashes verified."
+    "back_input_validation": "E404:399 page button3/system edge swipe3, same1080p AVC/AAC source;6 retained opens/background detachments and original search list candidates restored. Six return windows9 sheets442 recorded frames fully reviewed, no whole-player black,nonuniform stretch,old whole-page flash or control residue observed. Six images released before last back; later post-return VM count unavailable after endpoint cleanup.13 settings preserved; HOME/NONE/officialPAUSED; normal399 and357 rollback hashes verified.",
+    "return_source_ladder400": {
+      "version": 400,
+      "source_commit": "56c4270",
+      "report": "E405",
+      "regression_tests": 102,
+      "old_code_failed": true,
+      "installed_sha256": "b7b49d2cc6b538c0a00d108945ee364d8a83eb716a1460d12e02c9d2e5f2987e",
+      "scope": "Production-method two-quality refresh regression; installed ordinary 4K AV1/AAC playback and return. Natural expiry with nested navigation not reproduced. Cloud remains399."
+    }
   }
 }
