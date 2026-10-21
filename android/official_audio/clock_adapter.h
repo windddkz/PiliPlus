@@ -73,6 +73,8 @@ static int replace_clock_timestamp(int install) {
 }
 static int player_instructions_ready(void) {
     return FIELD((void *)base, 0x14898c, uint32_t) == 0xd503201f &&
+           FIELD((void *)base, 0x148888, uint32_t) == 0x39400269 &&
+           FIELD((void *)base, 0x148860, uint32_t) == 0xd503201f &&
            FIELD((void *)base, 0x1a93c4, uint32_t) == 0x9b0a7d29 &&
            FIELD((void *)base, 0x1a93c8, uint32_t) == 0x9ac80928 &&
            FIELD((void *)base, 0x18b488, uint32_t) == 0xd503201f &&

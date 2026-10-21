@@ -19,6 +19,8 @@ public final class OfficialRuntimeImageCheck {
             byte[] expected = original.clone();
             ByteBuffer words = ByteBuffer.wrap(expected).order(ByteOrder.LITTLE_ENDIAN);
             words.putInt(0x14898c, 0xd503201f);
+            words.putInt(0x148888, 0x39400269);
+            words.putInt(0x148860, 0xd503201f);
             words.putInt(0x1a93c4, 0x9b0a7d29);
             words.putInt(0x1a93c8, 0x9ac80928);
             words.putInt(0x18b488, 0xd503201f);
@@ -49,7 +51,7 @@ public final class OfficialRuntimeImageCheck {
             } catch (SecurityException expectedFailure) {
             }
             System.out.println(
-                    "Exact nine-word image / unchanged original / read-only cache / corruption rejection passed");
+                    "Exact eleven-word image / unchanged original / read-only cache / corruption rejection passed");
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList())
