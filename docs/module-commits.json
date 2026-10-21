@@ -1748,6 +1748,30 @@
         "android/validation/OfficialRuntimeImageCheck.java"
       ],
       "validation": "E411"
+    },
+    {
+      "commit": "ab7f7bde0a05bb3d6997fc863d0b0cebafa0ea27",
+      "title": "fix(player): resume retained playback after non-video navigation",
+      "source_candidate": 403,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/validation/OfficialResumedOutputCheck.java",
+        "lib/pages/video/view.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "validation/official_player_test.dart",
+        "validation/video_route_resume_test.py"
+      ],
+      "validation": "E413"
+    },
+    {
+      "commit": "ec3f760599b8a84636069854fd0d24cf45223f30",
+      "title": "fix(navigation): retain video output during ordinary page transitions",
+      "source_candidate": 404,
+      "files": [
+        "lib/router/video_route_app.dart",
+        "validation/video_route_departure_test.dart"
+      ],
+      "validation": "E413"
     }
   ]
 }
