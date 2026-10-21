@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-22T03:14:24+08:00",
+  "as_of": "2026-10-22T03:40:34+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6196,6 +6196,16 @@
       "public_text_sha256": "1f157e9b5b2e665574a2e18ae64b41834fd2f9b2f0c4a9cfec8fe875a7412f0c",
       "redacted": false,
       "text": "# 返回播放的定位与输出等待\n\n本轮复用小米14上397、400、401的21次导航返回日志，确认返回等待包含两个阶段：从关键帧解码到断点，以及断点画面已经提交后的输出等待。后一个阶段与音频起播位置早于画面、音频时钟尚未追上画面有关。官方9.14.0同包的两条播放路径采用不同的定位协调方式，值得据此做受控验证。产品源码及手机安装保持401；本轮完成离线分析，尚未加入播放行为修改。\n\n## 样本与测量方法\n\n样本来自E392的397五轮多层导航（10次返回）、E406的400五轮多层导航（10次返回），以及E408的401推荐页返回（1次）。设备均为小米14，实际后端为官方新内核，音频为AAC 48kHz双声道、扬声器输出；视频包含4K60 AV1与1080p AVC。音频输出日志为AudioEngine/AudioTrack，首次启动时记录的latency均为269ms。该值是软件查询结果，物理扬声器延迟仍需独立测量。\n\n`extract.py`按真实返回事件的设备时间戳寻找新播放器的seek，再绑定播放器编号和MediaCodec编号。输入到各阶段的时间差使用同一设备epoch日志；媒体PTS只用于比较音视频内容位置。准确定位回调可能比对应视频输出晚到，因此目标画面按PTS匹配。首次提取增加严格检查后，在397/player5发现回调晚于目标画面14ms；已经修正，避免把下一帧误当目标首帧。原始日志保持原样。\n\n`stages.json`保存21个样本的原始证据行、音频起点、准确定位状态和队列水位；`summarize.py`含精确样本断言，可从原日志重新得到统计。`stages-audio.json`是同一份完整结果，保留前轮使用的文件名。\n\n|指标|结果|\n|---|---|\n|目标视频帧与首个音频PTS之差|0.188–431.355ms，均值148.770ms|\n|目标视频帧开始后前四个输出间隔中的最大值|235–730ms，均值416.905ms|\n|视频定位完成时音频仍在定位|16/21次|\n|能取得同次缓冲结束队列水位|18/21次；其余3次缺少可归属记录|\n|这18次的最小队列时长|视频2298ms，音频3583ms|\n\n两组时间的相关系数为0.9876，线性拟合斜率约1.096、截距约254ms；“输出间隔减去PTS差与269ms”的残差为−39.855至54ms。这是已有样本的描述性关系；线程调度、音频启动和视频帧周期也参与实际间隔，尚无单变量干预结果。\n\n## 401的实际返回过程\n\nE408的返回A发生在设备epoch 1792607709.6346257，目标位置77.850秒。旧播放器暂停结束约在点击后146ms，释放结束约327ms；新播放器准备约429ms，发出seek约433ms，解码首帧约578ms，准确定位完成约691ms。定位从75秒关键帧推进到77.867秒，解码追赶约111–114ms。\n\n77.867和77.900秒两帧先后提交，后续77.933秒帧相隔约325ms；MediaCodec自身日志的timediff记为326ms，两个时钟采样口径保留各自数值。音频首个PTS为77.802645秒，比目标视频帧早64.355ms。缓冲结束时已有16.056秒视频与17.194秒音频包。E408录像中的约一秒留帧等待，由播放器生命周期、定位以及随后输出等待共同组成。\n\n400/player9更明显：目标932.822秒，准确视频帧932.837秒。视频定位结束时音频仍在932.480秒，首个实际音频锚点为932.501312秒，早335.688ms；随后视频出现600ms输出间隔。这支持继续检查定位结束条件及音频起点，单纯扩大预载难以解释这一段现象。\n\n## 官方新内核的定位结束条件\n\n锁定输入为`execution/20261011-xiaomi14/official914/native/libijk.so`，SHA256 `d3971ffa09006581cf612f4d803fc8fd1677fe687f3712ae6d64953e55db5bc2`。Ghidra项目基址为0x100000，以下均使用ELF地址。\n\n`AccurateSeekingSync`位于0x148484。它分别保存video、audio、subtitle的定位状态，另外选择一路作为indicator。0x1481c8设置indicator；准备阶段调用者0x11bb10根据视频轨道是否存在选择该状态，本轮运行日志明确记录`AccurateSeekIndicator : video`。\n\n当当前帧PTS或帧末位置达到目标时，本路结束定位。若结束的是indicator，0x148848的比较通过，0x148860调用`ResetAllSeekLocked`（0x148be8）；后者在0x148d20、0x148d28、0x148d30依次重置三路状态。完成回调随后发出。已记录的16次样本在重置前，音频状态仍为`is_accurate_seeking:true`，位置尚未到目标；重置后从较早音频继续供数。\n\n`GetIndicatorAccurateSeekLocked`的Ghidra伪代码错误显示为void返回。0x148110从对象+0x10读取指针到x0，0x14816c返回；为空时使用对象+0x18的视频状态。这里以指令确认返回值，未直接依赖伪代码类型。\n\n视频调度函数0x149974通过0x13d0dc读取主时钟。当画面时间领先主时钟时，0x14b470–0x14b4b0按差值安排5–100ms的下一次调度，持续等待时钟推进。这解释了已有目标首帧之后仍可出现较长输出间隔。269ms并非该函数里的固定等待常量，来自音频链路当时报告的延迟；要缩短等待，需要先验证音频起点与时钟建立过程。\n\n## 同包另一条播放路径的参照\n\n官方APP既有实测常走`libijkplayer.so`的旧SDL路径，本宿主使用`libijk.so`的新AudioEngine路径。这里比较的是同一9.14.0 APK内的两种实现，版本年代本身不是归因依据。\n\n旧路径的`audio_thread`（0x443c4）在送出音频帧前调用`do_accurate_seeking`（0x46838）。0x44488调用后，返回非零便释放当前帧并继续解码。`do_accurate_seeking`在0x4697c–0x46984比较本路PTS和主定位流的当前位置，落后则继续丢弃；追上但主流未完成时，通过10ms条件等待继续协调。完成的一路会通知另一侧，再检查对方是否结束；0x46a8c–0x46a94使用50ms条件等待，0x46a3c设置两秒上限，取消与serial变化也能退出。\n\n因此，旧路径具有双路定位协调，新路径则允许indicator先结束后统一清除定位。相关伪代码与指令已同时导出。旧路径是否在当前官方首页返回样本中启用了准确定位、具体起播差值是多少，仍缺同条件动态证据；已有E398的解码器重建记录只能证明生命周期。\n\n## 后续验证与改动边界\n\n下一步优先比较同一媒体、同一断点下两条路径的首个音频PTS、准确视频PTS、定位耗时和连续输出起点。先在隔离宿主或自有诊断入口确认双路协调是否缩短总恢复时间，并覆盖取消、serial变化、EOF和超时，再决定是否适配到当前桥接。双路等待可能把耗时从输出阶段挪到定位阶段，也可能因线程或队列关系形成额外等待，收益须看点击到连续播放的总耗时。\n\n现有证据不足以支持删除122以来的音频延迟处理，也不足以保证改定位完成条件后声音仍然准确。当前保持单一媒体时钟、既有同步适配和首帧覆盖行为。自然URL过期、缺数据入口、其他机型及完整goal的剩余项继续保留。\n\n## 复现与归档\n\n在项目根目录运行：\n\n```bash\npython3 execution/20261022-return-stages401/extract.py\npython3 execution/20261022-return-stages401/summarize.py\n```\n\nGhidra使用已有`execution/20261010-timbre/ghidra-tool/support/analyzeHeadless`，读取`execution/20261012-dolby-online/ghidra/dolby914`，以`-readOnly -noanalysis`导出。每次命令的目标程序、参数和输出记录在`ghidra-*.log`；采用既有`ExportContaining.java`。本轮工具索引声称Ghidra未安装，与实际工具不符，按已验证工具执行。所有分析写入数据盘，未生成APK或采集缓存，未操作手机或新增云盘上传。\n"
+    },
+    {
+      "id": "E410",
+      "source_ref": "execution/20261022-seek-reference401/RESULTS-PARTIAL.md",
+      "source_sha256": "25813e6f8c17e61090e77f3d4b79236db546e012297d7ae5e0c1da25c3b33863",
+      "source_bytes": 10680,
+      "title": "准确定位的同源对照与连续操作验证",
+      "public_text_sha256": "25813e6f8c17e61090e77f3d4b79236db546e012297d7ae5e0c1da25c3b33863",
+      "redacted": false,
+      "text": "# 准确定位的同源对照与连续操作验证\n\n小米14上的受控实验支持E409提出的一个机制判断：新内核以视频为定位结束标志时，可能提前结束音频的定位，音频从较早位置供数，随后视频等待音频时钟追上。保留音频自身的定位状态后，两个断点的音视频起点差收敛到约25–29ms，六组交错比较中五组更早恢复连续离屏画面，一组变慢。该改动具有继续验证的价值，产品及已上传安装包保持401。\n\n本轮完成12次同版新旧路径比较、12次新内核内部交错比较，以及6次连续操作边界测试。测试使用独立shell宿主和自有本地素材，覆盖定位、实际帧输出及释放；下一步仍需验证真实页面返回、4K长GOP和物理音画同步。\n\n## 环境与输入身份\n\n设备为小米14，serial为7a2fba65。自有APP保留401，官方APP为9.14.0/9140400，两者保持暂停。测试通过UID2000的`app_process`运行，音频服务归属为真实`com.android.shell`，没有注入官方APP或修改其数据。\n\n`fixture.mp4`是14秒自有测试图和440Hz正弦音：1920×1080、30fps、H.264 High、yuv420p，关键帧间隔150帧，AAC 48kHz双声道。视频采用libx264 veryfast、CRF25并关闭场景切换关键帧，MP4使用faststart。素材、ffprobe信息及文件SHA保留，重放优先使用原文件。目标3375ms与8875ms均位于5秒GOP内部。\n\n新路径使用401 APK内的官方DEX和配套库，`libijk.so`原始SHA为`d3971ffa09006581cf612f4d803fc8fd1677fe687f3712ae6d64953e55db5bc2`。私有运行镜像沿用产品`OfficialRuntime.playerImage`的九处变更，SHA为`50ca5779305efadb847e448392e9c67d84afb055a761ea531366fb7ca128e551`；401图适配和DSP入口正常初始化，响度处理关闭，原有时钟适配保持。输入为本地Normal MP4，因此未加入在线DASH及网络库的镜像修改。\n\n旧路径使用同版原始`libijkplayer.so`、`libijksdl.so`及依赖，调用官方JNI和J4A。两路径实际均使用`c2.qti.avc.decoder`硬解，扬声器、48kHz双声道S16输出，1倍速。请求配置和实际配置分开保存：旧路径设置`accurate-seek-timeout=5000`，但`_seekTo(target,1)`后实际日志记录2147483647ms；宿主另有25秒退出条件和外部35秒超时，工具不会按该原生超时无限等待。\n\n两路径的音频初始化和缓冲结构不同。例如新AudioEngine报告9600帧内部缓冲，旧AudioTrack配置7688帧；这些属于不同层次，不能直接相减计算差异。跨路径比较用于找到机制，因果判断优先依据新路径内部的单因素比较。\n\n## 采集口径与有效样本\n\n`SeekReferenceProbe.java`通过相同外部渲染器将画面送入640×360 RGBA ImageReader。每帧保存接收时刻、Image时间戳、播放器位置与区域亮度。Java事件使用`elapsedRealtimeNanos`；旧路径的最小日志观察器使用`CLOCK_BOOTTIME`，只注册FFmpeg日志回调。媒体PTS用于比较内容位置，未直接减去设备墙钟。\n\n连续输出指标定义为：seek命令之后，首个非黑ImageReader帧，并且其后连续六个帧间隔均不超过100ms。它用于排除先出现一张预览图、随后长时间停住的情况。这是有界的离屏连续性指标，屏幕实际呈现和完整页面首画需在应用内另测。\n\n新路径音频PTS来自AudioEngine的首帧锚点；旧路径来自音频准确定位完成帧。后者不是扬声器输出时间戳。视频取MediaCodec首次实际提交且PTS达到目标的帧。两条路径的定位完成通知位置也不同，因此跨路径的“定位完成”耗时用于分段观察，不能当作完全相同的回调契约。\n\n`analyze.py`从原日志重建有效事件，断言实际硬解组件、准确定位开启、正常释放、足够帧数及末尾进度。新路径另外核验图适配恢复与零错误。原生和Java日志偶有同一行交错，解析器从JSON起始标记重建，保留原始日志。\n\n## 同版两条播放路径的比较\n\n两个目标各按新旧路径交错执行三轮，共12次有效播放。以下为三次均值，单位毫秒。\n\n|目标位置|路径|视频PTS减音频PTS|seek到定位完成|seek到连续离屏画面|prepare到连续离屏画面|\n|---|---|---:|---:|---:|---:|\n|3375ms|新AudioEngine|171.577|367.017|665.034|708.998|\n|3375ms|旧SDL|−13.333|206.281|255.620|355.246|\n|8875ms|新AudioEngine|96.452|370.417|596.479|627.570|\n|8875ms|旧SDL|−17.333|218.980|266.224|359.891|\n\n旧路径两组的音频定位帧稳定略晚于视频帧，新路径六次的起点差为25.355–242.688ms。结果与E409的静态机制和实际返回日志相符。由于初始化、缓冲及测量点存在差异，全部耗时差仍包含其他因素；这里也没有用shell宿主代替官方APP真实业务路径。\n\n## 新内核内部的单因素比较\n\n实验镜像只在401运行镜像上增加两处指令修改：ELF 0x148888从检查indicator状态改为检查当前流状态，指令`0x394002a9`改为`0x39400269`；0x148860调用`ResetAllSeekLocked`的`0x940000e2`替换为NOP `0xd503201f`。视频达到目标后仍清除自身状态、发出原回调；尚未完成定位的音频继续解码至自身目标。全局取消等其他重置入口保持原样。实验镜像SHA为`775cfaecea14a25db7a9f4cdca21b62baacf7a1a66acb43b79fc2b3eac88a644`。\n\n每次运行前推送私有镜像并核对完整远端SHA。每个断点采用原样/实验、实验/原样、原样/实验的交错顺序，各三组，共12次。该改动未进入产品镜像。\n\n|目标位置|运行镜像|音视频起点差均值|seek到定位完成均值|seek到连续画面均值|连续画面耗时范围|\n|---|---|---:|---:|---:|---:|\n|3375ms|401原样|57.799|366.126|560.859|467.785–664.877|\n|3375ms|实验|29.355|391.350|529.965|515.155–545.490|\n|8875ms|401原样|117.785|447.545|704.821|649.504–773.833|\n|8875ms|实验|25.355|411.730|575.619|505.283–647.638|\n\n实验组音频起点差在各自断点的三次运行中相同，平均连续输出分别提前30.894ms与129.202ms。3375ms第一组是反例：两者起点差同为29.355ms，实验总耗时545.490ms，原样467.785ms，慢77.705ms；该组定位完成也更慢。8875ms实验第二组依然出现272ms原生输出间隔。修正起点能减少一类等待，余下的解码、初始化和输出调度成本继续存在。\n\n这些样本支持进一步验证音频独立完成定位的设计。当前样本量及环境不足以支持直接发布两条指令修改；尤其需要检查独立流状态的EOF、取消、超时和字幕生命周期，以及原有音画同步是否保持。\n\n## 连续操作边界测试\n\n`EdgeProbe.java`复用同一宿主，原样与实验镜像各执行三种场景，每种各一轮，共6次。`check_edges.py`核对实际命令、最新目标回调、播放推进及图适配释放。\n\n|场景|实际顺序|原样结果|实验结果|\n|---|---|---|---|\n|快速连续定位|8875→50ms后3375→再50ms后8875|最终12721ms，116帧|最终12865ms，120帧|\n|片尾重播|13750ms→自然completed→定位3375并播放|最终7219ms，123帧|最终7339ms，126帧|\n|定位中退出|提交8875ms定位50ms后释放|154.465ms完成释放|143.336ms完成释放|\n\n快速定位只有最新8875ms目标的成功回调；片尾重播的两个目标均有成功回调。退出测试两者尚无输出帧，也没有定位完成回调，释放返回后图适配恢复。全部进程正常退出，未观察到本组场景的崩溃或悬挂。测试次数为各一轮，尚未覆盖字幕、音频单轨、视频单轨、暂停中定位和人为超时。\n\n## 工具问题与排除记录\n\n系统ffmpeg缺少libx264，随后改用已有fixture工具；初次Java编译作用域和D8无输入问题在运行前修正。新路径首次因没有准备产品player镜像触发守卫，补齐九处既有修改后继续，没有绕过守卫。旧路径首次缺少同版Dolby依赖，补齐原库后重新验证。\n\n`legacy-valid`虽然正常输出并退出，但当时使用`_seekTo(target,0)`，实际从关键帧起播。该次作为无效比较保留。`legacy-accurate`已改为flag1但缺音频定位日志，`legacy-observed`、`new-valid`和`coordinated-pilot`均为工具或机制试跑，也未计入正式12+12比较。参考宿主的Foundation/Kt环境警告与实际播放结果分别记录。\n\n收尾重放时，`pair-*`还匹配到了刚生成的pair-comparison.json，导致解析器将文件当目录。已增加目录类型过滤，再次重建两组比较，输出SHA与首次统计完全相同；边界断言也再次通过。\n\n所有原始失败、排除样本和正式样本留在本目录。原日志权限限制为本机研究使用；工程文档只记录脱敏结论和输入身份。\n\n## 复现入口与资源回收\n\n正式跨路径数据由`python3 analyze.py`重建，新路径内部数据由`python3 analyze.py pairs`重建，边界由`python3 check_edges.py`重建。三个脚本包含样本数、输出及释放断言。\n\n重建运行环境时，从已核验401 APK提取`assets/official_runtime/`，另加入`execution/20261011-xiaomi14/official914/native/`中的原始libijkplayer.so与libijkDolbyVision.so。`player-image.json`记录九处原样指令校验和修改，`experimental-player.json`记录追加两处修改；按小端32位写入前后核验指定SHA。编译宿主使用JDK17和Android37 android.jar、d8 min-api26；旧日志观察器的Java/C源码均保留，原生仅允许UID2000和指定avcodec版本。私有手机目录、两个runner和每次图像SHA保留在运行脚本及结果内。\n\n`runtime-identity.json`和`remote-identity.json`记录准备阶段身份；后来增加日志观察器和替换实验镜像后的最终身份见`final-local-runtime-identity.json`及`final-remote-files.sha256`，应按运行标签的`image.json`判定每个对照样本。\n\n进程74012和24528均已退出0，所有采集结束后删除本轮手机私有目录。本机按清单回收重复运行库、两个镜像、Java/DEX编译目录及观察器产物，共约415.44MiB；素材、源码、失败和有效证据保留。根盘123.52GiB、数据盘187.87GiB可用。401正常包和357-for401回退包SHA复核一致；手机停在Launcher，自有媒体NONE，官方媒体PAUSED，没有端口转发。没有新增安装或云盘副本。\n\n下一步先将流状态适配收敛为可审阅实现，补齐暂停、超时、单轨和字幕边界，再在实际A/B/C返回路径比较定位后等待与连续播放；4K长GOP解码等待另保留测量，不能将本轮1080p结果外推到所有导航场景。完整转场目标仍进行中。\n"
     }
   ],
   "current_preload_validation": {
@@ -6570,7 +6580,29 @@
       ],
       "official_reference": "Same9.14 libijk indicator reset versus libijkplayer bidirectional accurate-seek coordination; instruction checked",
       "product_changed": false,
-      "remaining": "Controlled same-media comparison; no physical output or causal intervention result"
+      "remaining": "Follow-up controlled intervention in E410; actual product and physical output validation remain pending"
+    },
+    "seek_reference401": {
+      "source": "E410",
+      "reference_runs": 12,
+      "interleaved_new_core_runs": 12,
+      "lifecycle_runs": 6,
+      "target_ms": [
+        3375,
+        8875
+      ],
+      "sustained_offscreen_ms_baseline": [
+        560.858819,
+        704.8205036666667
+      ],
+      "sustained_offscreen_ms_experiment": [
+        529.9647393333333,
+        575.6186283333333
+      ],
+      "paired_improvements": 5,
+      "paired_regressions": 1,
+      "experiment_product_integrated": false,
+      "remaining": "Single-track, subtitles, pause/timeout, actual product navigation, long-GOP4K and physical sync require validation"
     }
   }
 }
