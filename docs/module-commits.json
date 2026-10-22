@@ -1772,6 +1772,17 @@
         "validation/video_route_departure_test.dart"
       ],
       "validation": "E413"
+    },
+    {
+      "commit": "9cb3cc9871ebc1df0403c8fcf71301cadcd65f15",
+      "title": "fix(player): ignore stale route resumes and retain playback intent",
+      "source_candidate": 405,
+      "files": [
+        "lib/pages/video/view.dart",
+        "validation/video_route_resume_test.py",
+        "validation/video_route_departure_test.dart"
+      ],
+      "validation": "E415"
     }
   ]
 }

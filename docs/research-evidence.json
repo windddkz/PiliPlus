@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-22T07:14:17+08:00",
+  "as_of": "2026-10-22T08:31:45+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6246,6 +6246,16 @@
       "public_text_sha256": "259c536941ffefb8f22f9abebd2a4e7fef71ea7be91a595d3ff24effc8d97568",
       "redacted": false,
       "text": "# 404与357的转场呈现对照\n\n404保留了相对357的绘制和返回改善。小米14同一入口各十次进入、十次返回，404进入平均raster耗时3.68ms，357为6.99ms；返回为3.83ms与8.65ms。404十次返回的根窗口和显示合成迟呈、显示丢弃均为0。进入阶段仍有21条根窗口迟呈，显示合成迟呈与357同为4条，改善主要体现在绘制成本和返回过程。\n\n## 条件与口径\n\n源码为ec3f760，文档为1618b54。404→357顺序，每版预热一轮，从UP20763118站内搜索gtx980结果点击BV1VPBYBVEhy，保持原账号、Wi-Fi及设置。两组20次VideoInfo均为cid34986329628的30112.m4s，官方graph后端、1920×1080 AVC 30fps、AAC 48kHz双声道。播放位置随往返推进，网络时刻及素材画面并非固定，原始记录全部保留。两组前后Thermal Status均为0。\n\n复用E403采集和已校验分析器，同时采Dart与Perfetto，关闭录屏。进入从触摸分发后的首个Flutter Frame开始，返回从navigation回调后的首个Frame开始，各统计200ms，边界约有一帧不确定性。两组MONOTONIC偏差分别为−365ns与−364ns，组内范围均104ns，trace error为空。生成帧、raster、根窗口呈现和显示合成分别统计；没有据此计算物理屏幕帧率。\n\n## 结果\n\n|版本|方向|生成Frame|平均raster ms|根窗口迟呈/总数|显示迟呈/总数|显示丢弃|\n|---|---|---:|---:|---|---|---:|\n|357|进入|142|6.99|23/82|4/144|8|\n|404|进入|170|3.68|21/101|4/136|6|\n|357|返回|200|8.65|9/136|3/158|2|\n|404|返回|239|3.83|0/218|0/211|0|\n\n结果与E399、E403已有对照的方向一致，支持保留当前改造。进入阶段仍有迟呈，E403后续调度采样已指向根窗口提交前的主线程执行工作，本轮没有得到新的单点热点证据。4K换源返回的定位等待属于播放器恢复阶段，继续沿E412、E413追查，与本表200ms导航动画窗口分开判断。\n\n本轮没有录屏，视觉结论引用404的E413：九轮往返、24窗口2916帧；其他入口、快速取消和多层路径保持覆盖矩阵所列版本范围。没有用本轮单入口性能结果替代其他入口验收。\n\n## 设置、资源与安装恢复\n\n404十轮加预热后采样11个导航快照，图片全部释放；详情页状态为0，未强制GC。设置前后及357期间共四份完整快照一致，保存SHA回执后删除临时快照。Dart时间线记录开关已恢复，设备临时trace/UI与本机私有VM端点已清，ADB转发为空，自有媒体状态NONE，手机回到桌面。\n\n对照用357-for404同签名覆盖安装；结束恢复正常404，设备base.apk SHA256与本地9e2e530c27b712a93cccfaceeeda99f946a487a074f6c56d0f8833a35eb23b1b一致。随后新进程记录demux、network映射验证成功，完整player映射文件未另回读；运行库范围见runtime404-final-verified.json。\n\n原始trace和分析结果留在数据盘，本轮未构建、未增加构建缓存、未上传云盘。清理回执见cleanup.json。完整目标继续核对，缺数据入口、其他机型、真实URL自然过期和4K恢复等待的证据缺口保持。\n"
+    },
+    {
+      "id": "E415",
+      "source_ref": "execution/20261022-return-race404/RESULTS.md",
+      "source_sha256": "52f20d186e3503d327c7100291e9dee92be3ed94b48eb69bcd47d9c6b5c40c04",
+      "source_bytes": 4210,
+      "title": "连续返回的恢复代际与播放意图（405）",
+      "public_text_sha256": "52f20d186e3503d327c7100291e9dee92be3ed94b48eb69bcd47d9c6b5c40c04",
+      "redacted": false,
+      "text": "# 连续返回的恢复代际与播放意图（405）\n\n405修复了快速覆盖、返回时两个恢复回调同时执行的问题。页面等待一帧再接回画面期间，用户可以再次进入其他页面并返回；旧实现只看页面是否存活、是否显示，会把两次回调都当成当前操作。结果既可能重复开片，也可能将交接期间的临时暂停保存为用户暂停，导致返回后停播。\n\n## 根因与修改\n\n实际VideoRouteApp和RouteObserver测试证明同帧两次返回可达。抽取生产页面回调的旧实现测试中，换源返回执行两次开片且autoplay=false；未换源时原本正在播放的实例也未恢复。原始失败见resume-baseline.log、resume-baseline-all.log及reachable.log。\n\n提交9cb3cc9在等待endOfFrame前保存已有_departureEpoch，恢复时核验页面和代际；_returnFramePending让交接未完成时再次覆盖继续保留最初播放意图。有效的最新回调完成交接后才清除标记。修改沿用页面现有状态边界，覆盖同源、换源、用户暂停、再次覆盖及释放后回调；15项生产回调与17项路由检查通过，两文件静态检查和格式检查通过。\n\n## 真机验证\n\n小米14，开发包com.example.piliplus.audio.dev，官方后端。六轮BV1yLBQBmE8q（CID34975778117，4K AV1/AAC 44.1kHz）详情→UP主页→详情，播放和暂停各三轮。源代际始终为1；播放状态连续，三次暂停返回保持179.316秒。12窗口、27张联系表、1308录制帧全部审阅，未见所检非等比拉伸、整窗黑闪或旧整页闪回。退出采样详情状态与快照对象均为0，全量设置前后一致。\n\n随后首页四个卡片轮换30次点击及返回，脚本点击后等待20/60/120ms，再加ADB分发和检查耗时，共60次输入。结束正常打开一条视频并持续播放5秒，实际官方后端，1440×1080 AV1/AAC 44.1kHz、扬声器，无回退。退出采样31个导航快照的图片全部释放，详情状态为0；13项设置一致。41张联系表、2156录制帧全部审阅。\n\n第二次进入返回时视频区曾呈青绿色，初步记录为疑点。通过应用正常搜索重新定位BV1JseC6yE1V，确认CID41989112206、112档AV1与原native会话一致，获取原视频前2MiB并用FFmpeg独立解码。前三秒联系表显示片头本身从青绿色背景开始，右上水印亦相符；原录屏是这段片头与正在淡出的封面叠加。此项归为片源内容，保留原疑点记录、录屏和源文件。证据source-green/search/，片段SHA256为099642c726bfe4a43d66b56052424daed8d988d4f40b6db13dc91737753fa850。\n\n该过程中的首页未完成加载、刷新后目标变化、失效VM端点、profile包run-as不可用和无授权参数媒体请求403均属于取证工具或条件问题，未计入产品失败。最终使用正常搜索及当前播放地址取得同轨片段，带授权参数的临时文件已删除。快速录像缺少设备时间叠字，因此未用主机输入时间直接推导native事件延迟。\n\n## 安装、回退与清理\n\n405构建191.6秒，同签名安装整包SHA256核验通过：ac54910ed6617849cb0a3e5cf75a5ed3a3bb3ff07edf230bdca4f65523a4b0c2。运行资源与404相同，本次只修改Dart恢复逻辑。回退357-for405仅提高manifest安装号，原357内容与签名保留，SHA256为31cfa24b3b4b59bfd951b69828d65f793609a37bc41473595a42ae7f2f395369；沿用已验证同签名覆盖机制，未重复降级。\n\n构建及Gradle转换缓存已按清单清理约5.3GiB，保留交付和回退APK。最终根盘123.28GiB、数据盘185.03GiB可用；手机桌面、自有媒体NONE，无录屏及端口转发。身份、清理回执及原始失败保留在本目录。本轮未上传云盘。\n\n## 剩余范围\n\n405完成本次恢复修复的增量验证，性能仍引用404的E414，其他入口依各自覆盖矩阵列明版本。UP投稿旧录像中的黑块已由386共享修复，但该入口尚需补当前版本视觉证据；真实地址自然过期、缺数据入口和其他机型保持未测。换源4K返回的准确定位等待仍保留，同一播放器SDR直接返回的复用并未覆盖HDR。完整目标继续推进。\n"
     }
   ],
   "current_preload_validation": {
@@ -6675,6 +6685,7 @@
       "product_changed": false,
       "remaining": "Online DASH starvation requires separate evidence; decode state reuse and device restart remain under investigation. Direct codec output is discarded; physical presentation/sync not measured."
     },
-    "latest_performance_validation": "E414:404/357 each ten enter/return; same1080p AVC/AAC48k; raster6.99→3.68ms enter,8.65→3.83ms return; root late23/82→21/101 enter,9/136→0/218 return. Enter display late4 each;404 return display late/dropped0. Full settings equal;404 restored and fresh demux/network mapped checks passed. No new visual capture."
+    "latest_performance_validation": "E414:404/357 each ten enter/return; same1080p AVC/AAC48k; raster6.99→3.68ms enter,8.65→3.83ms return; root late23/82→21/101 enter,9/136→0/218 return. Enter display late4 each;404 return display late/dropped0. Full settings equal;404 restored and fresh demux/network mapped checks passed. No new visual capture.",
+    "latest_resume_validation": "E415:405 six same-player returns and30 rapid cancellations;3464 visual frames reviewed;cyan flash confirmed source content;15 resume/17 route tests pass;settings and images released. Other entrance versions and unmeasured limits remain in MATRIX."
   }
 }
