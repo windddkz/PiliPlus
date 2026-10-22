@@ -525,6 +525,7 @@ public final class OfficialPlayerPlugin
                 data.putInt("quality", (Integer) call.argument("quality"));
                 data.putBoolean("automatic", (Boolean) call.argument("automatic"));
                 break;
+            case "position":
             case "screenshot":
                 data.putLong("load", number(call, "load", -1).longValue());
                 break;
@@ -743,6 +744,8 @@ public final class OfficialPlayerPlugin
                 if (operation.result != null)
                     operation.result.success(operation.op.equals("warmUp")
                                     ? values("videoCodecs", data.getStringArrayList("videoCodecs"))
+                                    : operation.op.equals("position")
+                                    ? data.getLong("position", -1)
                                     : operation.op.equals("screenshot")
                                     ? data.getString("screenshot")
                                     : operation.op.equals("preload")

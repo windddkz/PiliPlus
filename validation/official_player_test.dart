@@ -124,6 +124,211 @@ void main() {
   }
 
   test(
+    'source replacement checkpoints the departing native position',
+    () async {
+      final player = await preparedLadder(source: preloadedSource());
+      player.state.position = const Duration(milliseconds: 162293);
+      final saved = <(String, Duration, bool)>[];
+      player.onPositionCheckpoint =
+          (String token, Duration position, {bool completed = false}) {
+            saved.add((token, position, completed));
+          };
+      final checkpoint = Completer<int>();
+      messenger.setMockMethodCallHandler(commands, (call) async {
+        calls.add(call);
+        if (call.method == 'position') return checkpoint.future;
+        return null;
+      });
+      final opening = player.openSource(
+        ladderSource(),
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(calls.where((call) => call.method == 'open'), hasLength(1));
+      expect(calls.last.arguments['load'], 1);
+      checkpoint.complete(162540);
+      await Future<void>.delayed(Duration.zero);
+      expect(saved, [
+        ('local_173', const Duration(milliseconds: 162540), false),
+      ]);
+      expect(player.state.position, Duration.zero);
+      await emit({'event': 'prepared', 'load': 2});
+      await opening;
+      await player.dispose();
+    },
+  );
+
+  test(
+    'disposal checkpoints position and preserves completed restart policy',
+    () async {
+      for (final completed in [false, true]) {
+        final player = await preparedLadder(source: preloadedSource());
+        final saved = <(Duration, bool)>[];
+        player.onPositionCheckpoint =
+            (String token, Duration position, {bool completed = false}) {
+              expect(token, 'local_173');
+              saved.add((position, completed));
+            };
+        if (completed) await emit({'event': 'completed'});
+        messenger.setMockMethodCallHandler(commands, (call) async {
+          calls.add(call);
+          return call.method == 'position'
+              ? 76603
+              : call.method == 'availability'
+              ? {'available': true}
+              : call.method == 'create'
+              ? {'session': 7}
+              : null;
+        });
+        await player.dispose();
+        expect(saved, [
+          (
+            completed ? Duration.zero : const Duration(milliseconds: 76603),
+            completed,
+          ),
+        ]);
+      }
+    },
+  );
+
+  test('failed native checkpoint does not block source replacement', () async {
+    final player = await preparedLadder(source: preloadedSource());
+    var saved = false;
+    player.onPositionCheckpoint = (
+      String token,
+      Duration position, {
+      bool completed = false,
+    }) => saved = true;
+    messenger.setMockMethodCallHandler(commands, (call) async {
+      calls.add(call);
+      if (call.method == 'position') {
+        throw PlatformException(code: 'stale_load');
+      }
+      return null;
+    });
+    final opening = player.openSource(
+      ladderSource(),
+      userAgent: '',
+      referer: '',
+      audioOnly: false,
+    );
+    await Future<void>.delayed(Duration.zero);
+    await emit({'event': 'prepared', 'load': 2});
+    await opening;
+    expect(saved, false);
+    await player.dispose();
+  });
+
+  test(
+    'late checkpoint times out without saving or blocking a new source',
+    () async {
+      final player = await preparedLadder(source: preloadedSource());
+      var saved = false;
+      player.onPositionCheckpoint = (
+        String token,
+        Duration position, {
+        bool completed = false,
+      }) => saved = true;
+      final delayed = Completer<int>();
+      messenger.setMockMethodCallHandler(commands, (call) async {
+        calls.add(call);
+        return call.method == 'position' ? delayed.future : null;
+      });
+      final opening = player.openSource(
+        ladderSource(),
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(calls.where((call) => call.method == 'open'), hasLength(2));
+      await emit({'event': 'prepared', 'load': 2});
+      await opening;
+      delayed.complete(162540);
+      await Future<void>.delayed(Duration.zero);
+      expect(saved, false);
+      expect(player.state.position, Duration.zero);
+      await player.dispose();
+    },
+  );
+
+  test('a delayed checkpoint cannot update a disposed player', () async {
+    final player = await preparedLadder(source: preloadedSource());
+    final saved = <Duration>[];
+    player.onPositionCheckpoint =
+        (String token, Duration position, {bool completed = false}) {
+          saved.add(position);
+        };
+    final delayed = Completer<int>();
+    var queries = 0;
+    messenger.setMockMethodCallHandler(commands, (call) async {
+      calls.add(call);
+      if (call.method == 'position') {
+        return ++queries == 1 ? delayed.future : 1000;
+      }
+      return null;
+    });
+    final stale = player.openSource(
+      ladderSource(),
+      userAgent: '',
+      referer: '',
+      audioOnly: false,
+    );
+    final rejected = expectLater(stale, throwsStateError);
+    await Future<void>.delayed(Duration.zero);
+    await player.dispose();
+    delayed.complete(900);
+    await rejected;
+    expect(saved, [const Duration(seconds: 1)]);
+    expect(calls.where((call) => call.method == 'open'), hasLength(1));
+  });
+
+  test('a delayed checkpoint cannot replace a newer source', () async {
+    final player = await preparedLadder(source: preloadedSource());
+    player.onPositionCheckpoint = (
+      String token,
+      Duration position, {
+      bool completed = false,
+    }) {};
+    final delayed = Completer<int>();
+    var queries = 0;
+    messenger.setMockMethodCallHandler(commands, (call) async {
+      calls.add(call);
+      if (call.method == 'position') {
+        return ++queries == 1 ? delayed.future : 1000;
+      }
+      return null;
+    });
+    final stale = player.openSource(
+      ladderSource(suffix: '-stale'),
+      userAgent: '',
+      referer: '',
+      audioOnly: false,
+    );
+    final rejected = expectLater(stale, throwsStateError);
+    await Future<void>.delayed(Duration.zero);
+    final latest = player.openSource(
+      ladderSource(suffix: '-latest'),
+      userAgent: '',
+      referer: '',
+      audioOnly: false,
+    );
+    await Future<void>.delayed(Duration.zero);
+    await emit({'event': 'prepared', 'load': 2});
+    await latest;
+    delayed.complete(900);
+    await Future<void>.delayed(Duration.zero);
+    final count = calls.where((call) => call.method == 'open').length;
+    // Let an erroneous extra open settle so a failed assertion leaves no timer.
+    if (count > 2) await emit({'event': 'prepared', 'load': 3});
+    await rejected;
+    expect(count, 2);
+    await player.dispose();
+  });
+
+  test(
     'paused ready source keeps its identity; reopening replaces it',
     () async {
       final player = await create();

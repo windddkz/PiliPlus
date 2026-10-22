@@ -1454,6 +1454,9 @@ class PlPlayerController
   /// 播放事件监听
   void _startListeners(PlatformPlayer player) {
     assert(_subscriptions == null);
+    if (player is OfficialPlayer) {
+      player.onPositionCheckpoint = VideoHttp.rememberPlaybackPosition;
+    }
     final stream = player.stream;
     _subscriptions = [
       if (player is OfficialPlayer)

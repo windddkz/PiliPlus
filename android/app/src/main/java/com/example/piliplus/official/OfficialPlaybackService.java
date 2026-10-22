@@ -101,6 +101,7 @@ public final class OfficialPlaybackService extends Service {
                 throw new SecurityException("Stale session");
             }
             String preloadState = null;
+            Long position = null;
             switch (op) {
                 case "create":
                     break;
@@ -123,6 +124,9 @@ public final class OfficialPlaybackService extends Service {
                     break;
                 case "play":
                     runtime.play(true);
+                    break;
+                case "position":
+                    position = runtime.position(data.getLong("load", -1));
                     break;
                 case "pause":
                     runtime.play(false);
@@ -179,6 +183,7 @@ public final class OfficialPlaybackService extends Service {
             Bundle reply = new Bundle();
             reply.putBoolean("ok", true);
             reply.putInt("pid", android.os.Process.myPid());
+            if (position != null) reply.putLong("position", position);
             if (preloadState != null)
                 reply.putString("preloadState", preloadState);
             if (op.equals("warmUp"))

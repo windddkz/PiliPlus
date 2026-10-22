@@ -2176,6 +2176,14 @@ final class OfficialRuntime {
         if (prepared)
             invoke(player, value ? "start" : "pause");
     }
+    long position(long requestedLoad) throws Exception {
+        if (requestedLoad != load || !prepared || player == null)
+            throw new IllegalStateException("Position requires the current prepared source");
+        long position = (Long) invoke(player, "getCurrentPosition");
+        if (android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
+            android.util.Log.d("PiliPreload", "CHECKPOINT load=" + load + " position=" + position);
+        return position;
+    }
     void seek(long position) throws Exception {
         if (!prepared || position < 0)
             throw new IllegalStateException("Seek requires prepared player and valid position");

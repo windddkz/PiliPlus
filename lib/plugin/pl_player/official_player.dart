@@ -93,6 +93,52 @@ class OfficialPlayer extends PlatformPlayer {
   late final knownVideoSizes = stream.size.where(
     (size) => size.$1 > 0 && size.$2 > 0,
   );
+  void Function(String token, Duration position, {bool completed})?
+  onPositionCheckpoint;
+
+  Future<void> _checkpointPosition() async {
+    final token = _networkSource?.officialPreloadToken;
+    if (token == null ||
+        onPositionCheckpoint == null ||
+        _disposed ||
+        _dead ||
+        !_nativePrepared ||
+        isPreparing ||
+        resourceUnavailable ||
+        _initialSeekTarget != null ||
+        _seekTarget != null ||
+        _seekUncertain) {
+      return;
+    }
+    final load = _load;
+    final completed = state.completed;
+    int? position;
+    try {
+      position = completed
+          ? 0
+          : await _channel
+                .invokeMethod<int>('position', {
+                  'session': session,
+                  'load': load,
+                })
+                .timeout(const Duration(milliseconds: 250));
+    } on Exception {
+      // Keep the last periodic position if the departing source is unavailable.
+      return;
+    }
+    if (!_disposed &&
+        !_dead &&
+        _load == load &&
+        position != null &&
+        position >= 0) {
+      onPositionCheckpoint?.call(
+        token,
+        Duration(milliseconds: position),
+        completed: completed,
+      );
+    }
+  }
+
   Future<void>? _frameCapture;
 
   Future<void> retainVideoFrame(String frameKey) {
@@ -570,6 +616,13 @@ class OfficialPlayer extends PlatformPlayer {
             (position != null && position != Duration.zero))) {
       throw ArgumentError(
         'Live playback requires one network source without seeking',
+      );
+    }
+    final departingLoad = _load;
+    await _checkpointPosition();
+    if (_disposed || _disposing != null || _dead || _load != departingLoad) {
+      throw StateError(
+        'Source replacement canceled during position checkpoint',
       );
     }
     _cancelVideoControl(StateError('Source changed during quality switch'));
@@ -1298,6 +1351,7 @@ class OfficialPlayer extends PlatformPlayer {
   Future<void> _dispose() async {
     final capture = _frameCapture;
     if (capture != null) await capture;
+    await _checkpointPosition();
     _onFirstVideoFrame = null;
     ++_subtitleRevision;
     _subtitles = null;
