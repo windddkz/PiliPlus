@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-22T11:45:36+08:00",
+  "as_of": "2026-10-22T12:48:53+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6320,6 +6320,24 @@
       "public_text_sha256": "aacc92a35f58abad9f298bb16edab671c3be013eddb610077dca6d0547e12ad2",
       "redacted": false,
       "text": "# 返回预载交接的控制线程测量\n\n本轮没有合入调度或缓存策略修改。405已有十次返回中，一次从请求接管到Java记录DETACHED用了346ms，其间处理了17次后台预载提交；新增三轮计时采样的六次返回中，官方接管通知到达后的排队只有0.196–9.203ms。现有数据不足以把前次长尾归因于后台提交堵住前台回调，后续应保留这个区分。\n\n## 既有日志与假设\n\nE421为小米14、405、实际4K AV1/AAC扬声器播放，十次返回保持断点与画质。重放得到返回输入到新PlayerCore创建平均372.657ms，其中旧播放器原生Release平均158ms，范围101–206ms。OPEN到Java记录DETACHED平均62.5ms，范围22–346ms；DETACHED到prepared平均4.9ms。旧日志的DETACHED记录在cache.event之后，包含回调处理和输出配置，不能当作native事件到达时间。\n\n官方IJKNativePreloader的已有Java反编译显示native事件经Function1直接交给已注册监听；自有Runtime将其投递到控制Handler，服务命令也使用该Handler。源文件位于execution/20261013-route-compare108/jadx8/sources/com/bilibili/ijk/preload/IJKNativePreloader.java。该静态线索用于提出测量假设，实际到达与处理之间的耗时由本轮动态计时取得。\n\n## 缓存标识计算对照\n\n当前preload会扫描pendingPreloads，为已有请求重新生成完整媒体标识。为判断其中摘要编码是否值得单独修改，复用当前OfficialRuntime.preloadKey，在小米14的独立shell宿主执行2组基线和2组实验，顺序为基线、实验、实验、基线。实验只将逐字节String.format替换为Character.forDigit；没有加载播放器或访问媒体网络。\n\n素材是人工构造的七档AV1梯度及AAC、200字符查询字符串和备源，全部地址属于example.invalid。每个进程预热100次，再测4批、每批1024次。基线8批均值321.919ms，实验287.501ms，平均每次仅减少约0.034ms。空输入、不同长度随机字节的SHA、包含/排除播放位置的键语义全部保持，全部运行生成相同媒体键。该微基准不能代表实际签名地址长度、真实pending数量或整条返回路径；收益不足以独立解释346ms长尾，本轮保留原实现。\n\n## 真实应用通知计时\n\n从405源码仅增加按PiliDispatch日志属性启用的计时，编译同包名、同签名、同版本号的实验APK，全部官方运行资产与稳定候选逐字节相同。实验包仅用于调查，正常405原包完整保留。\n\n在小米14完成三轮A→B→C→B→A，视频与E421相同，A/B实际4K AV1和AAC 44.1kHz，C实际1080p AV1和AAC 48kHz，扬声器输出。每轮核对官方后端、无回退、无初始定位超时、正确断点和完整画质配置。本轮关闭录屏，避免增加采集负担，因此绝对耗时不能直接和E421带录屏的轮次作收益比较。\n\n|阶段|均值ms|范围ms|\n|---|---:|---:|\n|OPEN到接管通知开始处理|4.167|2–11|\n|通知到达后排队|2.866|0.196–9.203|\n|OPEN到通知到达，近似值|1.301|0.146–2.804|\n|通知开始处理到DETACHED日志|33.667|23–58|\n|返回输入到准确定位回调|1092.302|523.335–1627.676|\n\n通知排队用同一进程的elapsedRealtimeNanos测量，request/task身份与DETACHED日志逐一匹配。通知到达近似值由毫秒日志减排队时长得到，包含约1ms取整误差。六次采样均未复现此前346ms长尾，且回调后的输出配置占了数十毫秒。因此，既有OPEN→DETACHED区间需要继续区分通知前等待、线程排队与回调内部工作。\n\n服务命令计时中，命令名在dispatch回收Message之后读取，结果为null，不能按命令类型分析工作耗时。这是采集代码缺陷；独立preload事件对象的计时与身份匹配有效。实验差异和原始失败保留，未将这份插桩作为产品修复提交。\n\n## 收尾与下一步\n\n六份导航快照图片已释放，退出后详情页状态为0。实验前、实验中、实验后和恢复后全量设置一致。测试结束覆盖恢复原405，手机base.apk的SHA256再次与交付原包一致；日志属性恢复，端口转发与私有VM端点清理，手机桌面、自有媒体NONE。无账号数据清除，没有云盘上传。\n\n编译与转换缓存已按清单清理，原405、357回退包、明确标记的计时实验包及原始证据保留。源码已撤回本轮插桩，产品行为保持405。下一步优先追踪罕见交接长尾的native任务完成条件及回调内输出初始化；4K关键帧到断点的解码成本与音频输出准备继续单列，不能据本轮把它们归入缓存池丢失或Handler排队。\n"
+    },
+    {
+      "id": "E423",
+      "source_ref": "execution/20261022-preload-isolation405/RESULTS.md",
+      "source_sha256": "cc0719afc21148725852ebf9bfeaa4c641e8534e1a4e39a19c43a7199b63da7d",
+      "title": "预载任务之间的网络阻塞与406交接修复",
+      "public_text_sha256": "cc0719afc21148725852ebf9bfeaa4c641e8534e1a4e39a19c43a7199b63da7d",
+      "redacted": false,
+      "text": "# 预载任务之间的网络阻塞与406交接修复\n\n406修复了一个独立于解码速度的等待来源：播放器接管已完成的预载时，同一官方预载器中另一条尚未完成的网络读取可能挡住交接。在小米14受控实验中，已就绪任务的交接从约2.45秒降到约11毫秒。真实应用五轮多层导航和快速30轮进出通过，4K返回的定位及输出准备仍有可见等待。\n\n## 官方机制与因果验证\n\nE155保存的官方native反编译、指令与调用关系显示，DefaultPreloader的事件分派会同步执行媒体打开和读取，detach则将命令交给同一分派器。因此，A已经READY也可能等待B的网络读取。E422的Java通知排队采样未确认线程拥塞，本轮转向这个native机制，实验方案先写入PLAN。\n\n独立shell宿主复用405的官方库和播放器镜像。A为已有14秒4K60 AV1/AAC片段，预载目标8.875秒、时长2秒；A收到READY后，再加入B。B使用合法AAC文件和本机HTTP服务，服务立即返回206响应头，正文延至首请求3秒后发送。测试在600毫秒时核验B已请求而正文仍为0，再向A请求交接。三种条件各做两次：无B、保留受阻B、交接前中断并移除B。\n\n|条件|两次交接耗时ms|均值ms|\n|---|---|---:|\n|只有已就绪A|2.756、1.587|2.172|\n|B在途读取受阻|2445.232、2446.582|2445.907|\n|先中断移除B|11.072、10.860|10.966|\n\n六次均按request/task精确接收A的DETACHED，并由真实IJK播放器接管；准确定位到8870毫秒，随后输出194–197帧，位置推进到12秒以后。取消条件下B正文始终为0，接收其REMOVED后才释放对象。完整数据见comparison.json；服务请求、宿主输出和原始错误分别保留。\n\n这些数据证明了当前官方库的跨任务阻塞和中断干预效果。宿主在UID2000运行，A是本地Normal媒体，B为受控HTTP，采用原始demux/network资产；实际产品的DASH、私有运行镜像与整条导航收益另由应用测试界定。\n\n## 产品修改与所有权\n\n提交a2dc0c6在OfficialPreloadCache.detach的共享入口增加一项处理：交接前移除其它处于ADDING、且没有前台consumer的任务。所选任务、READY缓存和已被前台请求的任务继续保留，30项池容量及优先级保持原值。移除沿用既有中断机制、精确REMOVED确认和20毫秒重试中断；确认以前，任务仍占有槽位和底层对象。\n\n取舍是放弃其它尚未完成的预读，以保证眼前播放的交接。回到相关页面后，既有页面激活和周期补缺继续处理缺位候选；已完成的预载可直接复用。本次未增加常驻解码器，也未修改声音算法或音视频时钟。\n\n新增取消用例在旧实现失败，406通过；同时核对迟到READY、错误/重复ACK、取消失败及READY保留。原有OfficialPreloadCacheTest的30场景通过。实际Android Runtime的队列、前台预载、输出等待、内存回收、prepared状态五项检查通过。队列保留测试的旧夹具仅创建ADDING对象，本轮改为真实注入READY后再断言已完成缓存保留，初始失败保留。\n\n## 小米14应用回归\n\n406以同包名com.example.piliplus.audio.dev覆盖安装，安装base.apk SHA与本地产物一致。全部官方运行资产与405一致。本轮使用扬声器，五轮A→B→C→B→A：A为BV1QU6oB7EKj/CID35323383703，B为BV1yLBQBmE8q/CID34975778117，均4K AV1/AAC44.1kHz；C为BV1ct411W78x/CID71094997，1080p AV1/AAC48kHz。\n\n25次状态核对、十次返回均保持官方后端、正确断点和完整画质配置，未发生mpv回退或初始定位超时。十次返回从输入到准确定位为634–1770毫秒，初始目标画面提交仍有207–308毫秒间隔。该区间包含播放恢复和解码工作，与独立宿主的detach耗时分别统计。\n\n五份录像全部解码成功，20个转场窗口4491帧已通过20张逐帧缩略总览审阅；原始录像和79张较大接触表保留。所检范围未见明显非等比拉伸、整窗闪黑或旧整页闪回，卡片展开、推荐列表渐变与返回留帧存在。缩略审阅用于发现整体几何和交接缺陷，细微像素变化及物理屏幕帧率另属测量层级。\n\n追加首页四张卡片交替快速进入返回30轮，随后正常开片。60次快速输入完成，最终官方内核连续播放。整段2198帧经12张逐帧缩略总览审阅，30次进入返回可见，未见上述整体转场缺陷。退出后多层测试的10张、快速测试的31张快照图片均释放，详情状态对象为0；这属于采样时的图片所有权和页面状态检查，完整进程泄漏仍需长时测量。\n\n## 采集错误与保留范围\n\n首次受阻宿主已观察到约2.47秒交接，但清理阶段调用产品中断桥接时因UID2000不匹配被拒绝。随后复用E155既有shell专用、带相同指令与引用校验的实验辅助函数；产品身份检查保持。首次失败未纳入六次有效播放数据。\n\n实际Runtime测试曾漏传官方APK参数，补齐后通过。首次快速进出准备阶段，前一测试已删除私有VM端点且日志被覆盖，读取设置失败，尚未发送测试点击。重启自有APP取得新端点后完成有效30轮。错误日志、修正脚本和有效结果均保留，未将工具失败计作产品故障。\n\n## 交付与收尾\n\n正常406：artifacts/piliplus-transition406-20261022/piliplus-transition406-arm64.apk，SHA256 df1e74d1f03c4b0e85bde6f27e4ca41d465dd10fb8c3523c54f69208fabd54e5。\n\n357回退包：artifacts/piliplus-rollback357-for406-20261022/piliplus-rollback357-for406-arm64.apk，SHA256 7bc130ba19a04e85708b39db8a5bb6312718eeb502b3a96693cddab2a991c119。仅调整安装版本号，同签名，代码资源与原357一致；本轮单独打包核验，后续性能对照使用该包。\n\n测试前后设置保持；日志属性恢复，采集、端口转发和私有端点清理。按清单回收约5.23GiB构建缓存及此前411MiB宿主临时资产，源码、两份APK、原始输入和有效证据保留。根盘约123.17GiB、数据盘183.55GiB可用。没有云盘上传。\n\n剩余工作包括4K从关键帧恢复到断点的解码成本、输出准备间隔、真实地址失效组合与缺数据入口；406与357最终同条件呈现回归另见E424。当前修复已覆盖所证实的跨任务网络阻塞，整体验收仍保留这些缺口。\n"
+    },
+    {
+      "id": "E424",
+      "source_ref": "execution/20261022-performance406/RESULTS.md",
+      "source_sha256": "cb05ba5ee3769068442a910ff9055414d88fb836c599f36bc5afbc9bedc62a39",
+      "title": "406与357的转场呈现对照",
+      "public_text_sha256": "cb05ba5ee3769068442a910ff9055414d88fb836c599f36bc5afbc9bedc62a39",
+      "redacted": false,
+      "text": "# 406与357的转场呈现对照\n\n406在本轮小米14同条件比较中保持了绘制改善：每版十次进入、十次返回，进入平均raster为3.88ms对357的6.97ms，返回4.07ms对8.47ms。根窗口和显示合成的迟呈、显示丢弃次数均低于357，仍存在少量迟呈。\n\n## 测试条件\n\n候选406来自a2dc0c6，基线为原357代码的同签名357-for406包，按406→357顺序采集。每版先预热一次，再从UP20763118的站内搜索gtx980打开BV1VPBYBVEhy，CID34986329628。两版共20次实际VideoInfo均匹配34986329628-1-30112.m4s，实际1080p AVC30、AAC48kHz双声道、官方graph后端、扬声器输出。Wi-Fi、账号和全量应用设置保持，四次温控采样Thermal Status均为0。\n\n沿用E419采集和分析方法，无录像。进入从触摸分发后的首个Flutter Frame起算，返回从navigation回调后的首个Frame起算，各取200ms窗口；分别统计Dart生成、raster、根窗口实际呈现和显示合成。Dart与Perfetto经MONOTONIC校准，组内时钟差波动406为0ns、357为53ns，trace错误为空。显示合成还包含视频等工作，生成Frame数与屏幕实际独立图像数量分别理解。\n\n## 对照结果\n\n|版本|方向|生成Frame|平均raster ms|根窗口迟呈/总数|显示迟呈/总数|显示丢弃|\n|---|---|---:|---:|---|---|---:|\n|357|进入|148|6.97|27/94|19/163|8|\n|406|进入|167|3.88|17/104|14/147|6|\n|357|返回|194|8.47|25/121|16/142|2|\n|406|返回|233|4.07|12/215|10/209|1|\n\n本轮普通入口的结果支持保留406，未显示新增的预载抢占处理造成转场性能退化。该入口没有人为延迟网络，因此修复跨任务阻塞的收益仍引用E423受控实验；绝对帧耗时也受页面和系统调度影响。此前E419的405末轮显示迟呈反例继续保留，当前数据覆盖这一次同条件采样，物理屏幕FPS另需测量。\n\n## 安装与资源核验\n\n安装357前后及最终恢复406时核对手机base.apk整包SHA，最终406与交付APK一致。预热加十次往返之后，406的11张导航快照图片全部释放，详情状态对象为0。四份全量设置内容完全相同，保存摘要后删除临时快照。\n\n恢复406后启动新进程，demux/network运行镜像校验日志通过；本轮未额外读取整个player映射文件，APK运行资产身份由E423交付清单核对。手机已返回桌面，Wi-Fi保持开启，日志属性恢复，端口转发和私有VM端点清理，采集进程终止。没有新增构建或云盘上传。\n\n初次离线分析因证据目录位于数据盘，脚本按相对位置寻找Perfetto Python模块失败；明确设置既有工具目录后成功。原错误保存为analysis-missing-pythonpath.log，手机采样完整保留并直接用于后续计算，未重跑采样。\n\n406的多层与快速导航录像见E423。本轮完成最新候选与357的直接性能回归；4K换源返回的恢复等待、自然地址失效、缺少数据的入口和其他机型仍按覆盖矩阵保留。\n"
     }
   ],
   "current_preload_validation": {
@@ -6757,28 +6775,29 @@
       "limit": "200ms calibrated windows; return improvement consistent, entry lateness mixed. Reported bitrate differs in one baseline instance despite same media file; cause unknown. Physical FPS separate."
     },
     "final_performance_comparison": {
-      "evidence": "E419",
-      "candidate": 405,
+      "evidence": "E424",
+      "candidate": 406,
       "baseline": 357,
       "rounds_each_direction": 10,
       "entry_raster_ms_baseline_candidate": [
-        6.5786,
-        3.696
+        6.9747,
+        3.8778
       ],
       "return_raster_ms_baseline_candidate": [
-        9.2428,
-        3.9112
+        8.4705,
+        4.0657
       ],
       "return_display_late_baseline_candidate": [
-        12,
-        20
+        16,
+        10
       ],
       "return_display_dropped_baseline_candidate": [
-        3,
+        2,
         1
       ],
-      "limit": "200ms calibrated windows. Both last rounds contain display phase shift; physical FPS unmeasured."
+      "limit": "200ms calibrated windows, one same-condition run, physical FPS unmeasured. E419 opposing lateness observation preserved."
     },
-    "latest_dispatch_validation": "E422:diagnostic405 only; three nested rounds/six returns. Preload notification wait0.196–9.203ms; callback handling23–58ms; previous346ms tail not reproduced. Command labels unusable after Message recycle; retained error. Normal405 restored by APK SHA; six images released/0 detail,settings equal. No behavior change or upload."
+    "latest_dispatch_validation": "E422:diagnostic405 only; three nested rounds/six returns. Preload notification wait0.196–9.203ms; callback handling23–58ms; previous346ms tail not reproduced. Command labels unusable after Message recycle; retained error. Normal405 restored by APK SHA; six images released/0 detail,settings equal. No behavior change or upload.",
+    "latest_preload_handoff_validation": "E423:406/a2dc0c6 interrupts unrelated ADDING without consumers before detach; READY retained. Local+stalledHTTP two runs each: blocked mean2445.907ms, cancel10.966ms; actual target seek/output passed. Product five nested/10returns/25states and rapid30 passed; 4491+2198 frames coarse overview reviewed, return waits remain634–1770ms. Snapshot images10+31 released/0 detail; settings kept. E424 final performance complete."
   }
 }
