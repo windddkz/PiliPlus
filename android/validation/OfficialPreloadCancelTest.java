@@ -25,12 +25,18 @@ public final class OfficialPreloadCancelTest {
             implements OfficialPreloadCache.Backend<Item>, OfficialPreloadCache.Scheduler {
         final PriorityQueue<Timer> timers = new PriorityQueue<>();
         final Map<Item, long[]> removals = new IdentityHashMap<>();
+        final Map<Item, long[]> additions = new IdentityHashMap<>();
+        final Map<Item, long[]> detaches = new IdentityHashMap<>();
         long now, serial;
         int failures;
         boolean throwInterrupt;
         final OfficialPreloadCache<Item> cache = new OfficialPreloadCache<>(this, this, () -> now);
-        public void add(long r, long t, Item item) {}
-        public void detach(long r, long t, Item item) {}
+        public void add(long r, long t, Item item) {
+            additions.put(item, new long[] {r, t});
+        }
+        public void detach(long r, long t, Item item) {
+            detaches.put(item, new long[] {r, t});
+        }
         public void interrupt(Item item) throws Exception {
             if (item.released)
                 throw new AssertionError("Interrupt after release");
@@ -111,7 +117,39 @@ public final class OfficialPreloadCancelTest {
         stopped = missing.interrupts;
         timeout.advance(6000);
         check(missing.interrupts == stopped);
+        World handoff = new World();
+        Item target = new Item(), retained = new Item(), reading = new Item();
+        handoff.cache.add("target", target);
+        handoff.cache.add("retained", retained);
+        handoff.cache.add("reading", reading);
+        handoff.cache.event(0, handoff.additions.get(target)[1], "READY", 0);
+        handoff.cache.event(0, handoff.additions.get(retained)[1], "READY", 0);
+        reading.opened = true;
+        List<Item> consumed = new ArrayList<>();
+        check(handoff.cache.take("target", consumed::add));
+        check(reading.interrupted && !reading.released && handoff.cache.size() == 3);
+        check(target.interrupts == 0 && retained.interrupts == 0
+                && handoff.cache.ready("retained"));
+        long[] removal = handoff.removals.get(reading);
+        handoff.cache.event(0, removal[1], "READY", 0);
+        handoff.cache.event(removal[0] + 1, removal[1], "REMOVED", 0);
+        check(!reading.released && consumed.isEmpty());
+        handoff.removed(reading);
+        handoff.removed(reading);
+        long[] detach = handoff.detaches.get(target);
+        handoff.cache.event(detach[0], detach[1], "DETACHED", 0);
+        handoff.cache.event(detach[0], detach[1], "DETACHED", 0);
+        check(consumed.equals(List.of(target)) && handoff.cache.size() == 1
+                && handoff.cache.ready("retained") && !target.released);
+        World failedHandoff = new World();
+        Item selectedAfterFailure = new Item(), failedReading = new Item();
+        failedHandoff.cache.add("target", selectedAfterFailure);
+        failedHandoff.cache.add("reading", failedReading);
+        failedHandoff.throwInterrupt = true;
+        failedHandoff.cache.take("target", item -> { throw new AssertionError(); });
+        check(failedHandoff.cache.isBroken() && failedHandoff.failures == 1
+                && failedHandoff.detaches.isEmpty() && !selectedAfterFailure.released);
         System.out.println(
-                "PASS late-open cancellation, selected isolation, exact ACK, no double remove/release, failure and timeout stop");
+                "PASS late-open cancellation, selected/READY isolation, exact ACK, handoff priority, failure and timeout stop");
     }
 }

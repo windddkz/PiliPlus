@@ -66,6 +66,7 @@ public final class OfficialPreloadQueueCheck {
         Object[] media = new Object[3];
         Handle[] handles = {new Handle(), new Handle(), new Handle()};
         Map<Object, String> names = new IdentityHashMap<>();
+        Map<Object, Long> tasks = new IdentityHashMap<>();
         List<String> calls = new ArrayList<>();
         for (int n = 0; n < 3; n++) {
             media[n] = constructor.newInstance(null, false, true);
@@ -74,7 +75,9 @@ public final class OfficialPreloadQueueCheck {
         }
         OfficialPreloadCache<Object> cache =
                 new OfficialPreloadCache<>(new OfficialPreloadCache.Backend<Object>() {
-                    public void add(long r, long t, Object i) {}
+                    public void add(long r, long t, Object i) {
+                        tasks.put(i, t);
+                    }
                     public void detach(long r, long t, Object i) {
                         calls.add("detach:" + names.get(i));
                     }
@@ -91,8 +94,10 @@ public final class OfficialPreloadQueueCheck {
                         throw new AssertionError(e);
                     }
                 }, (delay, action) -> {}, SystemClock::elapsedRealtime);
-        for (int n = 0; n < 3; n++)
+        for (int n = 0; n < 3; n++) {
             check(cache.add("m" + n, media[n]));
+            cache.event(0, tasks.get(media[n]), "READY", 0);
+        }
         OfficialRuntime runtime = new OfficialRuntime(context(), null, null);
         Handle player = new Handle();
         field("preloads").set(runtime, cache);
