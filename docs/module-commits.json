@@ -1783,6 +1783,32 @@
         "validation/video_route_departure_test.dart"
       ],
       "validation": "E415"
+    },
+    {
+      "commit": "a2dc0c68eb9755e36ec124ce8928098ffc8604af",
+      "title": "fix(player): interrupt unrelated in-flight preloads before handoff",
+      "source_candidate": 406,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPreloadCache.java",
+        "android/validation/OfficialPreloadCancelTest.java",
+        "android/validation/OfficialPreloadQueueCheck.java"
+      ],
+      "validation": "E423"
+    },
+    {
+      "commit": "4cdfc1eb82381cdc4ce356df941a6a7612fd688d",
+      "title": "fix(player): checkpoint native progress before replacing a source",
+      "source_candidate": 410,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackService.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/validation/OfficialPositionCheck.java",
+        "lib/plugin/pl_player/controller.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "validation/official_player_test.dart"
+      ],
+      "validation": "E429"
     }
   ]
 }
