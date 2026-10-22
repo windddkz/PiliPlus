@@ -123,8 +123,18 @@ public final class OfficialInitialOutputCheck {
         try (ImageReader first = ImageReader.newInstance(16,16,PixelFormat.RGBA_8888,2);
              ImageReader second = ImageReader.newInstance(16,16,PixelFormat.RGBA_8888,2)) {
             for (String action : List.of("frame", "pause", "cancelStart", "completed", "surface",
-                    "sameSurface", "resize", "generation", "load", "release", "seek", "seekZero", "noSurface", "stalled")) {
+                    "videoEnded", "sameSurface", "resize", "generation", "load", "release", "seek", "seekZero", "noSurface", "stalled")) {
                 Case c = new Case(worker, loader, action.equals("noSurface") ? null : first.getSurface());
+                if (action.equals("videoEnded")) {
+                    OfficialPreparedStateCheck.set(c.runtime, "startPosition", 8875L);
+                    c.seekComplete(1100, 8875);
+                    c.check(1);
+                    if (c.output.each != null)
+                        throw new AssertionError("Waiting for input after video track ended");
+                    c.close();
+                    System.out.println("PASS " + action);
+                    continue;
+                }
                 c.seekComplete(1033, 1000);
                 c.check(0);
                 if (action.equals("noSurface")) {
@@ -142,7 +152,16 @@ public final class OfficialInitialOutputCheck {
                     c.clock(1034); frame(each, 1050000); window(window, worker); c.check(0);
                     if (c.renderer.resets != 0) throw new AssertionError("Repeated frame armed output");
                     frame(each, 1066000); window(window, worker); c.check(1);
+                    if (c.output.each != each || c.output.first != null)
+                        throw new AssertionError("Handoff rebuilt the active filter chain");
+                    int queries = c.player.queries;
+                    onWorker(worker, () -> c.runtime.play(true));
+                    Thread.sleep(40);
+                    if (queries != c.player.queries)
+                        throw new AssertionError("Finished handoff restarted clock polling");
                     frame(each, 1083000); window(window, worker); c.check(1);
+                    if (c.renderer.resets != 1)
+                        throw new AssertionError("Finished handoff rearmed the window");
                 } else if (action.equals("cancelStart")) {
                     onWorker(worker, () -> c.runtime.play(false)); c.check(1);
                     frame(each, 1066000); window(window, worker); c.check(1);

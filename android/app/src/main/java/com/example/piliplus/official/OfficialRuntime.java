@@ -145,8 +145,8 @@ final class OfficialRuntime {
         private long lastTimestamp = Long.MIN_VALUE;
         private boolean cancelled, armed;
 
-        boolean current() {
-            return initialOutput == this && token == generation && source == load
+        synchronized boolean current() {
+            return !cancelled && initialOutput == this && token == generation && source == load
                     && outputSurface == surface && player != null;
         }
         synchronized void cancel() { cancelled = true; }
@@ -634,7 +634,10 @@ final class OfficialRuntime {
                                     android.util.Log.d("PiliPreload", "OUTPUT_WINDOW load=" + load
                                             + " baseline=" + watch.baseline);
                                 initialOutputReady = true;
-                                cancelInitialOutput();
+                                watch.cancel();
+                                worker.removeCallbacks(watch);
+                                // Removing the frame listener rebuilds filters; defer until output teardown.
+                                invoke(externalOutput, "setOnFirstFrameListener", (Object) null);
                                 deliverFirstVideoFrame();
                             }));
                             return null;
@@ -756,7 +759,9 @@ final class OfficialRuntime {
                                 && seek.getLong("target") == initialTarget) {
                             initialSeekComplete = true;
                             initialOutputPosition = seek.getLong("position");
-                            if (seek.getBoolean("timedOut")) finishInitialOutputWait();
+                            // A track can reach EOF before the requested position and produce no more frames.
+                            if (seek.getBoolean("timedOut") || initialOutputPosition < initialTarget)
+                                finishInitialOutputWait();
                             if (initialOutput != null) {
                                 initialOutput.baseline = initialOutputPosition;
                                 worker.removeCallbacks(initialOutput);
