@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-22T08:41:08+08:00",
+  "as_of": "2026-10-22T10:17:00+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6266,6 +6266,15 @@
       "public_text_sha256": "0ab46281469c8ffc4e258763f85e2290921c60c9c1b325e8f055c4673b45ad7d",
       "redacted": false,
       "text": "# UP投稿分页入口的405验证\n\n405在UP投稿列表完成三次进入、播放及返回，原列表位置、视频身份和断点均保持。六个转场窗口、16张联系表、894录制帧全部审阅，未见376记录的上方黑块，也未见非等比拉伸、整窗黑闪或旧整页闪回。本轮补齐共享转场修复后的直接入口证据，产品代码未变。\n\n## 条件与行为\n\n小米14，开发包com.example.piliplus.audio.dev，405/9cb3cc9，官方graph后端，扬声器，既有账号及设置。从UP20763118的投稿页向下滚动五次后选择BV1Bw41147JC；实际CID1375046982，116档1600×900 HEVC、AAC 48kHz双声道。返回后读取MemberVideoCtr，page=4、count=252、isLoading=false，证明已在分页后的列表验证。\n\n|轮次|进入状态采样位置 s|持续播放位置 s|接管预载起点 ms|\n|---|---:|---:|---:|\n|1|5.130|10.776|0|\n|2|16.167|22.038|11567|\n|3|27.564|33.433|22814|\n\n三次OPEN retained=true均对应DETACHED，且媒体身份相同。每次返回的原目标卡片仍在相同列表位置，加载状态、实际播放位置和预载位置分别取证。初次片头预载及两次断点预载均命中，进入后采样持续播放、无回退、无初始定位超时。\n\n## 视觉与资源\n\n沿用既有entry-rounds.py，只改输出目录及安装版本断言。录屏使用设备时钟叠字；帧130的08:34:54.529与PTS2.015秒对齐，窗口覆盖触控前120ms至进入后4秒、返回后1.2秒。全部窗口已审阅：封面保持等比展开并淡出，推荐列表淡入，返回侧滑连续，原列表落点稳定。该时钟对齐用于视觉窗口选取，帧率性能继续引用无录屏的E414。\n\n13项设置前后相同，退出采样4个导航快照图片全部释放，详情页状态为0。日志属性恢复原值，手机桌面，自有媒体NONE，无录屏、端口转发或遗留私有VM端点。未构建、未上传，缓存未新增；空间回执见cleanup.json，原始录像、脱敏日志和脚本保留。\n\n首次分页诊断脚本错误使用MemberVideoController类名，查询失败；按源码更正为MemberVideoCtr后读取成功。该工具错误没有影响三轮触控测试，原失败记录于任务输出；后续以pagination.json为准。\n\n## 后续范围\n\n当前UP投稿入口缺口关闭，其他入口仍按MATRIX.md中的实际版本、素材和轮次引用。缺数据入口、其他机型、真实地址自然过期保持未测；换源4K返回的准确定位等待仍需要推进。405保留为已完成增量验证的本地候选，云盘仍402。\n"
+    },
+    {
+      "id": "E417",
+      "source_ref": "execution/20261022-initial-seek405/RESULTS.md",
+      "source_sha256": "05e4516270b0b4d6817f41528b2bf558423f033116f4d44b45bb237b02cfce43",
+      "title": "初始起点与准确续播的行为差异",
+      "public_text_sha256": "05e4516270b0b4d6817f41528b2bf558423f033116f4d44b45bb237b02cfce43",
+      "redacted": false,
+      "text": "# 初始起点与准确续播的行为差异\n\n405使用的官方9.14新内核，在本地Normal媒体源中，`PlayerItem(startPosition, accurateStart=true)`仍从目标之前的关键帧开始输出。准备完成后的显式准确定位承担了追到真实断点的工作。此次排除直接删除该调用的方案，产品代码及安装包保持405。\n\n## 条件与对照\n\n小米14，shell UID2000独立宿主，405 APK中的运行资产及现有graph适配，4K60 AV1硬解、AAC 44.1kHz双声道、扬声器。素材复用E412完整14秒本地文件，SHA256 `b92f7ff8b54f7b27fd73caece54624c82fe86f6c40e02092748b6eb737507af1`，关键帧位于0、5、10秒。输出为640×360离屏ImageReader，原视频由`c2.qti.av1.decoder`解码。\n\n两个断点各比较一次：两组均在PlayerItem指定起点并开启accurateStart；一组prepared后直接start，另一组先执行`seekTo(true, targetMs, 5000)`再start。共四次，有效图像输出191–261帧，全部正常释放。构造参数实际值保存在events.json的descriptor，运行资产身份见runtime-identity.json。Java宿主沿用E412，新增差异仅为初始位置及prepared处理；run.py记录每次运行，analyze.py对参数、实际MediaCodec输出PTS、音频供数位置、定位回调和释放状态作断言。\n\n## 断点结果\n\n|请求断点|prepared后处理|视频输出位置|音频供数位置|准确定位内部耗时|\n|---|---|---|---|---|\n|3.375秒|直接播放|从0秒连续输出|从0秒开始|没有准确定位回调|\n|3.375秒|显式准确定位|先有0秒预览帧，随后到3.383秒|定位后3.366870秒|911.721ms|\n|8.875秒|直接播放|从5秒连续输出|从4.992267秒开始|没有准确定位回调|\n|8.875秒|显式准确定位|首个提交画面为8.883秒|从8.870000秒开始|897.959ms|\n\n视频位置取自MediaCodec的`onReleaseOutputBuffer render: 1`，音频位置取自AudioEngineRenderer读帧日志；ImageReader另证明确有持续图像输出。单独读取播放器currentPosition会混入定位请求、时钟重置和准备阶段的旧值，不能据此判定已经输出目标内容。原始日志、事件及comparison.json保留了两种时间信息。\n\n3.375秒显式定位组先出现片头预览帧，重现了E385记录的原生首帧时序。产品已有初始准确定位完成前的首帧交接约束；本宿主没有Flutter页面及该交接层，录像/物理输出结论继续沿产品证据。两断点每种条件仅一次，本轮用于排除会播放错误位置的方案，性能均值仍引用E412的六轮官方宿主对照。\n\n## 工程判断与后续范围\n\n此结果支持保留Normal路径prepared后的准确定位，以及产品的首帧交接约束。它尚未回答线上DASH是否采用相同初始定位语义。换过视频后返回4K内容的等待继续从真实DASH供数、解码准备及呈现恢复分段调查；未换源返回的播放器复用已由404/405完成验证。\n\n当前实验排除了一个候选改法，没有产生新的加速补丁。405普通入口、快速操作、多层返回与性能比较仍引用各自原版本记录；本轮未重复入口录像或物理音画同步测量，未构建、未上传。\n\n## 收尾\n\n运行会话87934已退出0，四组result.json均无宿主失败。手机临时宿主目录及本地运行库、Java编译副本按明确路径清理，共约411MiB；源文件、四组日志和原素材保留。405及357-for405重新校验SHA通过。手机返回桌面，自有媒体NONE，无录屏、宿主或端口转发，登录设置未修改。\n\nUSB重新连接后设备节点由007变为008，旧节点及其临时ACL已消失。为收尾仅临时授权当前008节点，完成后恢复并核验原ACL；主机ADB服务曾重启。清理时根盘123.27GiB、数据盘184.88GiB可用，详见cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -6697,6 +6706,7 @@
     },
     "latest_performance_validation": "E414:404/357 each ten enter/return; same1080p AVC/AAC48k; raster6.99→3.68ms enter,8.65→3.83ms return; root late23/82→21/101 enter,9/136→0/218 return. Enter display late4 each;404 return display late/dropped0. Full settings equal;404 restored and fresh demux/network mapped checks passed. No new visual capture.",
     "latest_resume_validation": "E415:405 six same-player returns and30 rapid cancellations;3464 visual frames reviewed;cyan flash confirmed source content;15 resume/17 route tests pass;settings and images released. Other entrance versions and unmeasured limits remain in MATRIX.",
-    "latest_posts_validation": "E416:405 UP投稿page4 three enter/return;HEVC1600x900/AAC48k;3 retained/DETACHED;894 frames reviewed;4 images released/0 detail states;13 settings unchanged."
+    "latest_posts_validation": "E416:405 UP投稿page4 three enter/return;HEVC1600x900/AAC48k;3 retained/DETACHED;894 frames reviewed;4 images released/0 detail states;13 settings unchanged.",
+    "latest_initial_seek_validation": "E417:405 runtime; four local Normal4K60AV1/AAC cases. accurateStart alone outputs preceding keyframe0/5s instead of3.375/8.875s; explicit accurate seek reaches3.383/8.883s. Product unchanged; online DASH and physical output unmeasured."
   }
 }
