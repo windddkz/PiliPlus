@@ -1809,6 +1809,20 @@
         "validation/official_player_test.dart"
       ],
       "validation": "E429"
+    },
+    {
+      "commit": "0b7775d660edb866bc70635ed47d78fb7501e8b5",
+      "title": "fix(player): wait for progressing window output on resume",
+      "source_candidate": 411,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/validation/OfficialInitialOutputCheck.java",
+        "lib/plugin/pl_player/controller.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "validation/official_seek_test.dart"
+      ],
+      "validation": "E434"
     }
   ]
 }
