@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-22T08:31:45+08:00",
+  "as_of": "2026-10-22T08:41:08+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6256,6 +6256,16 @@
       "public_text_sha256": "52f20d186e3503d327c7100291e9dee92be3ed94b48eb69bcd47d9c6b5c40c04",
       "redacted": false,
       "text": "# 连续返回的恢复代际与播放意图（405）\n\n405修复了快速覆盖、返回时两个恢复回调同时执行的问题。页面等待一帧再接回画面期间，用户可以再次进入其他页面并返回；旧实现只看页面是否存活、是否显示，会把两次回调都当成当前操作。结果既可能重复开片，也可能将交接期间的临时暂停保存为用户暂停，导致返回后停播。\n\n## 根因与修改\n\n实际VideoRouteApp和RouteObserver测试证明同帧两次返回可达。抽取生产页面回调的旧实现测试中，换源返回执行两次开片且autoplay=false；未换源时原本正在播放的实例也未恢复。原始失败见resume-baseline.log、resume-baseline-all.log及reachable.log。\n\n提交9cb3cc9在等待endOfFrame前保存已有_departureEpoch，恢复时核验页面和代际；_returnFramePending让交接未完成时再次覆盖继续保留最初播放意图。有效的最新回调完成交接后才清除标记。修改沿用页面现有状态边界，覆盖同源、换源、用户暂停、再次覆盖及释放后回调；15项生产回调与17项路由检查通过，两文件静态检查和格式检查通过。\n\n## 真机验证\n\n小米14，开发包com.example.piliplus.audio.dev，官方后端。六轮BV1yLBQBmE8q（CID34975778117，4K AV1/AAC 44.1kHz）详情→UP主页→详情，播放和暂停各三轮。源代际始终为1；播放状态连续，三次暂停返回保持179.316秒。12窗口、27张联系表、1308录制帧全部审阅，未见所检非等比拉伸、整窗黑闪或旧整页闪回。退出采样详情状态与快照对象均为0，全量设置前后一致。\n\n随后首页四个卡片轮换30次点击及返回，脚本点击后等待20/60/120ms，再加ADB分发和检查耗时，共60次输入。结束正常打开一条视频并持续播放5秒，实际官方后端，1440×1080 AV1/AAC 44.1kHz、扬声器，无回退。退出采样31个导航快照的图片全部释放，详情状态为0；13项设置一致。41张联系表、2156录制帧全部审阅。\n\n第二次进入返回时视频区曾呈青绿色，初步记录为疑点。通过应用正常搜索重新定位BV1JseC6yE1V，确认CID41989112206、112档AV1与原native会话一致，获取原视频前2MiB并用FFmpeg独立解码。前三秒联系表显示片头本身从青绿色背景开始，右上水印亦相符；原录屏是这段片头与正在淡出的封面叠加。此项归为片源内容，保留原疑点记录、录屏和源文件。证据source-green/search/，片段SHA256为099642c726bfe4a43d66b56052424daed8d988d4f40b6db13dc91737753fa850。\n\n该过程中的首页未完成加载、刷新后目标变化、失效VM端点、profile包run-as不可用和无授权参数媒体请求403均属于取证工具或条件问题，未计入产品失败。最终使用正常搜索及当前播放地址取得同轨片段，带授权参数的临时文件已删除。快速录像缺少设备时间叠字，因此未用主机输入时间直接推导native事件延迟。\n\n## 安装、回退与清理\n\n405构建191.6秒，同签名安装整包SHA256核验通过：ac54910ed6617849cb0a3e5cf75a5ed3a3bb3ff07edf230bdca4f65523a4b0c2。运行资源与404相同，本次只修改Dart恢复逻辑。回退357-for405仅提高manifest安装号，原357内容与签名保留，SHA256为31cfa24b3b4b59bfd951b69828d65f793609a37bc41473595a42ae7f2f395369；沿用已验证同签名覆盖机制，未重复降级。\n\n构建及Gradle转换缓存已按清单清理约5.3GiB，保留交付和回退APK。最终根盘123.28GiB、数据盘185.03GiB可用；手机桌面、自有媒体NONE，无录屏及端口转发。身份、清理回执及原始失败保留在本目录。本轮未上传云盘。\n\n## 剩余范围\n\n405完成本次恢复修复的增量验证，性能仍引用404的E414，其他入口依各自覆盖矩阵列明版本。UP投稿旧录像中的黑块已由386共享修复，但该入口尚需补当前版本视觉证据；真实地址自然过期、缺数据入口和其他机型保持未测。换源4K返回的准确定位等待仍保留，同一播放器SDR直接返回的复用并未覆盖HDR。完整目标继续推进。\n"
+    },
+    {
+      "id": "E416",
+      "source_ref": "execution/20261022-posts405/RESULTS.md",
+      "source_sha256": "0ab46281469c8ffc4e258763f85e2290921c60c9c1b325e8f055c4673b45ad7d",
+      "source_bytes": 2582,
+      "title": "UP投稿分页入口的405验证",
+      "public_text_sha256": "0ab46281469c8ffc4e258763f85e2290921c60c9c1b325e8f055c4673b45ad7d",
+      "redacted": false,
+      "text": "# UP投稿分页入口的405验证\n\n405在UP投稿列表完成三次进入、播放及返回，原列表位置、视频身份和断点均保持。六个转场窗口、16张联系表、894录制帧全部审阅，未见376记录的上方黑块，也未见非等比拉伸、整窗黑闪或旧整页闪回。本轮补齐共享转场修复后的直接入口证据，产品代码未变。\n\n## 条件与行为\n\n小米14，开发包com.example.piliplus.audio.dev，405/9cb3cc9，官方graph后端，扬声器，既有账号及设置。从UP20763118的投稿页向下滚动五次后选择BV1Bw41147JC；实际CID1375046982，116档1600×900 HEVC、AAC 48kHz双声道。返回后读取MemberVideoCtr，page=4、count=252、isLoading=false，证明已在分页后的列表验证。\n\n|轮次|进入状态采样位置 s|持续播放位置 s|接管预载起点 ms|\n|---|---:|---:|---:|\n|1|5.130|10.776|0|\n|2|16.167|22.038|11567|\n|3|27.564|33.433|22814|\n\n三次OPEN retained=true均对应DETACHED，且媒体身份相同。每次返回的原目标卡片仍在相同列表位置，加载状态、实际播放位置和预载位置分别取证。初次片头预载及两次断点预载均命中，进入后采样持续播放、无回退、无初始定位超时。\n\n## 视觉与资源\n\n沿用既有entry-rounds.py，只改输出目录及安装版本断言。录屏使用设备时钟叠字；帧130的08:34:54.529与PTS2.015秒对齐，窗口覆盖触控前120ms至进入后4秒、返回后1.2秒。全部窗口已审阅：封面保持等比展开并淡出，推荐列表淡入，返回侧滑连续，原列表落点稳定。该时钟对齐用于视觉窗口选取，帧率性能继续引用无录屏的E414。\n\n13项设置前后相同，退出采样4个导航快照图片全部释放，详情页状态为0。日志属性恢复原值，手机桌面，自有媒体NONE，无录屏、端口转发或遗留私有VM端点。未构建、未上传，缓存未新增；空间回执见cleanup.json，原始录像、脱敏日志和脚本保留。\n\n首次分页诊断脚本错误使用MemberVideoController类名，查询失败；按源码更正为MemberVideoCtr后读取成功。该工具错误没有影响三轮触控测试，原失败记录于任务输出；后续以pagination.json为准。\n\n## 后续范围\n\n当前UP投稿入口缺口关闭，其他入口仍按MATRIX.md中的实际版本、素材和轮次引用。缺数据入口、其他机型、真实地址自然过期保持未测；换源4K返回的准确定位等待仍需要推进。405保留为已完成增量验证的本地候选，云盘仍402。\n"
     }
   ],
   "current_preload_validation": {
@@ -6686,6 +6696,7 @@
       "remaining": "Online DASH starvation requires separate evidence; decode state reuse and device restart remain under investigation. Direct codec output is discarded; physical presentation/sync not measured."
     },
     "latest_performance_validation": "E414:404/357 each ten enter/return; same1080p AVC/AAC48k; raster6.99→3.68ms enter,8.65→3.83ms return; root late23/82→21/101 enter,9/136→0/218 return. Enter display late4 each;404 return display late/dropped0. Full settings equal;404 restored and fresh demux/network mapped checks passed. No new visual capture.",
-    "latest_resume_validation": "E415:405 six same-player returns and30 rapid cancellations;3464 visual frames reviewed;cyan flash confirmed source content;15 resume/17 route tests pass;settings and images released. Other entrance versions and unmeasured limits remain in MATRIX."
+    "latest_resume_validation": "E415:405 six same-player returns and30 rapid cancellations;3464 visual frames reviewed;cyan flash confirmed source content;15 resume/17 route tests pass;settings and images released. Other entrance versions and unmeasured limits remain in MATRIX.",
+    "latest_posts_validation": "E416:405 UP投稿page4 three enter/return;HEVC1600x900/AAC48k;3 retained/DETACHED;894 frames reviewed;4 images released/0 detail states;13 settings unchanged."
   }
 }
