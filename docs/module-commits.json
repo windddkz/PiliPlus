@@ -1823,6 +1823,16 @@
         "validation/official_seek_test.dart"
       ],
       "validation": "E434"
+    },
+    {
+      "commit": "228cc0e4eacc359afdd459027407d10bf1143180",
+      "title": "fix(player): avoid rebuilding filters during output handoff",
+      "source_candidate": 412,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/validation/OfficialInitialOutputCheck.java"
+      ],
+      "validation": "E435"
     }
   ]
 }
