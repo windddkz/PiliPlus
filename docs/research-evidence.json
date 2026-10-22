@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-22T11:15:34+08:00",
+  "as_of": "2026-10-22T11:45:36+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6311,6 +6311,15 @@
       "public_text_sha256": "bee54077699d5593f7ab1a03b7eb236609417de3077b4897311de47e097798bd",
       "redacted": false,
       "text": "# 405多层推荐返回验证\n\n405在小米14完成五轮A→B→C→B→A，共十次返回。播放身份、断点、已确认画质配置均保持，25份轮次状态通过检查。20个转场窗口的80张逐帧拼图、4800个录制帧全部审阅，进入比例稳定，推荐列表有渐变，返回保留离开时的画面再恢复播放。检查窗口未见交接时整窗清空、旧整页闪回或比例跳变；4K返回仍有可见等待。\n\n## 版本与素材\n\n产品405，源码9cb3cc9871ebc1df0403c8fcf71301cadcd65f15，APK身份沿E419安装核验，本轮未修改产品或运行库。使用小米14、自有开发包、官方graph后端、Wi-Fi与扬声器。A为BV1QU6oB7EKj/CID35323383703，B为BV1yLBQBmE8q/CID34975778117，实际均为4K AV1、AAC 44.1kHz；C为BV1ct411W78x/CID71094997，实际1080p AV1、AAC 48kHz。请求配置与实际轨道分别保存在每步状态中。\n\nA起始进度约191.653秒，最后返回后为255.517秒；B首次采样182.785秒，最后248.675秒。每轮检查官方后端、正在播放、无回退及初始定位超时、页面已确认资源与实际播放资源一致。中间暂停和恢复的边界沿用E415当前405版证据。\n\n## 返回等待与视觉结果\n\n十次设备返回输入到准确定位回调为576–1810ms，随后目标画面初始提交序列仍出现222–326ms间隔。解码器从前关键帧追到目标的媒体跨度为167–4967ms，范围与等待变化一起保留在nested-stages.json。这里的输入标记位于命令提交前，准确定位及输出间隔来自原生日志，不能作为物理屏幕或扬声器同步测量。\n\n逐帧检查覆盖每次进入B、进入C、返回B、返回A前后约3.12秒，使用画面时钟校准录像PTS。比例和界面交接正常，返回留帧期间的停顿依然可见。个别已经开始播放的内容切换出现局部暗画面，尚未用同源片段逐一鉴别，结论仅覆盖转场交接异常。\n\n第五录像尾部存在损坏，首个解码错误前PTS为34.7397秒，最后检查窗口止于31.243747秒。改用原生H264解码后，以实际输出帧的PTS重建索引；检查窗口均位于错误前。系统OpenH264产生的旧索引、原始录像和解码错误记录保留，证据范围见decode-integrity-4.json与visual-review/review.json。\n\n## 资源与收尾\n\n退出前后两次采样显示10份导航快照图片全部释放；退出后详情页状态为0。全量设置前后相同，临时日志属性恢复，手机返回桌面，自有媒体NONE，录屏与端口转发已清，私有VM端点文件删除。USB临时ACL按E420保存的原值恢复并核验。根盘约123.26GiB、数据盘184.55GiB可用，E420的411MiB临时运行库及手机宿主已清理。\n\n开始时曾因已清理VM端点的旧进程启动信息缺失而失败，发生在正式轮次之前；刷新自有进程后完成测试。该工具失败与录像尾部损坏分别记录，均未当作产品故障。本轮没有APK构建或云盘上传。\n\n## 剩余范围\n\n本轮补齐最终405共用返回回调的多层直接证据。普通导航、快速取消、设置与其他入口继续按覆盖矩阵各自版本判断。换源4K准确定位及初始输出等待、HDR同播放器复用、自然地址过期和缺数据入口仍有缺口；其他设备与物理声画同步本轮未测。完整目标继续进行。\n"
+    },
+    {
+      "id": "E422",
+      "source_ref": "execution/20261022-preload-dispatch405/RESULTS.md",
+      "source_sha256": "aacc92a35f58abad9f298bb16edab671c3be013eddb610077dca6d0547e12ad2",
+      "title": "返回预载交接的控制线程测量",
+      "public_text_sha256": "aacc92a35f58abad9f298bb16edab671c3be013eddb610077dca6d0547e12ad2",
+      "redacted": false,
+      "text": "# 返回预载交接的控制线程测量\n\n本轮没有合入调度或缓存策略修改。405已有十次返回中，一次从请求接管到Java记录DETACHED用了346ms，其间处理了17次后台预载提交；新增三轮计时采样的六次返回中，官方接管通知到达后的排队只有0.196–9.203ms。现有数据不足以把前次长尾归因于后台提交堵住前台回调，后续应保留这个区分。\n\n## 既有日志与假设\n\nE421为小米14、405、实际4K AV1/AAC扬声器播放，十次返回保持断点与画质。重放得到返回输入到新PlayerCore创建平均372.657ms，其中旧播放器原生Release平均158ms，范围101–206ms。OPEN到Java记录DETACHED平均62.5ms，范围22–346ms；DETACHED到prepared平均4.9ms。旧日志的DETACHED记录在cache.event之后，包含回调处理和输出配置，不能当作native事件到达时间。\n\n官方IJKNativePreloader的已有Java反编译显示native事件经Function1直接交给已注册监听；自有Runtime将其投递到控制Handler，服务命令也使用该Handler。源文件位于execution/20261013-route-compare108/jadx8/sources/com/bilibili/ijk/preload/IJKNativePreloader.java。该静态线索用于提出测量假设，实际到达与处理之间的耗时由本轮动态计时取得。\n\n## 缓存标识计算对照\n\n当前preload会扫描pendingPreloads，为已有请求重新生成完整媒体标识。为判断其中摘要编码是否值得单独修改，复用当前OfficialRuntime.preloadKey，在小米14的独立shell宿主执行2组基线和2组实验，顺序为基线、实验、实验、基线。实验只将逐字节String.format替换为Character.forDigit；没有加载播放器或访问媒体网络。\n\n素材是人工构造的七档AV1梯度及AAC、200字符查询字符串和备源，全部地址属于example.invalid。每个进程预热100次，再测4批、每批1024次。基线8批均值321.919ms，实验287.501ms，平均每次仅减少约0.034ms。空输入、不同长度随机字节的SHA、包含/排除播放位置的键语义全部保持，全部运行生成相同媒体键。该微基准不能代表实际签名地址长度、真实pending数量或整条返回路径；收益不足以独立解释346ms长尾，本轮保留原实现。\n\n## 真实应用通知计时\n\n从405源码仅增加按PiliDispatch日志属性启用的计时，编译同包名、同签名、同版本号的实验APK，全部官方运行资产与稳定候选逐字节相同。实验包仅用于调查，正常405原包完整保留。\n\n在小米14完成三轮A→B→C→B→A，视频与E421相同，A/B实际4K AV1和AAC 44.1kHz，C实际1080p AV1和AAC 48kHz，扬声器输出。每轮核对官方后端、无回退、无初始定位超时、正确断点和完整画质配置。本轮关闭录屏，避免增加采集负担，因此绝对耗时不能直接和E421带录屏的轮次作收益比较。\n\n|阶段|均值ms|范围ms|\n|---|---:|---:|\n|OPEN到接管通知开始处理|4.167|2–11|\n|通知到达后排队|2.866|0.196–9.203|\n|OPEN到通知到达，近似值|1.301|0.146–2.804|\n|通知开始处理到DETACHED日志|33.667|23–58|\n|返回输入到准确定位回调|1092.302|523.335–1627.676|\n\n通知排队用同一进程的elapsedRealtimeNanos测量，request/task身份与DETACHED日志逐一匹配。通知到达近似值由毫秒日志减排队时长得到，包含约1ms取整误差。六次采样均未复现此前346ms长尾，且回调后的输出配置占了数十毫秒。因此，既有OPEN→DETACHED区间需要继续区分通知前等待、线程排队与回调内部工作。\n\n服务命令计时中，命令名在dispatch回收Message之后读取，结果为null，不能按命令类型分析工作耗时。这是采集代码缺陷；独立preload事件对象的计时与身份匹配有效。实验差异和原始失败保留，未将这份插桩作为产品修复提交。\n\n## 收尾与下一步\n\n六份导航快照图片已释放，退出后详情页状态为0。实验前、实验中、实验后和恢复后全量设置一致。测试结束覆盖恢复原405，手机base.apk的SHA256再次与交付原包一致；日志属性恢复，端口转发与私有VM端点清理，手机桌面、自有媒体NONE。无账号数据清除，没有云盘上传。\n\n编译与转换缓存已按清单清理，原405、357回退包、明确标记的计时实验包及原始证据保留。源码已撤回本轮插桩，产品行为保持405。下一步优先追踪罕见交接长尾的native任务完成条件及回调内输出初始化；4K关键帧到断点的解码成本与音频输出准备继续单列，不能据本轮把它们归入缓存池丢失或Handler排队。\n"
     }
   ],
   "current_preload_validation": {
@@ -6769,6 +6778,7 @@
         1
       ],
       "limit": "200ms calibrated windows. Both last rounds contain display phase shift; physical FPS unmeasured."
-    }
+    },
+    "latest_dispatch_validation": "E422:diagnostic405 only; three nested rounds/six returns. Preload notification wait0.196–9.203ms; callback handling23–58ms; previous346ms tail not reproduced. Command labels unusable after Message recycle; retained error. Normal405 restored by APK SHA; six images released/0 detail,settings equal. No behavior change or upload."
   }
 }
