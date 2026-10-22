@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-22T10:35:45+08:00",
+  "as_of": "2026-10-22T11:15:34+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6293,6 +6293,24 @@
       "public_text_sha256": "afe84723e683b479cb53642c95fda1c6b3d237767ad61a2c72cab16728c9cf9b",
       "redacted": false,
       "text": "# 405与357的最终候选转场对照\n\n405保持了绘制耗时的改善：小米14同一入口各十次进入、十次返回，进入平均raster由357的6.58ms降至3.70ms，返回由9.24ms降至3.91ms。新一轮返回并非零迟呈，最后一次有集中显示迟呈，完整结果保留如下。\n\n## 条件与统计范围\n\n产品405/9cb3cc9，与原始357代码的357-for405同签名包比较，顺序405→357。每版预热一轮，UP20763118站内搜索gtx980后选择BV1VPBYBVEhy，CID34986329628；20次VideoInfo均为30112.m4s，实际1080p AVC 30fps、AAC 48kHz双声道、官方graph后端。账号、Wi-Fi和应用全量设置相同，测试前后两版Thermal Status均为0。\n\n沿E414采集器与200ms窗口，进入从触摸分发后的首个Flutter Frame起算，返回从navigation回调后的首个Frame起算。Dart与Perfetto同时采集，没有录屏。MONOTONIC映射偏差约3147863307微秒，组内波动405为52ns、357为0，已分别换算；trace error均为空。这里的生成帧、raster、根窗口呈现和显示合成是不同层面的指标，物理屏幕帧率继续保持未测。\n\n## 全部轮次\n\n|版本|方向|生成Frame|平均raster ms|根窗口迟呈/总数|显示迟呈/总数|显示丢弃|\n|---|---|---:|---:|---|---|---:|\n|357|进入|160|6.58|20/87|11/154|5|\n|405|进入|179|3.70|18/105|1/150|6|\n|357|返回|183|9.24|24/124|12/152|3|\n|405|返回|237|3.91|23/214|20/219|1|\n\n405返回生成与呈现的帧数更多，绘制时间更短，显示丢弃更少；显示迟呈次数却高于357，不能只引用绘制均值或沿用404的零迟呈结论。进入显示丢弃也有6比5的反向结果。该组结果支持保留绘制改进，同时保留显示调度波动。\n\n## 最后一次返回的集中迟呈\n\n405前九次返回合计3条根窗口迟呈、1条显示迟呈；最后一次有20条根窗口迟呈、19条显示迟呈。最后一轮显示侧首先标记Display HAL，后续为Unknown Jank，结束时间连续比预期晚约8.27–8.39ms。357最后一轮也出现Display HAL及Unknown Jank，7条显示迟呈约晚8.30–8.33ms。\n\n两版该窗口的显示合成结束时间最大间隔均约24.91ms。405在延迟发生后，大部分结束时间间隔约8.30ms；这些连续Late Present标签伴随约一刷新周期的时间偏移，不能解释成连续19次各自丢帧。该现象在两版都存在，现有数据尚未把它定位到405的恢复保护改动。\n\n初步使用根窗口实际结束减预期结束计算“迟到量”时，部分Late Present标签对应负值。此量属于根窗口阶段，不能用来报告显示最终晚到；补充分析以display_frame_token关联显示合成实际/预期事件。357存在token=0的Dropped Frame，没有预期事件，脚本保留为空，不补猜值。分析脚本、两层数据和最初的工具断言错误均保留。\n\n## 安装、资源与收尾\n\n405和357-for405安装前核验本地SHA；安装后直接读取手机base.apk SHA，结束恢复405并再次确认一致。新进程demux/network映射验证通过，player整库映射文件未另行回读；405运行资产身份沿E415。四份全量应用设置前后相同，保存摘要后删除临时快照。405十次往返加预热后，11个导航快照图片均已释放，详情状态对象为0。\n\nUSB当前节点临时ACL已经恢复并核验。手机桌面，自有媒体NONE，没有端口转发、录屏或本轮采集进程；私有VM端点与手机临时UI、trace文件已清。根盘123.27GiB、数据盘184.69GiB可用。原始trace和脱敏日志保留，无构建、无上传。\n\n首个比较命令因复制脚本时误把已有证据目录return-race404改为return-race405而在读取身份文件处退出，尚未操作手机；修正后完成全流程。显示补充脚本首次把Dropped Frame也要求存在预期事件，校验失败；改为显式保留缺值后通过。\n\n405的六次同源恢复、快速30轮、UP投稿入口录像继续引用E415/E416；本轮没有新增视觉验收。完整目标仍保留换源4K恢复等待、真实地址失效组合、缺数据入口和其他机型的验证边界。\n"
+    },
+    {
+      "id": "E420",
+      "source_ref": "execution/20261022-preload-range405/RESULTS.md",
+      "source_sha256": "cc18dc6901655586ea4cb1f00bfd6a38fd107337856abeec502c9721f3ce399f",
+      "title": "官方预载完成条件与2/7秒同源对照",
+      "public_text_sha256": "cc18dc6901655586ea4cb1f00bfd6a38fd107337856abeec502c9721f3ce399f",
+      "redacted": false,
+      "text": "# 断点预载时长与解码等待的受控比较\n\n将预载目标从2秒提高到7秒，可以让队列覆盖8.875秒的返回断点，但本地4K60 AV1的准确定位解码仍约925ms。原预载器完成准备的时间则从约2.16秒增加至7.50秒。这组结果支持分别处理缓存覆盖和解码状态，405保持当前预载配置。\n\n## 官方完成判定\n\n参照为官方9.14原始libijk.so，SHA256 `d3971ffa09006581cf612f4d803fc8fd1677fe687f3712ae6d64953e55db5bc2`。E155的HandleReadOnePacket伪代码对应ELF 0x176d58，E246保留了完成事件及调度指令。本轮将整个1996字节函数与生产first_seek_guards.h比对一致，并重新导出原ELF反汇编。\n\n该函数取得视频、音频队列duration，双轨时选可用最小值，再与预载target比较；单轨、EOF及错误路径另有分支。指令0x1771c0/0x1771c4完成两轨时长比较，0x17720c比较当前值与目标，0x1774d0调用完成处理。startPosition用于此前的预定位，没有加入这个时长门槛。因此，从5秒关键帧准备2秒的数据，即使尚未到8.875秒目标，也可以READY。参照入口见reference-identity.json及preloader-current.disasm.txt。\n\n## 对照条件\n\n小米14，405 APK运行资产与既有graph适配，独立shell UID2000宿主，实际c2.qti.av1.decoder、AAC 44.1kHz双声道、扬声器，640×360离屏ImageReader。复用E412完整14秒4K60 AV1本地文件，SHA256 `b92f7ff8b54f7b27fd73caece54624c82fe86f6c40e02092748b6eb737507af1`。所有运行目标均为8.875秒，顺序2/7/7/2秒。\n\n使用原IJKNativePreloader，核验ADDED→READY→DETACHED的任务与请求身份，再将同一个AndroidNativePlayerItem交给switchItem。prepared后的显式准确定位保持，研究宿主只改变预载目标。四轮均输出193–197幅图像，准确定位成功、进度继续，图适配恢复且错误计数为0，资源正常释放。\n\n|轮次|目标预载s|ADD→READY ms|准备播放→准确定位回调ms|视频准确定位解码ms|初始视频队列范围s|目标提交序列最大间隔ms|\n|---|---:|---:|---:|---:|---|---:|\n|A1|2|2155.407|1202.031|928.796|5–7|23|\n|B1|7|7507.271|1160.241|924.341|5–12|16|\n|B2|7|7496.232|1120.161|926.465|5–12.067|31|\n|A2|2|2158.258|1128.379|921.809|5–7.283|194|\n\n2秒和7秒组定位解码均值分别925.303ms、925.403ms，几乎相同；准备播放至准确定位回调均值相差约25ms，每种只有两次，尚不能认定为稳定加速。A2有194ms初始提交间隔，其余三次16–31ms，原始波动保留。这里的提交间隔来自MediaCodec日志，物理画面和声音同步未在本轮测量。\n\n较长预载在主播放前多准备了约5秒压缩数据；本地解码仍需从关键帧追到目标。官方预载循环以包为单位调度，E246记录的非空队列10ms轮询也会影响准备速度，具体调用次数未在本轮逐次采集。当前数据不支持为所有候选统一提高到7秒，尤其需要同时考虑30项池中其他候选的准备机会。\n\n## 后续与收尾\n\n本轮结论适用于本地Normal媒体源的队列语义和解码成本；真实DASH初始范围缺口由E418另行证明，网络较慢时补齐数据的收益仍需同源受控比较。当前保留405产品配置，避免将本地约25ms差异直接作为上线收益。转场目标继续完成最终405多层返回验证，独立首开提速与音频算法保持原范围。\n\n四个宿主均结束，手机临时目录及本地运行库、Java编译副本约411MiB已清理，源码、原始日志、指令及素材来源保留。USB当前节点的临时ACL顺延给同一轮E421手机验证，现已按本目录保存的原值恢复并核验，回执见E421的cleanup.json与usb-acl-restored.txt；其余应用设置没有修改。没有APK构建或云盘上传。\n"
+    },
+    {
+      "id": "E421",
+      "source_ref": "execution/20261022-nested405/RESULTS.md",
+      "source_sha256": "bee54077699d5593f7ab1a03b7eb236609417de3077b4897311de47e097798bd",
+      "title": "405多层返回与资源释放验证",
+      "public_text_sha256": "bee54077699d5593f7ab1a03b7eb236609417de3077b4897311de47e097798bd",
+      "redacted": false,
+      "text": "# 405多层推荐返回验证\n\n405在小米14完成五轮A→B→C→B→A，共十次返回。播放身份、断点、已确认画质配置均保持，25份轮次状态通过检查。20个转场窗口的80张逐帧拼图、4800个录制帧全部审阅，进入比例稳定，推荐列表有渐变，返回保留离开时的画面再恢复播放。检查窗口未见交接时整窗清空、旧整页闪回或比例跳变；4K返回仍有可见等待。\n\n## 版本与素材\n\n产品405，源码9cb3cc9871ebc1df0403c8fcf71301cadcd65f15，APK身份沿E419安装核验，本轮未修改产品或运行库。使用小米14、自有开发包、官方graph后端、Wi-Fi与扬声器。A为BV1QU6oB7EKj/CID35323383703，B为BV1yLBQBmE8q/CID34975778117，实际均为4K AV1、AAC 44.1kHz；C为BV1ct411W78x/CID71094997，实际1080p AV1、AAC 48kHz。请求配置与实际轨道分别保存在每步状态中。\n\nA起始进度约191.653秒，最后返回后为255.517秒；B首次采样182.785秒，最后248.675秒。每轮检查官方后端、正在播放、无回退及初始定位超时、页面已确认资源与实际播放资源一致。中间暂停和恢复的边界沿用E415当前405版证据。\n\n## 返回等待与视觉结果\n\n十次设备返回输入到准确定位回调为576–1810ms，随后目标画面初始提交序列仍出现222–326ms间隔。解码器从前关键帧追到目标的媒体跨度为167–4967ms，范围与等待变化一起保留在nested-stages.json。这里的输入标记位于命令提交前，准确定位及输出间隔来自原生日志，不能作为物理屏幕或扬声器同步测量。\n\n逐帧检查覆盖每次进入B、进入C、返回B、返回A前后约3.12秒，使用画面时钟校准录像PTS。比例和界面交接正常，返回留帧期间的停顿依然可见。个别已经开始播放的内容切换出现局部暗画面，尚未用同源片段逐一鉴别，结论仅覆盖转场交接异常。\n\n第五录像尾部存在损坏，首个解码错误前PTS为34.7397秒，最后检查窗口止于31.243747秒。改用原生H264解码后，以实际输出帧的PTS重建索引；检查窗口均位于错误前。系统OpenH264产生的旧索引、原始录像和解码错误记录保留，证据范围见decode-integrity-4.json与visual-review/review.json。\n\n## 资源与收尾\n\n退出前后两次采样显示10份导航快照图片全部释放；退出后详情页状态为0。全量设置前后相同，临时日志属性恢复，手机返回桌面，自有媒体NONE，录屏与端口转发已清，私有VM端点文件删除。USB临时ACL按E420保存的原值恢复并核验。根盘约123.26GiB、数据盘184.55GiB可用，E420的411MiB临时运行库及手机宿主已清理。\n\n开始时曾因已清理VM端点的旧进程启动信息缺失而失败，发生在正式轮次之前；刷新自有进程后完成测试。该工具失败与录像尾部损坏分别记录，均未当作产品故障。本轮没有APK构建或云盘上传。\n\n## 剩余范围\n\n本轮补齐最终405共用返回回调的多层直接证据。普通导航、快速取消、设置与其他入口继续按覆盖矩阵各自版本判断。换源4K准确定位及初始输出等待、HDR同播放器复用、自然地址过期和缺数据入口仍有缺口；其他设备与物理声画同步本轮未测。完整目标继续进行。\n"
     }
   ],
   "current_preload_validation": {
@@ -6335,12 +6353,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E413",
-    "version": 404,
-    "source_commit": "ec3f760599b8a84636069854fd0d24cf45223f30",
-    "normal_apk_sha256": "9e2e530c27b712a93cccfaceeeda99f946a487a074f6c56d0f8833a35eb23b1b",
-    "status": "404 installed and incrementally validated; full goal active. Cloud remains402; explicit upload request required.",
-    "scope": "E413: six same-player returns and three changed-source rounds; 24 windows,56 sheets,2916 recorded frames reviewed. Two paused tails about0.43s. Earlier entrance/performance evidence retains original versions.",
+    "evidence": "E421",
+    "version": 405,
+    "source_commit": "9cb3cc9871ebc1df0403c8fcf71301cadcd65f15",
+    "normal_apk_sha256": "ac54910ed6617849cb0a3e5cf75a5ed3a3bb3ff07edf230bdca4f65523a4b0c2",
+    "status": "405 installed; E415/E416/E419/E421 incremental validation complete; full goal active. Cloud402; upload only on explicit request.",
+    "scope": "E421 five nested rounds,10 returns,25 states,20 windows,80 sheets,4800 frames reviewed. Identity/progress/configuration preserved. Accurate resume576–1810ms and initial output222–326ms remain. Earlier entrances retain their actual tested versions.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
@@ -6348,91 +6366,9 @@
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
     "next": "Investigate4K long-GOP accurate resume and output recovery using official implementation; preserve natural-expiry and missing-data gaps.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
-    "final_performance_comparison": {
-      "evidence": "E399",
-      "candidate": 398,
-      "baseline": 357,
-      "orders": [
-        [
-          398,
-          357
-        ],
-        [
-          357,
-          398
-        ]
-      ],
-      "rounds_each_direction_each_order": 10,
-      "material": "BV1VPBYBVEhy cid34986329628 /30112.m4s 1080p AVC30/AAC48k",
-      "entry_raster_ms_baseline_candidate": [
-        [
-          7.046768,
-          3.934076
-        ],
-        [
-          6.879124,
-          3.930255
-        ]
-      ],
-      "return_raster_ms_baseline_candidate": [
-        [
-          9.436459,
-          3.872496
-        ],
-        [
-          8.94241,
-          3.928286
-        ]
-      ],
-      "entry_root_late_over_total_baseline_candidate": [
-        [
-          [
-            20,
-            94
-          ],
-          [
-            26,
-            100
-          ]
-        ],
-        [
-          [
-            23,
-            86
-          ],
-          [
-            22,
-            108
-          ]
-        ]
-      ],
-      "return_root_late_over_total_baseline_candidate": [
-        [
-          [
-            8,
-            120
-          ],
-          [
-            0,
-            218
-          ]
-        ],
-        [
-          [
-            9,
-            126
-          ],
-          [
-            0,
-            216
-          ]
-        ]
-      ],
-      "limit": "200ms calibrated windows; return improvement consistent, entry lateness mixed. Reported bitrate differs in one baseline instance despite same media file; cause unknown. Physical FPS separate."
-    },
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
-    "installed_code_version": 402,
-    "installed_manifest_version_code": 402,
+    "installed_code_version": 405,
+    "installed_manifest_version_code": 405,
     "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK.",
     "search_preview": "E382:390; 514ded4; three native READY/DETACHED playback rounds,19 sheets600 frames reviewed; vertical/horizontal priority updates; three rapid returns and subsequent playback; 7 image snapshots released. Multi-part resume and A/B return stutter remain pending.",
     "multipart_resume": "E383:9b15378; 391 three same-page P1/P2/default-reentry rounds and explicit P1/time passed. History root reentry uses P2 position96350ms and background task182 READY/DETACHED, actual AV1/AAC44.1k speaker. In-process20min history; restart/server history and nested-return stutter remain pending.",
@@ -6726,6 +6662,113 @@
     "latest_resume_validation": "E415:405 six same-player returns and30 rapid cancellations;3464 visual frames reviewed;cyan flash confirmed source content;15 resume/17 route tests pass;settings and images released. Other entrance versions and unmeasured limits remain in MATRIX.",
     "latest_posts_validation": "E416:405 UP投稿page4 three enter/return;HEVC1600x900/AAC48k;3 retained/DETACHED;894 frames reviewed;4 images released/0 detail states;13 settings unchanged.",
     "latest_initial_seek_validation": "E417:405 runtime; four local Normal4K60AV1/AAC cases. accurateStart alone outputs preceding keyframe0/5s instead of3.375/8.875s; explicit accurate seek reaches3.383/8.883s. Product unchanged; online DASH and physical output unmeasured.",
-    "dash_resume_stage_validation": "E418:ten actual402 DASH returns, runtime retained in405. Initial queue range available9, target uncovered3. Read seek18.1ms mean; first seek packet to accurate611.8ms includes subsequent supply/decode; old release150ms and initial target max output gap252ms. No product change; supply contribution unresolved."
+    "dash_resume_stage_validation": "E418:ten actual402 DASH returns, runtime retained in405. Initial queue range available9, target uncovered3. Read seek18.1ms mean; first seek packet to accurate611.8ms includes subsequent supply/decode; old release150ms and initial target max output gap252ms. No product change; supply contribution unresolved.",
+    "latest_preload_range_validation": "E420:official queue-duration completion semantics; local4K60AV1/AAC8.875s ABBA2/7/7/2. Preload means2156.8/7501.8ms; accurate decode925.3/925.4ms. Reject uniform7s change; online DASH benefit unmeasured.",
+    "latest_nested_validation": "E421:405 five A/B/C/B/A rounds;10 returns;4800 frames fully reviewed.10 images released/0 detail;full settings equal;USB ACL restored. Fifth recording tail corrupt outside reviewed windows. No build/upload.",
+    "final_performance_comparison_398_historical": {
+      "evidence": "E399",
+      "candidate": 398,
+      "baseline": 357,
+      "orders": [
+        [
+          398,
+          357
+        ],
+        [
+          357,
+          398
+        ]
+      ],
+      "rounds_each_direction_each_order": 10,
+      "material": "BV1VPBYBVEhy cid34986329628 /30112.m4s 1080p AVC30/AAC48k",
+      "entry_raster_ms_baseline_candidate": [
+        [
+          7.046768,
+          3.934076
+        ],
+        [
+          6.879124,
+          3.930255
+        ]
+      ],
+      "return_raster_ms_baseline_candidate": [
+        [
+          9.436459,
+          3.872496
+        ],
+        [
+          8.94241,
+          3.928286
+        ]
+      ],
+      "entry_root_late_over_total_baseline_candidate": [
+        [
+          [
+            20,
+            94
+          ],
+          [
+            26,
+            100
+          ]
+        ],
+        [
+          [
+            23,
+            86
+          ],
+          [
+            22,
+            108
+          ]
+        ]
+      ],
+      "return_root_late_over_total_baseline_candidate": [
+        [
+          [
+            8,
+            120
+          ],
+          [
+            0,
+            218
+          ]
+        ],
+        [
+          [
+            9,
+            126
+          ],
+          [
+            0,
+            216
+          ]
+        ]
+      ],
+      "limit": "200ms calibrated windows; return improvement consistent, entry lateness mixed. Reported bitrate differs in one baseline instance despite same media file; cause unknown. Physical FPS separate."
+    },
+    "final_performance_comparison": {
+      "evidence": "E419",
+      "candidate": 405,
+      "baseline": 357,
+      "rounds_each_direction": 10,
+      "entry_raster_ms_baseline_candidate": [
+        6.5786,
+        3.696
+      ],
+      "return_raster_ms_baseline_candidate": [
+        9.2428,
+        3.9112
+      ],
+      "return_display_late_baseline_candidate": [
+        12,
+        20
+      ],
+      "return_display_dropped_baseline_candidate": [
+        3,
+        1
+      ],
+      "limit": "200ms calibrated windows. Both last rounds contain display phase shift; physical FPS unmeasured."
+    }
   }
 }
