@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-22T18:46:09+08:00",
+  "as_of": "2026-10-22T19:01:12+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6392,6 +6392,24 @@
       "public_text_sha256": "9ed7f86b64d6be24582a39bc426a86f413d7dc232112421e3723d40aee428059",
       "redacted": false,
       "text": "# 播放位置查询与连续画面输出\n\n## 结论\n\n定位后的播放位置查询不能直接作为撤除保留画面的条件。小米14上按产品调用顺序执行的四次实验中，getCurrentPosition先返回准确视频位置3383或8883毫秒，随后回退到音频起点，再逐步推进。第一次查询越过目标比下一段连续画面的回调早225–247毫秒。若据此交接，原有停顿仍会暴露。\n\n本轮保持410产品代码和手机安装。410已修复退出时进度保存滞后；本轮调查的是定位之后的输出建立阶段，二者用途不同。\n\n## 实验条件\n\n运行资产取自410 APK，沿用同一私有镜像校验；原始官方9.14.0 libijk.so及运行镜像SHA见runtime-identity.json。使用既有本地完整14秒4K60 AV1/AAC素材，断点3375/8875毫秒。自有shell UID宿主将视频输出到640×360 ImageReader，每约10毫秒查询一次位置。每个断点分别执行prepared立即start和seek_complete后start，各两次，交错共八次。八次均成功输出超过300帧并释放。\n\n后者与产品暂停准备顺序一致。四次输出帧间隔171–193毫秒，连续段首个回调在准确定位后227–249毫秒。前者连续段首个回调在141–153毫秒；其中两次没有捕获到定位后的独立长间隔，首个准确画面本身已经晚到。不同顺序改变了时钟建立过程，宿主中的提前播放结果应单独标注。\n\ncomparison.json保存每次数据。Image.timestamp用于帧间差，elapsedRealtimeNanos用于事件差，两个绝对时域分别处理。输出回调包含取图及抽样成本，范围属于离屏输出，物理屏幕和音画同步仍需实际应用证据。\n\n## 方法修正与后续入口\n\n分析脚本起初断言八次均存在定位后超过100毫秒的帧间隔，两个提前播放样本使该断言失败。检查原始事件后确认，旧预览帧在定位前约一秒，准确帧直接在定位后较晚到达；脚本已分别记录“可测初始间隔”和“首个连续段回调”，原始日志保持。\n\n当前位置越过目标的单次判定被本轮反例排除。后续需要研究音频时钟建立与真实逐帧输出的关系，以及官方业务的画面交接条件；保留单一音频时钟和现有同步算法。\n\n## 原生接口核查\n\n官方Java的getCurrentPosition转发native_get_current_position。原始库JNI表在ELF地址0x2cf138，方法名指向0x8590d，函数为0xf2c9c。只读Ghidra导出与ARM64指令均确认：函数取得当前播放器对象，调用虚表偏移0x98的位置方法，再将内部时间换算为毫秒。导出和指令保存在position-native914.c、position-jni-instructions.txt。虚调用具体实现与主时钟的后续分支仍待继续追踪，现阶段依据实际查询结果判断交接条件。\n\n首次搜索误命中日志字符串的一部分，未发现引用；改以完整JNI方法名和ELF重定位表确定真实入口。Ghidra启动脚本无执行位，改用bash执行，两个问题均属于分析工具入口，原始输出保留。\n\n## 收尾\n\n八次宿主已退出并释放，远端piliplus-position430目录删除，本地runtime/classes/dex共431,097,078字节已回收，约411MiB。410及357-for410包重新核SHA通过，源片保留。手机位于桌面，无录屏或端口转发。空间以实际挂载点计，根盘约123GiB、/data/fast证据盘约180GiB可用。本轮未构建或上传APK。\n"
+    },
+    {
+      "id": "E431",
+      "source_ref": "execution/20261022-position-clock410/RESULTS.md",
+      "source_sha256": "b3a92cf6592f2649a23ab119e5036bf819733be9a2dab3d47d2b453f8522a59d",
+      "title": "官方位置查询与音频时钟起点",
+      "public_text_sha256": "b3a92cf6592f2649a23ab119e5036bf819733be9a2dab3d47d2b453f8522a59d",
+      "redacted": false,
+      "text": "# 官方位置查询与音频时钟起点\n\n## 已确认的调用链\n\n官方9.14.0的getCurrentPosition最终读取当前媒体主时钟。它没有检查画面是否已形成连续输出。E430中“准确定位后先返回目标位置、播放开始后再回退”的现象，与音频输出重新建立时间起点的实现一致，因此应继续把断点保存与画面交接分别处理。\n\n本轮使用原始libijk.so，SHA256为d3971ffa09006581cf612f4d803fc8fd1677fe687f3712ae6d64953e55db5bc2。所有地址采用ELF地址；Ghidra项目加载基址0x100000，导出中的地址包含该偏移。verify-call-chain.py校验原始库、JNI表与虚表重定位，并输出关键函数ARM64指令。所有检查通过。\n\n|层级|ELF入口或表项|行为|\n|---|---|---|\n|JNI方法表|0x2cf138→0xf2c9c|取得当前播放器对象，调用虚表+0x98，最后将内部纳秒值换算为毫秒|\n|外层播放器|构造0x10bab0，虚表0x2b4830|对象vptr为表+0x18，位置槽0x2b48e0指向0x10c130|\n|内部播放器|构造0x115e70，最终虚表0x2b56f8|外层+8保存内部对象；其位置槽0x2b57a8指向0x1179c8|\n|当前位置|0x1179c8|检查准备状态，取得主时钟、拒绝无效或负时间，并按有效时长限制上界|\n|主时钟选择|0x13d038→0x13d094|类型0取音频源，类型1取视频源，其他情况取独立时钟；空源回退独立时钟|\n|音频时钟注册|0x115e70→0x1108d8|AudioEngine配置开启时构建0x156980，并把对象注册为类型0的时钟源|\n|音频位置|虚表0x2b74e8，槽0x2b7530→0x159384→0x15938c|返回基础位置，或以首个音频帧PTS更新基础位置后加上音频引擎已推进时间|\n\n构造函数包含基类虚表赋值，后续又写入最终派生类虚表。本轮以最后一次赋值为准，避免把基类槽当作运行时目标。原始导出、重定位检查和指令同时保留。\n\n## 位置回退的条件\n\n0x13d2c8向已注册的音频、视频和独立时钟分别调用+0x60设定位置。音频位置查询0x15938c则在引擎存在且输出处于有效状态时读取首帧PTS；只要首帧PTS有效，它就更新基础位置，再加引擎位置。输出尚未建立或引擎位置无效时，返回现有基础值。\n\nE430的3375毫秒暂停准备样本中，日志先记录准确视频定位3383000微秒，随后记录音频首帧3366870微秒，AudioEngine的基础位置从0锚定到3366870微秒。Java读数依次出现3383、0、3366，再随播放推进。这里的短暂回退由定位、输出初始化和音频时钟重新建立起点共同形成；实际屏幕内容仍要由输出帧验证。\n\n视频调度的既有反编译E409显示：正常路径读取同一主时钟并按视频领先量等待；首帧或强制预览路径可以先提交画面。因而首个画面通知与音频时钟稳定后的连续出画也有区别。本轮没有改变这些算法。\n\n## 对后续实现的约束\n\n410的实时查询用于保存已播放视频退出时的位置，已有18次实际重开与异步边界测试支持该用途。定位期间的查询则具有上述阶段语义，应继续排除“单次达到目标便交接”的方案。下一步以实际渲染帧和官方交接行为为依据，避免把进度值强制单调化，或为隐藏画面停顿删减输出延迟补偿。\n\n本轮完成静态调用链和既有动态反例的交叉核对，产品源码、安装版本和音频算法保持410。没有新建运行库副本或APK；最终410与357的动画性能对照另记E432。独立宿主与实际应用在渲染暂停回调及线程调度上的差异仍须在下一次交接实验中明确控制。\n"
+    },
+    {
+      "id": "E432",
+      "source_ref": "execution/20261022-performance410/RESULTS.md",
+      "source_sha256": "0f5e9938ce51513b8168f57cb710159307c5c29ae5f49e062aca3cedb657989d",
+      "title": "410与357转场呈现对照",
+      "public_text_sha256": "0f5e9938ce51513b8168f57cb710159307c5c29ae5f49e062aca3cedb657989d",
+      "redacted": false,
+      "text": "# 410与357转场呈现对照\n\n410在本轮同条件回归中保持了较低的绘制耗时。小米14上每版各十次进入、十次返回，410平均raster耗时为3.83/3.93毫秒，357为7.08/9.38毫秒。返回时根窗口迟呈减少，显示丢弃由1次变为0次；进入的显示迟呈由5次变为6次，这项反例保留。\n\n## 条件与测量\n\n候选410源码4cdfc1e，基线为原357代码、同签名同安装号的357-for410包，顺序410→357，各先预热一次。均从UP20763118站内搜索gtx980打开BV1VPBYBVEhy、CID34986329628。20次实际VideoInfo全部选择同一34986329628-1-30112.m4s文件，1080p30 AVC、AAC48kHz双声道、官方graph后端，扬声器输出。四次温控采样均为Thermal Status 0。\n\n沿用E424方法，无录像。进入从触摸分发后的首个Flutter Frame起算，返回从navigation回调后的首个Frame起算，各取200毫秒窗口。Dart与Perfetto使用校准的MONOTONIC时间；组内偏移波动410为0ns、357为1ns，两份trace错误列表均为空。分别报告生成帧、raster、根窗口呈现和显示合成，物理屏幕FPS另属测量范围。\n\n## 结果\n\n|版本|方向|生成Frame|平均raster ms|根窗口迟呈/总数|显示迟呈/总数|显示丢弃|\n|---|---|---:|---:|---|---|---:|\n|357|进入|152|7.08|22/95|5/156|7|\n|410|进入|167|3.83|17/99|6/139|7|\n|357|返回|180|9.38|20/117|8/146|1|\n|410|返回|230|3.93|6/209|8/205|0|\n\n这组结果支持保留410的现有转场实现，没有观察到新增实时进度保存使此入口的平均绘制耗时退化。进入仍有迟呈，显示迟呈绝对次数略多；系统调度和页面负载的波动应与代码收益一起看待。该入口未触发4K长GOP准确定位，返回后连续播放的已知等待继续沿E429—E431调查。\n\n## 身份、设置和清理\n\n初始410、安装357、最终恢复410均核对实际base.apk整包SHA。最终手机安装SHA为3cf232625f4b2cb2fb669ac97afb0490a76abbd2b2788af0953c598cebc458b0，与保留候选一致。恢复后启动新进程，demux/network实际映射校验通过；本轮没有额外读取整个player镜像，其资源身份沿用E429交付核验。\n\n四份完整设置内容相同，摘要保存于settings-integrity.json，敏感临时快照已删除。候选预热及十次往返后的11张导航快照图片全部释放，详情状态对象为0。采集、转发和私有VM端点已清理，临时UI与手机trace文件删除，手机回到桌面，Wi-Fi保持开启。有效的两份原始trace约130MiB保留供复核，未生成构建缓存。根盘约123GiB、证据盘约180GiB可用。\n\n本轮完成当前410候选与357的直接性能对照。最终候选的多层和快速进退视觉范围见E429；4K返回连续性、自然地址失效、缺数据入口及其他机型仍按原目标保留。没有新增APK或云盘上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -6829,27 +6847,27 @@
       "limit": "200ms calibrated windows; return improvement consistent, entry lateness mixed. Reported bitrate differs in one baseline instance despite same media file; cause unknown. Physical FPS separate."
     },
     "final_performance_comparison": {
-      "evidence": "E424",
-      "candidate": 406,
+      "evidence": "E432",
+      "candidate": 410,
       "baseline": 357,
       "rounds_each_direction": 10,
       "entry_raster_ms_baseline_candidate": [
-        6.9747,
-        3.8778
+        7.078882352941177,
+        3.8306974358974357
       ],
       "return_raster_ms_baseline_candidate": [
-        8.4705,
-        4.0657
+        9.380516483516484,
+        3.929804347826087
       ],
       "return_display_late_baseline_candidate": [
-        16,
-        10
+        8,
+        8
       ],
       "return_display_dropped_baseline_candidate": [
-        2,
-        1
+        1,
+        0
       ],
-      "limit": "200ms calibrated windows, one same-condition run, physical FPS unmeasured. E419 opposing lateness observation preserved."
+      "limit": "200ms calibrated windows, same1080p AVC/AAC file, four settings snapshots equal. Entry display lateness5→6 opposing result retained; physical FPS unmeasured;4K continuous output separate."
     },
     "latest_dispatch_validation": "E422:diagnostic405 only; three nested rounds/six returns. Preload notification wait0.196–9.203ms; callback handling23–58ms; previous346ms tail not reproduced. Command labels unusable after Message recycle; retained error. Normal405 restored by APK SHA; six images released/0 detail,settings equal. No behavior change or upload.",
     "latest_preload_handoff_validation": "E423:406/a2dc0c6 interrupts unrelated ADDING without consumers before detach; READY retained. Local+stalledHTTP two runs each: blocked mean2445.907ms, cancel10.966ms; actual target seek/output passed. Product five nested/10returns/25states and rapid30 passed; 4491+2198 frames coarse overview reviewed, return waits remain634–1770ms. Snapshot images10+31 released/0 detail; settings kept. E424 final performance complete.",
