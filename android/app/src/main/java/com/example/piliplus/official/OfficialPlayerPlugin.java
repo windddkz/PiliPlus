@@ -504,6 +504,8 @@ public final class OfficialPlayerPlugin
                     data.putBundle("loudnessScenes", scenes);
                 }
                 data.putBoolean("play", Boolean.TRUE.equals(call.argument("play")));
+                data.putBoolean("waitForPlaybackOutput",
+                        Boolean.TRUE.equals(call.argument("waitForPlaybackOutput")));
                 break;
             case "resourceUpdate":
                 data.putLong("load", number(call, "load", -1).longValue());

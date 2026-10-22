@@ -1189,6 +1189,7 @@ class PlPlayerController
       try {
         await player.openSource(
           dataSource,
+          waitForPlaybackOutput: _autoPlay,
           frameKey: frameKey,
           windowKey: windowKey,
           onFirstVideoFrame: () {

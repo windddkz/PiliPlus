@@ -127,6 +127,50 @@ void main() {
     expect(frames, 2);
   });
 
+  test(
+    'output wait preserves paused preparation and allows play before the frame',
+    () async {
+      final p = await OfficialPlayer.create(
+        (_) => throw StateError('fallback'),
+      );
+      var frames = 0;
+      final opening = p.openSource(
+        NetworkSource(
+          videoSource: 'https://example.invalid/video',
+          audioSource: null,
+        ),
+        position: const Duration(seconds: 1),
+        userAgent: 'test',
+        referer: '',
+        audioOnly: false,
+        waitForPlaybackOutput: true,
+        onFirstVideoFrame: () => frames++,
+      );
+      await emit({'event': 'prepared'});
+      await emit({
+        'event': 'seek_complete',
+        'target': 1000,
+        'position': 1033,
+        'duration': 10000,
+        'accurate': true,
+        'timedOut': false,
+      });
+      await opening;
+      final arguments =
+          calls.singleWhere((c) => c.method == 'open').arguments as Map;
+      expect(arguments['waitForPlaybackOutput'], true);
+      expect(arguments['play'], isNot(true));
+      expect(frames, 0);
+      expect(p.state.playing, false);
+      await p.play();
+      expect(calls.last.method, 'play');
+      expect(frames, 0);
+      await emit({'event': 'first_video_frame'});
+      expect(frames, 1);
+      await p.dispose();
+    },
+  );
+
   test('selected stream metadata follows video and audio-only opens', () async {
     final p = await OfficialPlayer.create((_) => throw StateError('fallback'));
     final source = NetworkSource(

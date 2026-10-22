@@ -133,6 +133,46 @@ final class OfficialRuntime {
     private long startPosition;
     private boolean initialSeekComplete, pendingFirstVideoFrame;
     private boolean firstVideoFrameDelivered;
+    private long initialOutputPosition = -1;
+    private boolean initialOutputReady;
+    private InitialOutput initialOutput;
+
+    private final class InitialOutput implements Runnable {
+        final long token = generation, source = load;
+        final Surface surface = outputSurface;
+        final Object renderer = externalRenderer;
+        volatile long baseline = initialOutputPosition, position = -1;
+        private long lastTimestamp = Long.MIN_VALUE;
+        private boolean cancelled, armed;
+
+        boolean current() {
+            return initialOutput == this && token == generation && source == load
+                    && outputSurface == surface && player != null;
+        }
+        synchronized void cancel() { cancelled = true; }
+        synchronized boolean armed() { return !cancelled && armed; }
+        synchronized void frame(long timestamp) throws Exception {
+            if (cancelled || token != generation || source != load) return;
+            boolean fresh = timestamp != lastTimestamp;
+            lastTimestamp = timestamp;
+            if (!armed && fresh && baseline >= 0 && timestamp / 1000 >= baseline
+                    && wantedPlaying && position > baseline) {
+                armed = true;
+                // This callback precedes this frame's swap; the window listener follows glFinish.
+                invoke(renderer, "resetHasCallFirstFrame");
+                if (android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
+                    android.util.Log.d("PiliPreload", "OUTPUT_CANDIDATE load=" + source
+                            + " pts=" + timestamp + " position=" + position + " baseline=" + baseline);
+            }
+        }
+        @Override public void run() {
+            if (!current() || armed() || !wantedPlaying || baseline < 0) return;
+            OfficialRuntime.this.run(token, () -> {
+                position = (Long) invoke(player, "getCurrentPosition");
+                worker.postDelayed(this, 10);
+            });
+        }
+    }
     private int width, height, displayWidth, displayHeight, appliedEndpoint;
     private String loudnessMode = "off";
     private String preparationStage = "idle";
@@ -536,14 +576,79 @@ final class OfficialRuntime {
     }
     private void deliverFirstVideoFrame() throws Exception {
         // The native preview can precede the accurate seek to the saved playback position.
-        if (!pendingFirstVideoFrame || (startPosition > 0 && !initialSeekComplete))
+        if (firstVideoFrameDelivered || !pendingFirstVideoFrame
+                || (startPosition > 0 && !initialSeekComplete))
             return;
+        if (waitForInitialOutput() && !initialOutputReady) {
+            watchInitialOutput();
+            return;
+        }
         pendingFirstVideoFrame = false;
         firstVideoFrameDelivered = true;
         releaseRetainedHdrSurface();
         if (hdrSurface != null)
             releaseExternalRenderer();
         emit("first_video_frame");
+    }
+    private boolean waitForInitialOutput() {
+        return startPosition > 0 && externalRenderer != null && hdrSurface == null
+                && openRequest != null && openRequest.getBoolean("waitForPlaybackOutput");
+    }
+    private void cancelInitialOutput() throws Exception {
+        InitialOutput old = initialOutput;
+        if (old == null) return;
+        old.cancel();
+        initialOutput = null;
+        worker.removeCallbacks(old);
+        if (externalOutput != null) {
+            invoke(externalOutput, "setOnFrameRenderedListener", (Object) null);
+            invoke(externalOutput, "setOnFirstFrameListener", (Object) null);
+        }
+    }
+    private void watchInitialOutput() throws Exception {
+        if (initialOutput != null || firstVideoFrameDelivered || !waitForInitialOutput()
+                || outputSurface == null || !outputSurface.isValid()) return;
+        InitialOutput watch = initialOutput = new InitialOutput();
+        Object each = Proxy.newProxyInstance(loader, new Class<?>[] {cls(
+                "tv.danmaku.ijk.media.player.render.output.IJKEXTRendererInterface$OnFrameRenderedListener")},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "toString": return "PiliPlusInitialInput";
+                        case "hashCode": return System.identityHashCode(proxy);
+                        case "equals": return proxy == args[0];
+                        case "invoke": watch.frame((Long) args[3]); return null;
+                        default: throw new UnsupportedOperationException(method.getName());
+                    }
+                });
+        Object first = Proxy.newProxyInstance(loader, new Class<?>[] {cls(
+                "tv.danmaku.ijk.media.player.render.output.IJKEXTRendererInterface$OnFirstFrameListener")},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "toString": return "PiliPlusInitialOutput";
+                        case "hashCode": return System.identityHashCode(proxy);
+                        case "equals": return proxy == args[0];
+                        case "onFirstFrame":
+                            if (watch.armed()) worker.post(() -> run(watch.token, () -> {
+                                if (!watch.current()) return;
+                                if (android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
+                                    android.util.Log.d("PiliPreload", "OUTPUT_WINDOW load=" + load
+                                            + " baseline=" + watch.baseline);
+                                initialOutputReady = true;
+                                cancelInitialOutput();
+                                deliverFirstVideoFrame();
+                            }));
+                            return null;
+                        default: throw new UnsupportedOperationException(method.getName());
+                    }
+                });
+        invoke(externalOutput, "setOnFrameRenderedListener", each);
+        invoke(externalOutput, "setOnFirstFrameListener", first);
+        worker.post(watch);
+    }
+    private void finishInitialOutputWait() throws Exception {
+        if (openRequest != null) openRequest.putBoolean("waitForPlaybackOutput", false);
+        cancelInitialOutput();
+        deliverFirstVideoFrame();
     }
     private Object callback(int arity, String event, long token) throws Exception {
         Class<?> type = cls("kotlin.jvm.functions.Function" + arity);
@@ -613,6 +718,7 @@ final class OfficialRuntime {
                         break;
                     case "completed":
                         wantedPlaying = false;
+                        finishInitialOutputWait();
                         emit("completed");
                         break;
                     case "error":
@@ -645,10 +751,17 @@ final class OfficialRuntime {
                         long duration = seek.getLong("duration");
                         long initialTarget = duration > 0
                                 ? Math.min(startPosition, duration) : startPosition;
-                        if (startPosition > 0 && seek.getBoolean("accurate")
+                        if (seek.getBoolean("accurate")
                                 && seek.getLong("position") >= 0
                                 && seek.getLong("target") == initialTarget) {
                             initialSeekComplete = true;
+                            initialOutputPosition = seek.getLong("position");
+                            if (seek.getBoolean("timedOut")) finishInitialOutputWait();
+                            if (initialOutput != null) {
+                                initialOutput.baseline = initialOutputPosition;
+                                worker.removeCallbacks(initialOutput);
+                                worker.post(initialOutput);
+                            }
                             deliverFirstVideoFrame();
                         }
                         break;
@@ -1758,6 +1871,7 @@ final class OfficialRuntime {
             invoke(externalRenderer, "resetHasCallFirstFrame");
             invoke(externalRenderer, "setDisableFlashBlack", request.getBoolean("preserveOutput"));
             invoke(externalRenderer, "setAspectRatio", 1, 1);
+            watchInitialOutput();
             if (!Boolean.TRUE.equals(invoke(externalRenderer, "isInit"))
                     && !Boolean.TRUE.equals(invoke(externalRenderer, "createWindowSurface", surface)))
                 throw new IOException("Official output window failed");
@@ -2067,6 +2181,8 @@ final class OfficialRuntime {
         }), 250);
     }
     void surface(Surface surface) throws Exception {
+        cancelInitialOutput();
+        if (!firstVideoFrameDelivered) initialOutputReady = false;
         outputSurface = surface;
         if (awaitingOutput != null && surface != null && surface.isValid()) {
             NativeMedia ready = awaitingOutput;
@@ -2091,6 +2207,8 @@ final class OfficialRuntime {
             else {
                 if (firstVideoFrameDelivered)
                     watchResumedOutput(surface);
+                else
+                    watchInitialOutput();
                 if (!Boolean.TRUE.equals(invoke(externalRenderer, "createWindowSurface", surface)))
                     throw new IOException("Official output replacement failed");
             }
@@ -2164,6 +2282,11 @@ final class OfficialRuntime {
     }
     void resize() throws Exception {
         if (externalRenderer != null && outputSurface != null && outputSurface.isValid()) {
+            cancelInitialOutput();
+            if (!firstVideoFrameDelivered) {
+                initialOutputReady = false;
+                watchInitialOutput();
+            }
             // A paused EGL window can still report its old buffer size until it is reattached.
             invoke(externalRenderer, "releaseWindowSurface");
             if (!Boolean.TRUE.equals(
@@ -2175,6 +2298,11 @@ final class OfficialRuntime {
         wantedPlaying = value;
         if (prepared)
             invoke(player, value ? "start" : "pause");
+        if (!value) finishInitialOutputWait();
+        else if (initialOutput != null) {
+            worker.removeCallbacks(initialOutput);
+            worker.post(initialOutput);
+        }
     }
     long position(long requestedLoad) throws Exception {
         if (requestedLoad != load || !prepared || player == null)
@@ -2189,6 +2317,13 @@ final class OfficialRuntime {
             throw new IllegalStateException("Seek requires prepared player and valid position");
         if (openRequest.getBoolean("isLive", false))
             throw new IllegalStateException("Live playback cannot seek");
+        if (!firstVideoFrameDelivered && waitForInitialOutput()) {
+            cancelInitialOutput();
+            startPosition = position;
+            initialSeekComplete = initialOutputReady = false;
+            initialOutputPosition = -1;
+            watchInitialOutput();
+        }
         invoke(player, "seekTo", true, position, 5000L);
     }
     private long captureSerial;
@@ -2305,6 +2440,7 @@ final class OfficialRuntime {
         release(false);
     }
     private void releaseExternalRenderer() throws Exception {
+        cancelInitialOutput();
         if (externalRenderer != null) {
             invoke(externalRenderer, "quitExternalRender");
             externalRenderer = null;
@@ -2313,6 +2449,7 @@ final class OfficialRuntime {
     }
     private void release(boolean preserveOutput) throws Exception {
         cancelResourceRefresh();
+        cancelInitialOutput();
         ++captureSerial;
         capturePending = false;
         ++generation;
@@ -2328,6 +2465,8 @@ final class OfficialRuntime {
         prepared = false;
         initialSeekComplete = pendingFirstVideoFrame = false;
         firstVideoFrameDelivered = false;
+        initialOutputPosition = -1;
+        initialOutputReady = false;
         wantedPlaying = false;
         awaitingMediaInfo = false;
         if (route != null) {
