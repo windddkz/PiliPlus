@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-23T18:29:22+08:00",
+  "as_of": "2026-10-23T18:48:13+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6562,6 +6562,16 @@
       "public_text_sha256": "2ad07f703525959f5b913e100c59982f593c7a0db6352aa93ad8b7456d307f83",
       "redacted": false,
       "text_sha256": "2ad07f703525959f5b913e100c59982f593c7a0db6352aa93ad8b7456d307f83"
+    },
+    {
+      "id": "E450",
+      "source_ref": "execution/20261023-entry-present418/RESULTS.md",
+      "source_sha256": "3785139b15756df1b0ce0260191968285c1a3ce3d57001db1ed8b27edc474111",
+      "title": "进入迟呈时间对应与混合合成机制",
+      "text": "# 进入阶段迟呈与原生混合合成\n\n418进入时仍有窗口迟呈，但同轮数据没有显示它比357整体更慢。357的26条迟呈中，16条在窗口更新开始前已经错过截止时间；418为23条中的13条。两版迟呈记录自身的持续时间均未超过对应预期预算。当前剩余问题主要表现为前序工作推迟窗口更新，而非该次窗口绘制本身耗时异常。\n\n## 时间对应结果\n\n本轮复用E449的小米14原始trace及Dart时间线，不新增手机采集或产品改动。先按进程、根窗口图层与surface_frame_token关联实际帧和预期帧，再按同一MONOTONIC偏移关联Dart工作。每条迟呈仅有一个匹配的预期记录，总数分别与E449的26和23一致。\n\n|指标|357|418|\n|---|---:|---:|\n|根窗口迟呈记录|26|23|\n|开始时已经超过截止时间|16|13|\n|该记录持续时间超过预期预算|0|0|\n|平均开始延后（ms）|18.04|17.06|\n|平均完成超时（ms）|10.44|9.77|\n|具备前序Android主线程trace的迟呈记录|22|12|\n\n418有22条记录带App Deadline Missed标记，另1条仅为Unknown Jank。Dart时间线在20个迟呈前置区间内记录到raster工作；部分区间同时包含布局或插件调用。线程元数据标为1.ui的同一线程承担Frame与GPURasterizer::Draw，符合混合合成下的线程合并路径。Dart事件中的线程标识是pthread形式，不直接当作Linux TID使用。\n\n一个完整样本位于418第十轮，窗口token为69049893：预期预算13.67毫秒，窗口更新延后15.65毫秒开始。前置区间与两段raster工作重叠约5.59、6.84毫秒，与Frame重叠1.46毫秒；Android主线程同一时间记录到ImageReader取缓冲、交换和等待。这些是墙钟区间，包含GPU等待，不能全部累计成CPU执行时间。\n\nftrace循环缓冲已覆盖掉采集前段：357、418分别报告40、39条discarded chunk，级别为info。因此“trace无error”只能说明没有报告错误，线程数据仍有范围缺口。FrameTimeline和单独保存的Dart窗口完整，E449的计数继续有效；本轮Android前序调用分析只使用覆盖完整的22、12条记录。逐条原始对应见late-frames.json。\n\n## 引擎与平台视图机制\n\n当前OfficialVideo通过initExpensiveAndroidView创建平台视图；OfficialVideoFrames.Window内部包含SurfaceView。Flutter引擎的AndroidExternalViewEmbedder在出现平台图层时，将raster任务合并到平台线程；首次切换还可能要求重试或重新提交画面。PlatformViewsController随后使用FlutterImageView和覆盖图层完成与原生视图的同步，解释了同一线程上绘制、ImageReader操作与Android窗口更新交错的现象。\n\n这些机制沿当前Flutter 3.47.7的本地引擎源码核对，engine revision为deb287481e3ce9468f3434937ced4240a70539ca。418打包libflutter.so与该revision缓存profile引擎的全部PT_LOAD段一致，仅正规化ELF节表字段后比较；Java依赖字节码也确认SurfaceView的纹理合成回退分支。校验路径及哈希见source-contract.json。\n\n有三种看似简单的修改需要明确区分。将initExpensiveAndroidView换成initSurfaceAndroidView，仍会因为SurfaceView而回到Hybrid Composition；换接口名不会自动消除合成成本。关闭平台/UI线程合并的命令行开关在本地Android引擎入口受require_merged_platform_ui_thread=true约束，关闭路径会触发检查，未在手机上尝试。关闭synchronizeToNativeViewHierarchy会跳过根ImageView的同步保障，同时放宽原生视图显示条件；这改变首帧及覆盖图层的完整性条件，当前证据不能支持将它作为稳定优化保留。\n\n上述C++解释属于源码与运行时间线交叉证据，线程合并控制函数未做原生指令级回放。Java回退检查针对构建依赖jar；项目的已审Gradle插桩只修改返回交接与finishFrame，不改变该回退分支。\n\n## 官方参照与后续范围\n\n官方9.14普通详情的既有E350记录显示：三个200毫秒系统OPEN窗口各有24次display合成，应用根窗口只更新3、5、5次，位移由SystemUI的DefaultTransitionHandler执行。它把窗口移动与应用内容绘制分离。当前Flutter页面动画、平台视图和覆盖控件共享单一Activity的合成过程，二者的成本结构存在区别。\n\n本轮结果支持保留已验证的绘制优化，同时排除了“换一个AndroidView接口即可解决”这条捷径。进一步改变显示承载方式需要同时验证HDR、覆盖控件、比例、返回快照和输出连续性；当前没有完成这些验证的替代实现。下一步回到完整入口覆盖与剩余播放边界，避免以重复均值测量替代稳定性工作。\n\n## 工具与收尾\n\n首次引擎整文件比较因Android打包去除调试节而失败：缓存文件173880304字节，打包文件12568184字节，第一处差异位于ELF节表偏移。改为核验全部可加载段后通过。Java检查首次直接寻找私有方法调用名，也因编译器access$200桥接而失败；实际字节码经桥接调用configureForHybridComposition，跟踪后校验通过。两项均属于校验方法问题，未发现运行库被意外替换。\n\n分析脚本、逐帧关联、字节码和哈希保存在本目录，未解包或复制大型引擎文件到磁盘。本轮未操作手机、未构建APK、未上传云盘，产品继续使用418。资源自然过期、4K恢复等待和缺数据入口保持原验证状态。\n",
+      "public_text_sha256": "3785139b15756df1b0ce0260191968285c1a3ce3d57001db1ed8b27edc474111",
+      "redacted": false,
+      "text_sha256": "3785139b15756df1b0ce0260191968285c1a3ce3d57001db1ed8b27edc474111"
     }
   ],
   "current_preload_validation": {
@@ -7247,6 +7257,17 @@
         }
       ],
       "limit": "Same1080p AVC/AAC file;413 then357;ten calibrated200ms windows. Entry displayed drops10 vs9 opposing result retained;physical FPS unmeasured. All settings equal;thermal0."
+    },
+    "latest_entry_deadline_analysis": {
+      "evidence": "E450",
+      "source": "E449 existing traces",
+      "candidate": 418,
+      "late": 23,
+      "already_late_at_start": 13,
+      "mean_start_delay_ms": 17.062116,
+      "mean_end_lateness_ms": 9.773969,
+      "main_trace_covered": 12,
+      "limits": "Ftrace ring discarded39 chunks; FrameTimeline and separate Dart windows complete.20/23 waiting windows overlap raster. Wall-time overlap is not CPU cost. Product unchanged; source/bytecode rule out a simple TLHC factory replacement."
     }
   }
 }
