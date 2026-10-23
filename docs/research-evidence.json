@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-23T19:51:53+08:00",
+  "as_of": "2026-10-23T20:54:31+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6582,6 +6582,20 @@
       "public_text_sha256": "9ac99313d27c3dbe29d3e76b07eeb1ebb8468054c2222d2bf081d894c974ed97",
       "redacted": false,
       "text_sha256": "9ac99313d27c3dbe29d3e76b07eeb1ebb8468054c2222d2bf081d894c974ed97"
+    },
+    {
+      "id": "E452",
+      "source_ref": "execution/20261023-return-stages418/RESULTS.md",
+      "source_sha256": "ba5fabe8996e62387808dc3f96c6d743eb9f147e5fedd166bc3e30294a192a91",
+      "title": "418返回时的准确定位成本",
+      "text": "# 418返回时的准确定位成本\n\nE451十次4K返回均命中预载，本轮按原生player编号重放已有日志。读取前关键帧之后，准确定位平均还需510.6毫秒，范围71–1203毫秒；视频内部定位耗时与需追赶的媒体长度高度相关，相关系数0.99934。结合E412本地完整片段及直接MediaCodec对照，当前主要成本仍在从前关键帧解码到断点。初始供数的独立贡献尚未逐包测量，相关性本身也无法将其排除。\n\n## 分段结果\n\n原始输入为E451小米14、普通418、A/B两条4K AV1/AAC的十次返回。两条素材的音频分别为44.1kHz和48kHz，扬声器输出，录屏开启。所有阶段均取同设备epoch日志，精度为毫秒；comparison.json保存原始行号、原文及源文件哈希。\n\n|区间|均值ms|范围ms|\n|---|---:|---:|\n|底层OPEN到prepared|94.2|42–156|\n|prepared到准确定位命令|3.8|0–9|\n|定位命令到读取线程开始seek|88.7|64–121|\n|读取seek操作|14.3|3–27|\n|读取seek结束到前关键帧回调|5.9|0–12|\n|前关键帧回调到准确定位完成|510.6|71–1203|\n|OPEN到准确定位完成|717.5|254–1361|\n|准确定位完成到音频Open开始|13.1|8–22|\n|音频Open操作|26.6|14–54|\n|音频Open完成到Playing状态日志|78.4|50–97|\n|准确定位完成到输出窗口交接|387.6|301.0–423.0|\n|Playing状态到输出窗口交接|269.5|210.0–300.0|\n|OPEN到输出窗口交接|1105.1|665.0–1766.0|\n\n这些区间涉及异步线程，内部解码、供数与设备启动会相互重叠。音频Open后的区间包括Play及其它状态工作，不能全算成AudioTrack本身开销。\n\n最短追赶样本从205秒关键帧恢复205.072秒，视频定位约69.8毫秒；最长从215秒恢复219.545秒，需要追赶4.545秒的视频，定位约1202.4毫秒。八次有初始视频队列快照，其中两次尚未覆盖断点；其余已覆盖样本也有数百毫秒的追赶耗时。本组证据支持继续区分编码数据缓存和解码状态。\n\n## 预览首帧与恢复终点\n\n十次中有两次ijk_ext_render首帧日志早于准确定位完成，分别提前363毫秒和97毫秒。因此E451记录的165–1363毫秒只表示第一条渲染回调，不能作为恢复准确断点或物理首画的时间。首次分析器要求首帧晚于定位完成，在player12上失败；保留原脚本和失败日志，修订后的统计将这两类事件分别记录。\n\n生产代码已有初始定位与输出交接门控，E451完整转场录像未发现这两次暴露错误画面的现象。进一步关联PiliPreload的OUTPUT_WINDOW日志，可逐load确认GL回调已达到生产交接条件；这比预览首帧更接近恢复终点。准确定位后仍有约400毫秒用于音频启动、时钟就绪和画面输出，具体值见上表。该日志触发应用的首帧事件，最终撤除快照与物理显示还经过跨进程和Flutter合成，视觉结果继续引用E451。\n\n## 官方参照与后续选择\n\nE425确认官方9.14的实际4K推荐返回也会重建解码器；E426显示官方部分普通恢复路径保持进度值，却展示了与离开前不同的画面。直接省去准确定位会改变现有断点语义。E420在同轨同断点上扩大预载到7秒，也未改善约925毫秒的本地定位解码。\n\n本轮没有发现值得再次调整预载时长、查询频率或音频参数的新依据，产品继续保持418。若要显著消除这类长GOP返回成本，需要验证跨视频保留或预先准备解码状态的资源与所有权，而当前实现只有30项编码数据预载池。后续先补短视频轨长音频轨在实际应用页面中的边界，避免将反复定位同一成本当作产品改进。\n\n本轮仅处理已有日志，没有操作手机或生成大型缓存。后续E453的手机操作及临时素材单独记录。完整转场目标保持进行中。\n"
+    },
+    {
+      "id": "E453",
+      "source_ref": "execution/20261023-shortvideo418/RESULTS.md",
+      "source_sha256": "6107d66281c105d4d0ef5d07e76f067ef331f5dcdc91c8c88673a9a6a4dde563",
+      "title": "短视频轨长音频轨的应用边界",
+      "text": "# 短视频轨长音频轨的应用边界\n\n普通418在小米14实际离线播放页面完成三次进入、返回和续播，以及自然播完后重进。播放进度、暂停保持和播完重置通过；视觉检查发现一次持续黑屏，整体视觉验收未通过。失败已定位到视频EOF后的无效输出缓冲及仍然发出的首帧通知，产品修复尚未实施。\n\n## 样本与操作\n\n使用E411保存的合成MP4：H264 1920×1080，视频轨1.066667秒；AAC 48kHz双声道，音频轨14秒，文件907689字节。素材本身为彩条图案。夹具身份及文件哈希见fixture-identity.json。通过普通418离线缓存卡片点击进入，使用系统返回；实际后端为OfficialPlayer、FileSource，扬声器路由2、输出48kHz双声道，无mpv回退和初始定位超时。产品提交4e1b7de，安装APK SHA256为08532af1cd922cafb4be4d33cbd6383fa8a4c7e164feeeafaea614ebdac78b9f。\n\n这条路径是本地合成夹具验证，覆盖真实APP页面、生产桥接、解码和画面交接。账号真实下载及网络DASH短画面长音频素材仍需单独验证。本轮未采集物理声音，音频结论限定为输出配置及播放时间轴。\n\n## 状态结果\n\nfast-three三次暂停位置分别为2.320、4.264和6.205秒；第一次暂停后再次读取仍为2.320秒。三次都超过视频轨末尾，录屏仍显示素材图案。eof-replay从6.205秒恢复，读取位置8.706秒时仍播放中，之后自然达到14秒并完成；返回后重进、暂停在2.200秒，说明完成后从头播放。具体状态与操作标记保存在两组JSON中。\n\n四份有效录像完整解码均无文件解码错误，拉取后设备和本地哈希一致。14张接触表覆盖全部762个录制帧，逐张检查完成。三次暂停往返及最后重播未见明显比例跳变；eof-replay首次进入却从占位图淡出到黑色，持续至音频结束。该段不能计为视觉通过。录制帧的时间间隔不均匀，静态画面帧数不能用于推算显示刷新率。\n\n## 黑屏证据与差异\n\n失败发生在player5、目标6.205秒。native.log第726行附近记录video accurate seek到EOF，实际视频位置为1.1秒；第740行记录SurfaceRenderer: invalid MediaCodec output buffer index，同毫秒随后记录NotifyFirstVideoRendered。此后RenderFrame返回错误10005003，VideoRenderLooper忽略错误20001306，进入视频EOF。上层读取到videoReady=true、快照已释放，实际录像为黑色。\n\n作为对照，fast-three的player3和player4分别从2.320与4.264秒续播，均在视频EOF之前已经产生首帧通知；视频结束时同样记录无效缓冲，但此前显示的图案得以保留。player5的第一次首帧通知恰好来自无效缓冲路径，此前没有对应的有效画面。日志与录像共同支持：有无提前呈现的预览帧决定了本轮差异。随机时序和准确定位到视频轨末尾的具体缓冲所有权，仍需在原样与当前私有镜像间做受控比较。\n\n生产OfficialRuntime在初始准确定位完成位置早于请求位置时结束输出等待，再接受native首帧通知；这一处理用于短轨EOF静帧交接，但目前没有证明窗口中已有有效静帧。本轮先保留失败，未通过延迟隐藏占位图或取消准确定位来掩盖问题。后续应比较原始官方实现和现有适配的EOF行为，验证保留有效末帧的最小修复，并同时覆盖音频断点、取消和释放。\n\n## 工具故障与收尾\n\n早期尝试AOT求值与任意方法调用被VM拒绝，网络专用读取器也无法读取FileSource；这些属于工具失败。改用正常UI点击、只读字段采集后完成上述有效样本。normal-three和verified-three的失败记录保留，未计入有效轮次。\n\n临时夹具经正常页面删除，目录已不存在，DownloadService恢复0条、无活动下载。完整setting/video/watchprogress与测试前逐值一致，私有快照已删除，只保存一致性摘要。六张导航快照图片均释放，详情State为0；手机回桌面，无活动录屏、logcat或ADB转发，安装包SHA保持。cleanup.json记录实际余量：根分区约123GiB，数据盘约165.6GiB。\n\n本轮没有构建、安装新包或云盘上传。418仍为当前候选；特殊EOF黑屏作为新确认缺口加入原目标，整体目标继续进行。\n"
     }
   ],
   "current_preload_validation": {
@@ -7300,6 +7314,27 @@
         "mean": 673.1
       },
       "limits": "Screenrecord/state-reading workload; callback timing is not physical first display. Checkpoint regression threshold3s; precise paused checkpoint evidence remainsE448."
+    },
+    "latest_return_stage_analysis": {
+      "evidence": "E452",
+      "sample": "10 4K AV1 returns, Xiaomi14 normal418, speaker, recording enabled",
+      "open_to_accurate_mean_ms": 717.5,
+      "accurate_to_output_window_mean_ms": 387.6,
+      "open_to_output_window_mean_ms": 1105.1,
+      "preview_callback_before_accurate_cases": 2,
+      "product_changed": false
+    },
+    "latest_shortvideo_app_validation": {
+      "evidence": "E453",
+      "scope": "synthetic local FileSource through actual download UI, normal418",
+      "functional_states": "passed",
+      "visual": "failed: resume at 6.205 seconds black through audio completion",
+      "reviewed_sheets": 14,
+      "reviewed_recorded_frames": 762,
+      "root_cause_evidence": "invalid MediaCodec output buffer still triggers native first-frame callback; successful cases had preceding preview",
+      "fix": "pending",
+      "settings_equal": true,
+      "fixture_removed": true
     }
   }
 }
