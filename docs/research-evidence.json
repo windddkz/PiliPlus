@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-23T18:48:13+08:00",
+  "as_of": "2026-10-23T19:51:53+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6572,6 +6572,16 @@
       "public_text_sha256": "3785139b15756df1b0ce0260191968285c1a3ce3d57001db1ed8b27edc474111",
       "redacted": false,
       "text_sha256": "3785139b15756df1b0ce0260191968285c1a3ce3d57001db1ed8b27edc474111"
+    },
+    {
+      "id": "E451",
+      "source_ref": "execution/20261023-nested418/RESULTS.md",
+      "source_sha256": "9ac99313d27c3dbe29d3e76b07eeb1ebb8468054c2222d2bf081d894c974ed97",
+      "title": "APP推荐路径的多层导航回归",
+      "text": "# APP推荐路径的多层导航回归\n\n普通418在小米14完成五轮A→B→C→B→A，共25次状态检查、20个转场窗口。所有进入和返回均保持官方内核、正确视频身份及完整画质策略，未出现初始定位超时。五段完整录屏的108张接触表、12517帧已逐页审阅，未见明显比例拉伸、彩条、错片残留或整窗黑闪。4K返回仍会显示保留画面、等待动态视频恢复，本项继续列为体验缺口。\n\n## 样本与路径\n\n设备为小米14，安装包完整SHA256为08532af1cd922cafb4be4d33cbd6383fa8a4c7e164feeeafaea614ebdac78b9f，产品提交4e1b7de。A为BV1QU6oB7EKj，从150秒进入；B为BV1mtx4zuEZi；C为BV1J3sezgEGn。B、C均通过当前详情页实际可见的推荐卡片点入，返回使用系统返回键。A/B实际为3840×2160 AV1，C为1920×1080 AV1；音频均为AAC双声道，A/C为44.1kHz，B为48kHz，输出为扬声器。\n\n第1、5轮读取的推荐数据中，三个页面各有10个条目，全部携带track来源。经外部链接进入的A没有上游track，实际点入的B/C都有来源，符合各自入口。此结果验证417切换APP推荐协议后的真实导航路径；推荐兴趣质量仍需长期使用反馈。\n\n## 缓存与返回状态\n\n底层日志共21次OPEN及21次首帧渲染回调。最初A为未命中，其余20次均为retained=true、probe=false，说明这些开片使用了保留的底层预载任务。PiliPreload记录的驻留任务数最高30；PiliMediaCache的retained属于另一层资源计数，不能混作预载槽位数。\n\n十次返回均恢复到对应视频，位置没有倒退超过本轮3秒的粗检查界限，完整播放策略与进入前相同。当前播放状态与native策略一致，未出现错误回退。该检查用于发现错视频或明显进度丢失；暂停下毫秒级断点误差沿用E448的独立证据。\n\n十次4K返回从native OPEN日志到首次渲染回调为165–1363毫秒，均值673.1毫秒；计时位于同一设备时钟域。录屏与状态读取会增加负载，首帧回调也早于物理显示，这组数值仅用于说明命中缓存后仍存在恢复等待。events.json里的操作标记早于前台校验和adb注入，不能作为点击到首画的耗时。转场呈现性能继续采用E449的独立对照。\n\n## 视觉疑点与对照\n\n末轮返回A前，B由“冷静分析”表情图切换为芯片特写，缩略接触表初看疑似旧帧回显。放大全分辨率帧后，字幕内容为“看核心编号”，随后进入芯片编号说明。另做同视频80秒起的连续播放，期间没有导航操作，仍出现同样的表情图到芯片特写序列，结束位置97.465秒。因此排除了本次画面变化由返回快照造成的解释，未据此修改产品代码。\n\n对照录像与sequence.jpg保存在scene-control-verified。第一次对照脚本将pidof查询不到screenrecord的正常退出码1当成异常，在录像开始前退出；完整设置核验与回桌面收尾正常。修正查询判断后完成对照，原始失败脚本和日志保留。首次接触表生成的末端范围超出录屏约69毫秒，调整为状态采集结束时刻后完整生成；原失败日志也予以保留。\n\n## 资源与验证边界\n\n退出详情后，10张导航快照均释放，详情State归零；五轮前后完整设置一致，对照实验设置也保持。五段原始录像均完整解码，无解码错误；设备与本地录像哈希匹配。采集进程、临时文件及私有VM端点清理后，手机回到桌面。保留原始录像、日志、最终接触表及疑点对照，清理首次失败生成的重复接触表。\n\n本轮没有产品修改、APK构建或云盘上传。当前候选仍为418，云盘仍为用户指定的417。新APP推荐路径的五轮视觉覆盖已补齐；4K恢复等待、自然签名过期组合、特殊素材及缺数据入口仍按原目标推进。\n",
+      "public_text_sha256": "9ac99313d27c3dbe29d3e76b07eeb1ebb8468054c2222d2bf081d894c974ed97",
+      "redacted": false,
+      "text_sha256": "9ac99313d27c3dbe29d3e76b07eeb1ebb8468054c2222d2bf081d894c974ed97"
     }
   ],
   "current_preload_validation": {
@@ -7268,6 +7278,28 @@
       "mean_end_lateness_ms": 9.773969,
       "main_trace_covered": 12,
       "limits": "Ftrace ring discarded39 chunks; FrameTimeline and separate Dart windows complete.20/23 waiting windows overlap raster. Wall-time overlap is not CPU cost. Product unchanged; source/bytecode rule out a simple TLHC factory replacement."
+    },
+    "latest_app_recommendation_nested_validation": {
+      "evidence": "E451",
+      "candidate": 418,
+      "rounds": 5,
+      "stateChecks": 25,
+      "transitionWindows": 20,
+      "reviewedFrames": 12517,
+      "reviewedSheets": 108,
+      "retainedOpens": 20,
+      "navigationOpens": 20,
+      "maxPreloadTasks": 30,
+      "releasedSnapshots": 10,
+      "remainingDetailStates": 0,
+      "settingsPreserved": true,
+      "visualResult": "No obvious stretch, colored stripes, wrong-video residue or full-player black flash observed in reviewed windows. Apparent stale frame excluded by continuous-source control. 4K retained-still waiting remains.",
+      "nativeReturnOpenToFirstRenderMs": {
+        "min": 165,
+        "max": 1363,
+        "mean": 673.1
+      },
+      "limits": "Screenrecord/state-reading workload; callback timing is not physical first display. Checkpoint regression threshold3s; precise paused checkpoint evidence remainsE448."
     }
   }
 }
