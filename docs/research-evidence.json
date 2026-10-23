@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T00:50:53+08:00",
+  "as_of": "2026-10-24",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6638,6 +6638,13 @@
       "source_sha256": "e603466cc01da6baa588503afc79a7f7b40553d91e1f16f970844a7d8782f546",
       "title": "4K返回解码状态保留的硬件前提",
       "text": "# 4K返回解码状态保留的硬件前提\\n\\n小米14可以在本轮负载下保留两个4K AV1硬解实例。保留A的解码状态，处理B后再恢复A，取到断点后下一帧耗时6.48–9.78毫秒；销毁A并重建的对照为974.32–1023.37毫秒。八轮的后续12帧均与源文件时间戳逐帧相同。这为继续研究返回状态保留提供了硬件依据，产品仍是普通420，实际页面的恢复耗时保持原有测量结果。\\n\\n## 对照方法与结果\\n\\n实验沿用E412已经逐包核验的14秒本地4K60 AV1素材，SHA256为b92f7ff8b54f7b27fd73caece54624c82fe86f6c40e02092748b6eb737507af1。两个断点为3375和8875毫秒，实际暂停在3383和8883毫秒的视频帧。每个断点、每种模式各两轮，交错执行顺序。全部使用c2.qti.av1.decoder，输出到PRIVATE ImageReader，解码帧取出后以render=false释放。\\n\\n每轮先将A解码到断点。保留组维持Extractor、MediaCodec和缓冲队列；重建组释放这些对象。随后创建B实例，把同一素材解码到6秒，等待500毫秒并释放B，才开始返回计时。重建组重新创建A并从前关键帧解码到原断点；两组随后取出12帧，核对原素材的完整PTS序列。B是独立解码负载，源文件与A相同；这轮没有模拟另一条网络视频的码率和音轨。\\n\\n|断点|保留状态，下一帧均值|重建状态，下一帧均值|每组轮次|\\n|---|---:|---:|---:|\\n|3375ms|7.31ms|980.34ms|2|\\n|8875ms|8.81ms|1015.84ms|2|\\n\\n这些数值的终点是Java取到下一份解码输出。缓冲中的帧可以立即取出，真实播放还需要呈现调度、音频恢复和窗口交接。该实验用于判断重复解码能否避免，实际APP连续性需要完整官方内核和页面验证。\\n\\n## 当前实现的所有权约束\\n\\n沿当前420源码检查，返回页面已经能在未换源时复用同一个播放器；进入另一个视频后，OfficialRuntime.open先释放旧player和item，再创建新对象。保留画面与30项压缩数据预载都有自己的生命周期，二者均没有保留旧解码器。\\n\\n|层次|当前约束|保留第二套状态需要解决的事项|\\n|---|---|---|\\n|Dart与插件|PlPlayerController为共享实例；OfficialPlayerPlugin只有一个session，第二次create返回active_session|明确前台与保留播放器身份，隔离迟到回调和Surface归属|\\n|播放服务|一个OfficialPlaybackService持有一个OfficialRuntime；换源执行release|保留状态的恢复、超时、取消与释放必须形成完整生命周期|\\n|图与音频适配|startGraphAdapter和startDspRoute明确拒绝重复启用；clock_resume_pending、output_engine、output_track等为进程级状态|同进程多实例会共享控制状态；独立进程可隔离这些变量，仍需实际官方内核验证|\\n|磁盘缓存|OfficialMediaCache租约只由当前对象维护，构造时清理没有.complete标记的目录|第二进程共享缓存根目录可能误删第一进程正在写的条目，需要独立目录或跨进程所有权|\\n\\n因此，直接跳过release或去掉“already active”检查都会破坏当前所有权约定。官方9.14在E425的实际4K返回也重建解码器，保留第二套状态属于针对当前体验缺口的扩展，收益与成本应独立验收。下一项实验限定为两个独立官方运行时的暂停、恢复与释放，缓存目录相互隔离，先验证音视频连续性，再决定是否进入产品。\\n\\n## 内存测量范围\\n\\n两实例阶段的宿主PSS为53483–53777KiB，单实例B阶段为52968–53438KiB。这里只能观察宿主进程计入的物理页；硬解服务和共享DMA缓冲可能记在其他位置。设备上的dmabuf_dump -b返回Unable to read DMA-BUF sysfs stats from device，因此总硬解内存占用保持未知。不能用这组PSS差值估算新增解码器只需几百KiB，也不能把两实例成功推广到30项解码池。\\n\\n## 工具故障与收尾\\n\\n前两次准备运行失败于测试断言：工具按固定16667微秒检查帧间隔，而原文件PTS按毫秒取整，相邻间隔为16000或17000微秒。第一轮未打印阶段，未捕获异常的shell宿主等待到外层timeout后退出137；第二轮增加阶段记录，并从AndroidRuntime取得准确断言。两份原工具、日志和清理回执分别保留在pilot-timeout与pilot-diagnosed。修正后从原文件独立提取预期12帧PTS，逐帧精确比较，并让工具异常明确打印后退出。\\n\\n八轮有效试次均正常释放所有持有对象、退出0；测试进程结束后确认无残留。手机临时目录和主机编译目录已经清理，源文件、结果、哈希及失败证据保留。根盘122.9GiB、数据盘163.4GiB可用，未改应用设置、安装包或云盘内容。runs.json、comparison.json、identity.json与ownership-source.json分别保存结果、汇总、运行身份和所审源码哈希。\\n"
+    },
+    {
+      "id": "E460",
+      "source_ref": "execution/20261024-isolated-runtime420/RESULTS.md",
+      "source_sha256": "e901e4fd97e3ef886b611caf6d2f0543944ee5732836c73ab33b945813f10bb6",
+      "title": "隔离官方运行时的返回恢复与窗口重建",
+      "text": "# 隔离官方运行时的返回恢复与窗口重建\\n\\n两个独立进程中的官方IJK可以在本轮条件下交替播放，并保留暂停视频的解码状态、AudioTrack和稳定断点。复用现有画面交接条件仍会暴露恢复初期的停顿；实验中增加“AudioTrack时间戳的帧数已经实际推进”这一条件后，三个保留窗口样本和三个重建窗口样本都在约254–263ms完成交接，随后一秒的离屏出帧最大间隔为22.07–24.24ms。当前产品保持普通420。\\n\\n## 运行范围与身份\\n\\n实验使用普通420 APK的官方资产，以及从当前OfficialRuntime.playerImage提取并逐条校验的12处指令镜像。原libijk.so SHA256为d3971ffa09006581cf612f4d803fc8fd1677fe687f3712ae6d64953e55db5bc2；完整资产、私有镜像、四版测试DEX和源码哈希分别保存在identity.json及各阶段identity文件。每个进程的maps确认实际加载了该目录的私有player镜像和生产graph适配库，结束前资产哈希再次核验一致。\\n\\n媒体为E412已经逐包核对的14秒本地4K60 AV1/AAC44.1k双声道文件。实际硬解为c2.qti.av1.decoder，输出经过官方外部渲染器进入640×360 ImageReader；AudioTrack实际为44.1kHz，路由类型2，即手机扬声器。测试程序以shell UID独立调用官方播放器、AudioEngine和生产graph/DSP适配，保持现有声音算法。它没有通过PiliPlus的Dart、Binder服务、网络DASH或预载池，物理音画同步和实际页面动画沿原有证据范围判断。\\n\\nA和B采用相同素材、不同原生实例及独立进程。只读运行库共用文件，控制文件、DEX缓存和输出记录按slot分开；本轮没有启用磁盘媒体缓存。A稳定暂停后才启动B，B输出至少一秒并完整释放后才恢复A，最多同时存在两个播放进程。所有计时使用设备CLOCK_MONOTONIC：Java的System.nanoTime与原生monotonic_ns相对应。媒体PTS单列，未与主机时间混算。\\n\\n## 暂停状态与单运行时对照\\n\\n首个双进程试运行在暂停断点检查中失败：暂停命令后的350ms回执为4184ms，随后稳定在4366ms。日志显示该变化发生在暂停后约498ms，而B到1343ms才开始初始化。单运行时对照同样观察到暂停后的位置收敛，因其350ms回执取得较晚，原断言恰好通过。这说明固定延时回执不足以作为稳定暂停证据。\\n\\n正式对照改为等待播放状态、图像计数、AudioTrack播放状态、播放头和时间戳帧数连续500ms保持稳定，随后再进入保持阶段。三轮双运行时和三轮单运行时均通过：保持约4.4–4.6秒，A稳定断点逐毫秒相同，暂停期间AudioTrack仍为同一session，恢复后同一session推进至少1500ms。B的session与A不同，且在恢复A之前已释放。全部原始失败与回执保留。\\n\\n|对照|恢复后首次视频提交|首次达到稳定暂停位置|首秒最大视频提交间隔|\\n|---|---:|---:|---:|\\n|双运行时，3轮|52.6–70.7ms|113.8–129.2ms|85.5–86.3ms|\\n|单运行时，3轮|46.5–75.9ms|136.1–138.6ms|45.4–75.2ms|\\n\\n这些结果证明了保留对象和恢复输出的基本可行性，同时保留了早期出帧不连续的反例。两个组的稳定断点随真实播放自然推进，停留时长也有小幅差异；数据用于观察机制，不能直接换算为产品相对原版本的性能收益。\\n\\n## 画面交接条件\\n\\n第一组交接实验沿用当前产品的条件：新视频输入达到基准、媒体位置超过基准、原生时钟就绪，然后在同帧swap与glFinish后通知窗口。两个样本分别在149.02和114.55ms通知窗口，但随后12个ImageReader间隔中仍有59.06和95.62ms的长间隔，因此该条件在“保留后的暂停恢复”场景中未通过。\\n\\n对应日志显示，媒体位置已经推进时，AudioTrack时间戳的帧数仍停在暂停值。第二组仅增加输出就绪条件：恢复前保存该帧数，恢复后要求同一AudioTrack取得更新的有效时间戳，帧数严格增加，且时间戳晚于恢复命令。原有时钟观察、媒体位置和视频输入条件继续保留；音频采样、增益、速度与时钟估算实现保持原样。\\n\\n|样本|窗口通知耗时|随后12个视频提交最大间隔|随后12个图像输出最大间隔|\\n|---|---:|---:|---:|\\n|3375ms目标|263.47ms|18.12ms|20.56ms|\\n|8875ms目标|263.10ms|17.65ms|22.20ms|\\n|3375ms复测|260.49ms|21.37ms|22.07ms|\\n\\n这三轮共同支持把实际音频输出推进作为该新场景的交接前提。当前只验证了能够取得AudioTrack时间戳的扬声器路径；时间戳缺失、暂停期间路由或焦点变化还需要明确的回退行为。\\n\\n## 显示窗口重建\\n\\n进一步在A稳定暂停后释放官方EGL窗口、关闭原ImageReader；B播放期间保留A的解码器和音频对象。B释放后创建新的ImageReader和EGL窗口，再恢复A。三轮隐藏期间没有新的图像输出；重新建立窗口的第一张图像与隐藏前最后一张的采样亮度和尺寸相同，支持保留纹理能够重新呈现。这里只做固定采样点比较，像素级全图一致性仍需另行验证。\\n\\n三次窗口交接分别为260.45、253.57、259.50ms，随后12个视频提交最大间隔为18.52、18.71、20.71ms，图像输出最大间隔为19.53、19.55、22.67ms。交接后一秒内的图像最大间隔为22.09、24.24、22.67ms。所有样本保持原断点和AudioTrack身份，后续进度持续推进。上述计时从恢复播放命令开始，窗口创建及测试程序人为等待回执的时间单独保留在事件记录中。\\n\\n## 产品集成约束\\n\\n隔离进程避免了当前graph/DSP适配与时钟观察的进程级状态共享，但现有预载接管还有另一条约束：OfficialRuntime.consumePreload直接使用同进程的NativeMedia.item及其nativePtr，官方播放器据此接管已经准备的媒体。该对象无法通过当前仅传Bundle描述的服务接口交给另一个进程。Dart预载调度也默认选择第一个存活播放器，尚未区分前台与保留实例。\\n\\n因此，直接增加第二个服务可能让返回变快，却失去现有首页和详情推荐的原生预载接管。下一步先审查同进程多播放器需要隔离的适配状态及原生对象所有权，再与独立进程方案比较。30项预载池、准确断点、音画同步和缓存可回收性仍是共同约束；本轮没有据实验收益选择会退化这些行为的产品方案。\\n\\n## 释放与证据\\n\\n两次先导、六次基本对照、两次旧交接条件反证、三次新增条件测试及三次窗口重建，共涉及28个宿主进程。包括首轮断点断言失败后的清理在内，所有宿主都记录release成功，graph与DSP恢复成功，适配错误计数为0；设备检查确认没有残留宿主。各轮native日志、事件、maps和逐帧trace原样保留，analysis.json记录14次正式分析样本，先导单列。\\n\\n主机约431MB的可重建运行库/编译副本及手机临时目录已清理，普通420安装和应用设置保持，手机停在桌面，没有端口转发或云盘上传。根盘122.9GiB、数据盘163.4GiB可用。首次收尾脚本的文件名白名单遗漏libc++_shared.so中的加号，未执行删除即停止；逐项复核全部资产哈希一致后完成清理，未将该工具错误记作运行库变化。\\n"
     }
   ],
   "current_preload_validation": {
@@ -7412,6 +7419,16 @@
       "totalDecoderMemory": "unknown; DMA-BUF stats inaccessible",
       "productChanged": false,
       "next": "two isolated official runtimes, separate cache ownership, audio/video resume and cleanup"
+    },
+    "isolated_runtime_retention": {
+      "evidence": "E460",
+      "product_version": 420,
+      "product_changed": false,
+      "formal_trials": 14,
+      "total_host_processes": 28,
+      "scope": "Xiaomi14 shell hosts, official420 runtime, local4K60 AV1/AAC speaker, offscreen ImageReader; no Flutter/Binder/DASH or physical A/V validation",
+      "result": "Six retained/new-window audio-advance-gated resumes:253.57–263.47ms after play; following1s max image gap22.07–24.24ms. Existing gate failed two samples. Stable position/session preserved and all hosts released.",
+      "next": "Audit adapter per-player ownership against same-process native preload takeover before choosing production architecture."
     }
   }
 }
