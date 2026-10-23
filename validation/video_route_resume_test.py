@@ -49,11 +49,11 @@ class Detail {
 class Intro {void startTimer(){} void cancelTimer(){}}
 class Accounts {static Object video=Object();}
 class GStorage {static String settings='original';static String exportAllSettings()=>settings;}
-class Queue {void retainForReturn(Object p,Object candidate,{dynamic prepare}){} void forgetReturn(Object p){}}
+class Queue {dynamic prepare;void retainForReturn(Object p,Object candidate,{dynamic prepare}){this.prepare=prepare;} void forgetReturn(Object p){prepare=null;}}
 class VideoHttp {
  static bool prefetchEnabled=false;static final preloadQueue=Queue();
- static dynamic preloadPlaybackSource(Object account,String key,dynamic cb)=>null;
- static int? recentPlaybackPosition(String bvid,int cid)=>null;
+ static Future<dynamic> preloadPlaybackSource(Object account,String key,dynamic cb) async=>cb();
+ static int? checkpoint;static int? recentPlaybackPosition(String bvid,int cid)=>checkpoint;
 }
 class Platform {static bool isAndroid=false;}
 class ScreenBrightnessPlatform {
@@ -134,6 +134,38 @@ Future<void> main() async {
   scenarios++;
  }
  check(failures.isEmpty,'latest return only; preserve play intent: $failures');
+
+ final expiryFailures=<String>[];
+ for(final point in [123250,0]) {
+  VideoHttp.prefetchEnabled=true;VideoHttp.checkpoint=point;
+  final q=Page();q.didPushNext();
+  final fresh=await VideoHttp.preloadQueue.prepare();
+  check(fresh.position.inMilliseconds==point,'return preload uses exact current checkpoint');
+  VideoHttp.checkpoint=null; // The independent cache lease expires while the page is still alive.
+  final expired=await VideoHttp.preloadQueue.prepare();
+  if(expired.position.inMilliseconds!=point)expiryFailures.add('checkpoint=$point, expired preload=${expired.position.inMilliseconds}');
+  q.plPlayerController!.videoPlayerController=OfficialPlayer();
+  await q.didPopNext();
+  if(q.videoDetailController.playedTime?.inMilliseconds!=point)expiryFailures.add('checkpoint=$point, reopened=${q.videoDetailController.playedTime?.inMilliseconds}');
+  scenarios++;
+ }
+ for(final invalid in ['disposed','visible','different-part','different-video']) {
+  VideoHttp.prefetchEnabled=true;VideoHttp.checkpoint=123250;
+  final q=Page();q.didPushNext();
+  await VideoHttp.preloadQueue.prepare();
+  final saved=q.videoDetailController.playedTime;
+  switch(invalid) {
+   case 'disposed':q.mounted=false;
+   case 'visible':q.isShowing=true;
+   case 'different-part':q.videoDetailController.cid.value=2;
+   case 'different-video':q.videoDetailController.bvid='B';
+  }
+  VideoHttp.checkpoint=999999;
+  check(await VideoHttp.preloadQueue.prepare()==null,'reject $invalid return preparation');
+  check(q.videoDetailController.playedTime==saved,'preserve position after $invalid preparation');
+  scenarios++;
+ }
+ check(expiryFailures.isEmpty,'live page lost consumed checkpoint after cache expiry: $expiryFailures');
  print('$scenarios production route-resume scenarios passed');
 }
 '''.replace('// METHODS', methods)

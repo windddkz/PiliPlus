@@ -467,11 +467,15 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 return null;
               }
               final position = VideoHttp.recentPlaybackPosition(bvid, cid);
+              if (position != null) {
+                // The covered page can outlive its preload cache entry.
+                videoDetailController.playedTime = Duration(
+                  milliseconds: position,
+                );
+              }
               return (
                 source: videoDetailController.networkSource(),
-                position: position == null
-                    ? videoDetailController.playedTime ?? Duration.zero
-                    : Duration(milliseconds: position),
+                position: videoDetailController.playedTime ?? Duration.zero,
               );
             }),
       );
