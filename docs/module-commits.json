@@ -1857,6 +1857,32 @@
         "test/recommendation/recommendation_test.dart"
       ],
       "validation": "E447"
+    },
+    {
+      "commit": "1d8f76327fae9f2811d51782731947c973fb62c7",
+      "title": "fix(player): retain consumed checkpoints for covered video pages",
+      "source_candidate": 413,
+      "files": [
+        "lib/pages/video/view.dart",
+        "validation/video_route_resume_test.py"
+      ],
+      "validation": "E438"
+    },
+    {
+      "commit": "d74aa5b91a93c4429d3d8b85d0d036a24fe41c3a",
+      "title": "fix(player): wait for audio clock readiness before output handoff",
+      "source_candidate": 414,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/official_audio/clock_adapter.h",
+        "android/official_audio/clock_output_readiness.h",
+        "android/official_audio/graph_adapter.c",
+        "android/official_audio/helper/dev/piliplus/dspbridge/DspBridge.java",
+        "android/validation/OfficialInitialOutputCheck.java",
+        "android/validation/clock_output_readiness_test.c",
+        "android/validation/fixtures/dev/piliplus/dspbridge/DspBridge.java"
+      ],
+      "validation": "E446"
     }
   ]
 }
