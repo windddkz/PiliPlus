@@ -1883,6 +1883,16 @@
         "android/validation/fixtures/dev/piliplus/dspbridge/DspBridge.java"
       ],
       "validation": "E446"
+    },
+    {
+      "commit": "4e1b7de073cc388b82fa882c188b3a311cfedc7b",
+      "title": "fix(player): refresh play button semantics with playback state",
+      "source_candidate": 418,
+      "files": [
+        "lib/plugin/pl_player/widgets/play_pause_btn.dart",
+        "validation/play_pause_button_test.dart"
+      ],
+      "validation": "E448"
     }
   ]
 }
