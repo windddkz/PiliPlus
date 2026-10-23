@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-23T12:26:08+08:00",
+  "as_of": "2026-10-23T13:00:39+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6482,6 +6482,26 @@
       "public_text_sha256": "f0c4b3ca40dea93822c1d2b1da2788229e38cf88c87f7af3d9781f8a7488520d",
       "redacted": false,
       "text": "# 4K返回短间隔与采集负载\n\n413在无录屏时仍出现53、58毫秒的解码输出间隔，因此剩余短顿不能仅归因于screenrecord。两个窗口的渲染线程多数时间处于等待状态，解码线程存在不同程度的调度等待；当前证据尚未把等待归到具体的帧队列或媒体时钟条件。产品代码保持1d8f763，没有修改同步参数或增加额外交接等待。\n\n## 实验条件\n\nXiaomi14、Android设备7a2fba65、开发包413，UI进程11127、原生进程26885。四轮A→B→C→B→A，录屏顺序为关闭、开启、开启、关闭，每轮两次4K返回。A为BV1QU6oB7EKj，B为BV1yLBQBmE8q，实际均3840×2160、60fps AV1和44.1kHz双声道AAC；C为BV1ct411W78x、1080p。每轮核对身份、源策略、实际尺寸和官方后端，返回后继续播放，无回退或初始定位超时。四轮的自然播放断点不同，不能据分组均值计算严格的录屏因果收益。\n\n两组都采相同Perfetto调度与帧时间线、原生日志。原生日志的onReleaseOutputBuffer来自MediaCodec，其timediff与日志时间差在2ms内相符；此前异步IJK日志输出的潜在误差没有用于这项间隔判断。交接基准来自OUTPUT_CANDIDATE和OUTPUT_WINDOW，匹配对应媒体PTS。首五份输出日志只覆盖交接后有限的1–2个间隔，后续持续播放另需连续输出采样。\n\n## 输出间隔\n\n|录屏条件|返回次数|可观察交接后间隔|超过40ms|最大间隔|\n|---|---:|---:|---:|---:|\n|关闭|4|8|2|58ms|\n|开启|4|7|0|21ms|\n\n53、58ms均出现在最后一轮关闭录屏的返回，媒体PTS各前进17ms；交接附近没有setOnFrameRenderedListener重建记录。该结果排除了“仅在录屏时产生”的解释，不能反推录屏有改善作用。各次返回输入到准确定位为693–1391ms，关键帧到目标距离为17–3150ms，两个阶段继续分别记录。\n\n## 调度证据与限制\n\nPerfetto的REALTIME到trace时钟映射离散52ns，日志只有毫秒精度。采集时长240秒，256MiB循环缓冲保留了后约137秒的sched数据，前四个分析窗口缺失。最初分析因此失败，原脚本和错误保留；后续明确排除缺失窗口，只分析有完整线程覆盖的后四个窗口。trace的错误统计为空，并不能替代逐窗口覆盖检查。两个长间隔均完整保留。\n\n53ms窗口中，ijk_v_render运行约1.47ms、就绪等待约2.40ms、休眠约49.13ms；休眠由多段约9ms的等待组成。ijk_vd_loop就绪等待约22.42ms，运行约3.52ms。58ms窗口中，ijk_v_render运行约1.26ms、就绪等待约1.42ms、休眠约55.33ms，包含多段约9–10ms等待；解码线程就绪等待约9.89ms。现有证据支持继续检查帧供给和渲染调度，无法仅以CPU争抢解释两个窗口的全部间隔。\n\n控制线程official-player在两窗口分别运行约32.59和47.98ms，邻近日志有多次后台预载SUBMIT。它与短间隔同时发生，但尚无因果证据。E422已测过缓存键微基准和接管回调排队，本次不能据同时出现就推翻其边界，或直接关闭播放中的预载。后续应针对渲染等待条件和供帧时间取得更直接的关联证据。\n\n对应交接后300ms的Flutter根窗口FrameTimeline未记录Late Present，样本分别24和2帧。这反映页面提交与显示调度，无法确定每次合成是否含新的视频画面；不能据其零迟呈否定MediaCodec的间隔。官方E425已有三轮同素材4K返回日志，但输出从前关键帧开始，和本轮准确定位后的阶段不同，继续保留这一对照限制。\n\n## 状态保持与收尾\n\n四轮功能检查通过，退出后8张导航快照全部释放，详情状态数0。完整设置前后SHA一致，正常413APK完整SHA再次核对；日志属性、转发、临时VM端点及私有设置文件已清理，手机回桌面。两段录屏作为本次对照原始输入保留，未逐帧审查，故不新增视觉验收结论。\n\n本轮没有构建或产品改动，没有云盘上传。约289MiB有效trace、日志和录屏位于数据盘；无新构建缓存。下一步沿官方视频渲染循环确认等待来源，保持4K恢复等待、服务器签名自然过期及缺数据入口的原范围。\n"
+    },
+    {
+      "id": "E441",
+      "source_ref": "execution/20261023-render-wait413/RESULTS-PARTIAL.md",
+      "source_sha256": "1c39a2857bd1a66babf976bd6437dd06313f1732c2d08a53fa3c76f8562e93cc",
+      "title": "渲染等待分支与采样条件",
+      "public_text_sha256": "1c39a2857bd1a66babf976bd6437dd06313f1732c2d08a53fa3c76f8562e93cc",
+      "redacted": false,
+      "text": "# 渲染等待分支与采样条件\n\n正常413未改，产品1d8f763；本轮没有新增实际播放样本，不能补计转场验收。\n\n## 已确认\n\n1. 系统simpleperf拒绝正常413：`doesn’t exist or isn’t debuggable/profileable`（原文见simpleperf-preflight.log）。此前dumpsys确认包存在，APK manifest也未声明profileable。未创建采样文件、没有采样进程，手机保持桌面。属于诊断入口限制，不属于播放器故障。原shell以cat结束，外层exit0不是simpleperf成功。\n2. 对锁定9.14.0 libijk复用只读Ghidra项目，新增导出queue-timing914.c，并用LLVM反汇编交叉核对：ELF0x1797a8在queue+0x40为0时才调用0x1e761c；醒来再次检查队列。等待时长来自调用参数，不是这里写死的10ms。\n3. 0x1e761c把传入时长转换后加到当前时刻，交给0x1e7678做有截止时间的等待；它不是固定sleep。0x1f5af4单位转换已按指令核对：0为原值、1乘1000、2乘1000000、3乘1000000000，对应纳秒存储。\n4. 结合E409原VideoRenderLooper：空队列等待失败后会安排下一条渲染消息；已有帧时还会按主时钟计算下一次检查，正向差值限制5–100ms。这两条路径都可能出现短等待。仅凭E440的9–10ms睡眠长度，不能区分缺帧还是时钟调度，也不能断言控制线程预载提交为根因。\n\n## 下一步\n\n准备仅开放shell采样的自有诊断APK（优先profileable，保持Dart/native代码及播放器参数相同），先核验改包范围、签名和采样能力，再运行短窗口A/B返回。正式413继续保留并于实验后恢复。采样应包含native渲染线程的off-CPU栈；若系统仍限制，转入自有宿主定点诊断，不重复无栈的全流程采样。诊断包及新的播放实验尚未进行。\n\n没有修改同步、预载池或音效参数，没有构建或上传。只新增约几十KiB静态证据。Ghidra首次直接执行因文件执行权限失败126，保留ghidra-queue.log；用bash调用既有launch.sh后正常完成（session11664 exit0），未修改工具权限。\n",
+      "text_sha256": "1c39a2857bd1a66babf976bd6437dd06313f1732c2d08a53fa3c76f8562e93cc"
+    },
+    {
+      "id": "E442",
+      "source_ref": "execution/20261023-profile413/RESULTS-PARTIAL.md",
+      "source_sha256": "9f4a636e2c9d0491454c882ef08bec7c9039f36ab0a958266723c95e5d9f7b19",
+      "title": "4K返回短顿的原生调用栈证据",
+      "public_text_sha256": "9f4a636e2c9d0491454c882ef08bec7c9039f36ab0a958266723c95e5d9f7b19",
+      "redacted": false,
+      "text": "# 4K返回短顿的原生调用栈证据\n\n产品仍为1d8f763，普通413已恢复并核完整SHA与全量设置。诊断包只增加profileable(shell=true)，所有其他ZIP条目内容与普通413相同、同签名；不增加debuggable，不改播放器或音效参数。\n\n## 有效采集\n\n小米14，两轮A→B→C→B→A，四次4K返回；实际身份、源策略、官方内核、无初始定位超时、返回后播放检查通过。诊断native PID16474。simpleperf通过--app授权入口采110秒on/off CPU栈，664489样本、工具报告丢失0；off-CPU分析596461样本。调用栈能定位libijk，但内核符号受系统限制。CLOCK_MONOTONIC与REALTIME由自有小程序前后各7次读取配对，包络离散157ns，logcat仍只有毫秒精度。\n\n四次返回准确定位约975–1842ms，关键帧到目标1183–4850ms；本次采样负载和自然断点均不同，不能把这些数字与普通413作性能优劣比较。可见交接后6个输出间隔中2个超过40ms，分别63和58ms，MediaCodec自报63/59ms、媒体PTS步长17/16ms。\n\n## 等待位置\n\n两个长间隔中，渲染线程分别有59.34和55.68ms落在libijk ELF0x1f0f7c调用的定时消息等待，其他off-CPU约1.77和1.07ms，未观察到帧队列peek等待。looper-waits914.c及looper-deadline.disasm.txt交叉证实：该位置比较消息到期时间与当前时刻，未到期则条件等待。因而本轮两次短顿的主要阻塞位置是渲染消息的定时调度。\n\n目前尚未取到每次消息的类型、安排延时、视频PTS及主时钟值，不能把“等待消息到期”直接等同于已证明的音频时钟错误，也不能直接取消等待。下一步沿消息产生者及官方时钟差计算取参数证据，同时区分解码输出日志与最终呈现时刻。\n\n## 采样工具问题\n\n最初正常413未开放profileable；加声明后按-p直接采集仍被拒绝。NDK官方工具文档给出的--app入口在本机可用，on/off CPU均成功，前两次权限错误属于调用方式。首次长采集显式REALTIME与sched_switch事件不兼容，启动即失败且未执行返回；更换MONOTONIC并校准后成功。初版分析窗口从交接候选开始，会漏掉更早输出间隔的开头，已扩展到所有间隔起点并验证完整覆盖。原工具失败和空采样文件保留。\n\n## 收尾\n\n93459及分析77264、反编译94160均结束。正常413恢复，全部设置快照一致，SHA为19f5a67faab33a193154d12919264725a09cdbb38656d17ce3bb8bd4d3ff3fd3。phone HOME，主脚本已清转发/VM端点/私有设置文件，时钟探针另行删除。本轮没有产品修改或云盘上传。诊断包与有效采样约493MiB保留于数据盘，重打包中间APK已删除。两指南的新调用栈结论尚待补录。\n",
+      "text_sha256": "9f4a636e2c9d0491454c882ef08bec7c9039f36ab0a958266723c95e5d9f7b19"
     }
   ],
   "current_preload_validation": {
@@ -6535,7 +6555,7 @@
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Trace official video render queue/clock wait conditions using E440 two no-recording short-gap windows; do not blame recording or alter sync from correlation. Preserve server signature expiry and missing-data gaps.",
+    "next": "E442: trace render message scheduling parameters and clock difference after sampled waits; keep sync unchanged pending causality. Normal413 restored; server-signature expiry and missing-data gaps remain.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
     "installed_code_version": 413,
