@@ -32,11 +32,13 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
       duration: const Duration(milliseconds: 200),
     );
     subscription = player.stream.playing.listen((playing) {
-      if (playing) {
-        controller.forward();
-      } else {
-        controller.reverse();
-      }
+      setState(() {
+        if (playing) {
+          controller.forward();
+        } else {
+          controller.reverse();
+        }
+      });
     });
   }
 
