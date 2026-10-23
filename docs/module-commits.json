@@ -1893,6 +1893,32 @@
         "validation/play_pause_button_test.dart"
       ],
       "validation": "E448"
+    },
+    {
+      "commit": "b44f8b03c7b6ae8f992551dbfb30598bc1d2490e",
+      "title": "fix(recommendations): align request metadata and feed lifecycle with Android client",
+      "source_candidate": 420,
+      "files": [
+        "android/app/src/main/kotlin/com/example/piliplus/MainActivity.kt",
+        "lib/http/recommendation_client.dart",
+        "lib/http/related_recommendation.dart",
+        "lib/http/video.dart",
+        "lib/pages/rcmd/controller.dart",
+        "lib/utils/accounts/account_manager/account_mgr.dart",
+        "test/recommendation/recommendation_test.dart"
+      ],
+      "validation": "E457"
+    },
+    {
+      "commit": "d29b9a22ead84854024da2f11f8f8aebde7a2152",
+      "title": "fix(player): retain the last decoded buffer through accurate-seek EOF",
+      "source_candidate": 419,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/official_audio/clock_adapter.h",
+        "android/validation/OfficialRuntimeImageCheck.java"
+      ],
+      "validation": "E454/E458"
     }
   ]
 }
