@@ -4,11 +4,17 @@ import 'package:material_ui/material_ui.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:PiliPlus/grpc/bilibili/app/viewunite/common.pb.dart' as common;
 import 'package:PiliPlus/grpc/bilibili/app/viewunite/v1.pb.dart' as view;
 import 'package:PiliPlus/grpc/bilibili/metadata.pb.dart';
+import 'package:PiliPlus/grpc/bilibili/metadata/locale.pb.dart' as locale;
+import 'package:PiliPlus/grpc/bilibili/metadata/fawkes.pb.dart';
+import 'package:PiliPlus/grpc/bilibili/metadata/network.pb.dart' as net;
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/services.dart';
+import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/grpc/bilibili/pagination.pb.dart';
 import 'package:PiliPlus/grpc/grpc_req.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -178,7 +184,6 @@ void main() {
         'r',
       );
       final client = await RecommendationClient.prepare(
-        'test-session',
         grpc: true,
         account: account,
       );
@@ -188,8 +193,147 @@ void main() {
       expect(meta.accessKey, 'recommend-token');
       expect(meta.build, 9140400);
       expect(meta.mobiApp, 'android');
+      expect(meta.device, isEmpty);
       expect(client.options.extra!['account'], same(account));
       expect(client.options.headers!.containsKey('fp_local'), false);
+    },
+  );
+
+  test(
+    'final home and detail headers preserve account, locale and app session',
+    () async {
+      const channel = MethodChannel('piliplus/recommendation');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            channel,
+            (_) async => {
+              'timezone': 'Asia/Kathmandu',
+              'utcOffset': '+05:45',
+              'isDaylightTime': false,
+            },
+          );
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+      final account = LoginAccount(
+        BiliCookieJar.fromJson({'DedeUserID': '42', 'bili_jct': 'x'}),
+        'recommend-token',
+        'r',
+      );
+      final home = await RecommendationClient.prepare(account: account);
+      adapter.respond = (_) async => feed([]);
+      await Request.dio.get(
+        Api.recommendListApp,
+        queryParameters: {'idx': 0},
+        options: home.options,
+      );
+      final first = adapter.requests.last;
+      expect(first.queryParameters['access_key'], 'recommend-token');
+      expect(first.queryParameters['sign'], isNotEmpty);
+      expect(first.headers.containsKey('x-bili-aurora-zone'), false);
+      expect(first.headers.containsKey('referer'), false);
+      final detail = await RecommendationClient.prepare(
+        grpc: true,
+        account: account,
+      );
+      adapter.respond = (_) async => ResponseBody.fromBytes([], 200);
+      await Request.dio.post(
+        'https://app.bilibili.com/bilibili.app.viewunite.v1.View/View',
+        options: detail.options,
+      );
+      final last = adapter.requests.last;
+      for (final req in [first, last]) {
+        expect(req.headers['x-bili-mid'], '42');
+        expect(req.headers['x-bili-aurora-eid'], IdUtils.genAuroraEid(42));
+        expect(req.headers.containsKey('x-bili-aurora-zone'), false);
+        final l = locale.Locale.fromBuffer(
+          base64Decode(req.headers['x-bili-locale-bin']),
+        );
+        expect(l.cLocale.language, 'zh');
+        expect(l.timezone, 'Asia/Kathmandu');
+        expect(l.utcOffset, '+05:45');
+        expect(l.isDaylightTime, false);
+      }
+      expect(last.headers['session_id'], first.headers['session_id']);
+      expect(
+        last.headers['x-bili-trace-id'],
+        isNot(first.headers['x-bili-trace-id']),
+      );
+      expect(last.headers['accept'], 'application/grpc');
+      expect(last.headers['accept-encoding'], 'identity');
+      expect(last.headers['authorization'], 'identify_v1 recommend-token');
+      expect(
+        FawkesReq.fromBuffer(
+          base64Decode(last.headers['x-bili-fawkes-req-bin']),
+        ).sessionId,
+        last.headers['session_id'],
+      );
+      final guest = await RecommendationClient.prepare(
+        grpc: true,
+        account: const NoAccount(),
+      );
+      expect(guest.options.headers!.containsKey('x-bili-mid'), false);
+      expect(guest.options.headers!.containsKey('authorization'), false);
+      expect(
+        Metadata.fromBuffer(
+          base64Decode(guest.options.headers!['x-bili-metadata-bin']),
+        ).accessKey,
+        isEmpty,
+      );
+    },
+  );
+
+  test('network, window and UTC offsets follow actual environment', () {
+    expect(
+      RecommendationClient.networkType([ConnectivityResult.ethernet]),
+      net.NetworkType.ETHERNET,
+    );
+    expect(
+      RecommendationClient.networkType([ConnectivityResult.none]),
+      net.NetworkType.OFFLINE,
+    );
+    expect(RecommendationClient.networkType([]), net.NetworkType.NT_UNKNOWN);
+    expect(
+      RecommendationClient.networkType([
+        ConnectivityResult.vpn,
+        ConnectivityResult.mobile,
+      ]),
+      net.NetworkType.CELLULAR,
+    );
+    expect(RecommendationClient.offset(const Duration(minutes: -30)), '-00:30');
+    expect(RecommendationClient.offset(const Duration(minutes: 345)), '+05:45');
+    expect(RecommendationClient.offset(Duration.zero), '+00:00');
+    expect(RecommendationClient.rawWindowType(393, 851), 1);
+    expect(RecommendationClient.rawWindowType(851, 393), 1);
+    expect(RecommendationClient.rawWindowType(600, 800), 2);
+    expect(RecommendationClient.rawWindowType(800, 1200), 2);
+    expect(RecommendationClient.rawWindowType(1200, 800), 3);
+  });
+
+  test(
+    'open and login events are one-shot and background return is hot',
+    () async {
+      final controller = RcmdController();
+      adapter.respond = (_) async => feed([card(1, 100)]);
+      await controller.queryData();
+      expect(adapter.requests.last.queryParameters['open_event'], 'cold');
+      expect(
+        adapter.requests.last.queryParameters['login_event'],
+        isIn([1, 2]),
+      );
+      await controller.onRefresh();
+      expect(adapter.requests.last.queryParameters['open_event'], '');
+      expect(adapter.requests.last.queryParameters['login_event'], 0);
+      controller.didChangeAppLifecycleState(AppLifecycleState.inactive);
+      await controller.onRefresh();
+      expect(adapter.requests.last.queryParameters['open_event'], '');
+      controller
+        ..didChangeAppLifecycleState(AppLifecycleState.paused)
+        ..didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await controller.onRefresh();
+      expect(adapter.requests.last.queryParameters['open_event'], 'hot');
+      controller.onClose();
     },
   );
 

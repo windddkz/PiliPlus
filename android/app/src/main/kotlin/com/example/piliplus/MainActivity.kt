@@ -8,6 +8,10 @@ import com.ryanheise.audioservice.AudioServiceActivity
 import com.example.piliplus.official.OfficialPlayerPlugin
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.RenderMode
+import io.flutter.plugin.common.MethodChannel
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 class MainActivity : AudioServiceActivity() {
     // Avoid retaining a portrait UI Surface beneath hybrid-composition video during rotation.
@@ -16,6 +20,24 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "piliplus/recommendation")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "environment") {
+                    val zone = TimeZone.getDefault()
+                    val now = Date()
+                    val minutes = zone.getOffset(now.time) / 60000
+                    val offset = String.format(Locale.ROOT, "%s%02d:%02d",
+                        if (minutes < 0) "-" else "+", kotlin.math.abs(minutes) / 60,
+                        kotlin.math.abs(minutes) % 60)
+                    result.success(mapOf(
+                        "timezone" to zone.id,
+                        "utcOffset" to offset,
+                        "isDaylightTime" to zone.inDaylightTime(now)
+                    ))
+                } else {
+                    result.notImplemented()
+                }
+            }
         if (!flutterEngine.plugins.has(OfficialPlayerPlugin::class.java)) {
             flutterEngine.plugins.add(OfficialPlayerPlugin())
         }

@@ -28,12 +28,11 @@ abstract final class RelatedRecommendation {
     Map<String, String> context = const {},
   }) async {
     final client = await RecommendationClient.prepare(
-      session,
       grpc: true,
       account: account,
     );
     final player = PlayerArgs(
-      qn: Int64(32),
+      qn: Int64(client.quality),
       fnval: Int64(4048),
       forceHost: Int64(2),
       fnver: Int64.ZERO,

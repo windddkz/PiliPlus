@@ -6,8 +6,10 @@ import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/accounts/account.dart';
+import 'package:flutter/widgets.dart';
 
-class RcmdController extends CommonListController {
+class RcmdController extends CommonListController with WidgetsBindingObserver {
   late bool enableSaveLastData = Pref.enableSaveLastData;
   final bool appRcmd = Pref.appRcmd;
 
@@ -16,7 +18,8 @@ class RcmdController extends CommonListController {
   int? _firstIdx;
   int? _lastIdx;
   bool _receivedFeed = false;
-  String _session = RecommendationClient.newSession();
+  String _openEvent = 'cold';
+  int _loginEvent = 0;
   Object? _account;
   late bool savedRcmdTip = Pref.savedRcmdTip;
 
@@ -26,6 +29,7 @@ class RcmdController extends CommonListController {
   @override
   void onInit() {
     super.onInit();
+    WidgetsBinding.instance.addObserver(this);
     page = 0;
     queryData();
   }
@@ -44,10 +48,18 @@ class RcmdController extends CommonListController {
       _account = account;
       _firstIdx = _lastIdx = null;
       _receivedFeed = false;
-      _session = RecommendationClient.newSession();
+      _loginEvent = account is LoginAccount ? 2 : 1;
       loadingState.value = LoadingState.loading();
     }
     isLoading = true;
+    final openEvent = _openEvent;
+    final loginEvent = _loginEvent;
+    _openEvent = '';
+    _loginEvent = 0;
+    final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+    final size = view == null
+        ? Size.zero
+        : view.physicalSize / view.devicePixelRatio;
     try {
       final result = await VideoHttp.rcmdVideoListApp(
         idx: (isRefresh ? _firstIdx : _lastIdx) ?? 0,
@@ -56,7 +68,12 @@ class RcmdController extends CommonListController {
             : isRefresh
             ? 6
             : 8,
-        session: _session,
+        openEvent: openEvent,
+        loginEvent: loginEvent,
+        rawWindowType: RecommendationClient.rawWindowType(
+          size.width,
+          size.height,
+        ),
         column: column,
       );
       if (isClosed ||
@@ -112,6 +129,17 @@ class RcmdController extends CommonListController {
     } finally {
       isLoading = false;
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _openEvent = 'hot';
+  }
+
+  @override
+  void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.onClose();
   }
 
   @override

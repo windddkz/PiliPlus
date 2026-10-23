@@ -428,10 +428,12 @@ abstract final class VideoHttp {
   static Future<LoadingState<AppRecommendationPage>> rcmdVideoListApp({
     required int idx,
     required int flush,
-    required String session,
     required int column,
+    required int loginEvent,
+    required String openEvent,
+    required int rawWindowType,
   }) async {
-    final client = await RecommendationClient.prepare(session);
+    final client = await RecommendationClient.prepare();
     final res = await Request().get(
       Api.recommendListApp,
       queryParameters: {
@@ -441,9 +443,15 @@ abstract final class VideoHttp {
         'device': 'phone',
         'channel': 'master',
         'c_locale': 'zh_CN',
-        's_locale': 'zh_CN',
+        's_locale': client.systemLocale,
         'statistics': RecommendationClient.statistics,
         'column': column,
+        'login_event': loginEvent,
+        'open_event': openEvent,
+        'window_size_type': (column - 1).clamp(1, 3),
+        'raw_window_size_type': rawWindowType,
+        'interest_id': 0,
+        'splash_creative_id': 0,
         'device_name': client.model,
         'network': client.network,
         'idx': idx,
@@ -455,13 +463,19 @@ abstract final class VideoHttp {
         'recsys_mode': 0,
         'autoplay_card': 0,
         'inline_sound': 1,
+        'inline_sound_cold_state': 0,
+        'auto_refresh_state': 2,
+        'video_mode': -1,
+        'column_timestamp': 0,
+        'autoplay_timestamp': 0,
+        'volume_balance': Pref.audioNormalization != '0' ? 1 : 0,
         'inline_danmu': 1,
         'https_url_req': 1,
         'force_host': 2,
         'fnval': 4048,
         'fnver': 0,
         'fourk': 1,
-        'qn': 32,
+        'qn': client.quality,
       },
       options: client.options,
     );
