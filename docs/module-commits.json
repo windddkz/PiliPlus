@@ -1833,6 +1833,30 @@
         "android/validation/OfficialInitialOutputCheck.java"
       ],
       "validation": "E435"
+    },
+    {
+      "commit": "5ec3fedce0e73cf365ddf687d70a21228577c94a",
+      "title": "fix(recommendation): align APP feed identity and cursor-based related lists",
+      "source_candidate": 417,
+      "files": [
+        "lib/common/widgets/video_card/video_card_h.dart",
+        "lib/common/widgets/video_card/video_card_v.dart",
+        "lib/grpc/grpc_req.dart",
+        "lib/grpc/url.dart",
+        "lib/http/recommendation_client.dart",
+        "lib/http/related_recommendation.dart",
+        "lib/http/video.dart",
+        "lib/models/home/rcmd/result.dart",
+        "lib/models/model_video.dart",
+        "lib/pages/rcmd/controller.dart",
+        "lib/pages/rcmd/view.dart",
+        "lib/pages/video/introduction/ugc/controller.dart",
+        "lib/pages/video/related/controller.dart",
+        "lib/pages/video/related/view.dart",
+        "lib/utils/accounts/account_manager/account_mgr.dart",
+        "test/recommendation/recommendation_test.dart"
+      ],
+      "validation": "E447"
     }
   ]
 }
