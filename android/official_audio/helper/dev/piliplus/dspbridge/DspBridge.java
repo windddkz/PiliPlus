@@ -21,6 +21,8 @@ public final class DspBridge {
     public static native void startGraphAdapter(boolean loudnessEnabled, double gainDb,
             boolean diagnostics, boolean prefill, boolean videoDiagnostics);
     public static native String getGraphState();
+    public static native void beginOutputClockRead();
+    public static native long endOutputClockRead();
     public static native Object getAudioTrack();
     public static native String getOutputState();
     public static native int finishVideoTrace(String path);

@@ -1,0 +1,20 @@
+package dev.piliplus.dspbridge;
+
+/** Only used by the isolated Runtime callback checks, never packaged in the app. */
+public final class DspBridge {
+    public static volatile long waitUs;
+    public static volatile int begins, ends;
+    private static final ThreadLocal<Boolean> reading = ThreadLocal.withInitial(() -> false);
+    public static void beginOutputClockRead() {
+        if (reading.get()) throw new AssertionError("Clock observation was not closed");
+        reading.set(true);
+        begins++;
+    }
+    public static long endOutputClockRead() {
+        if (!reading.get()) throw new AssertionError("Clock observation was not opened");
+        reading.set(false);
+        ends++;
+        return waitUs;
+    }
+    public static String finishGraphAdapter() { return "{\"restored\":true}"; }
+}

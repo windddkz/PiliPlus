@@ -9,6 +9,7 @@ typedef struct {
 _Static_assert(sizeof(ClockEstimate) == 32 && offsetof(ClockEstimate, flags) == 24,
                "Original clock return ABI");
 typedef ClockEstimate (*EstimateFn)(void *, int64_t, int64_t, int64_t, int64_t);
+#include "clock_output_readiness.h"
 static ClockEstimate observed_estimate(void *state, int64_t first, int64_t second, int64_t latency,
                                        int64_t now) {
     static _Thread_local void *last_state;
@@ -16,8 +17,10 @@ static ClockEstimate observed_estimate(void *state, int64_t first, int64_t secon
     int anchored = FIELD(state, 0x39, unsigned char);
     int64_t previous = FIELD(state, 0x50, int64_t), anchor = FIELD(state, 0x40, int64_t),
             anchor_time = FIELD(state, 0x48, int64_t);
-    ClockEstimate out = ((EstimateFn)(base + 0x18b4f4))(state, first, second, latency,
-                                                        clock_estimate_time(state, now));
+    int64_t estimate_now = clock_estimate_time(state, now);
+    ClockEstimate out = ((EstimateFn)(base + 0x18b4f4))(state, first, second, latency, estimate_now);
+    if (output_clock_read_active)
+        observe_output_clock(state, &out, estimate_now, previous, anchor, anchor_time, anchored);
     out.now = now;
     if (clock_diagnostics && (state != last_state || now < last_log || now - last_log >= 100000 ||
                               anchored != FIELD(state, 0x39, unsigned char))) {

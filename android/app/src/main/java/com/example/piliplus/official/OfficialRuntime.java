@@ -142,6 +142,8 @@ final class OfficialRuntime {
         final Surface surface = outputSurface;
         final Object renderer = externalRenderer;
         volatile long baseline = initialOutputPosition, position = -1;
+        private volatile boolean clockReady;
+        private long clockWaitStarted = -1;
         private long lastTimestamp = Long.MIN_VALUE;
         private boolean cancelled, armed;
 
@@ -156,7 +158,7 @@ final class OfficialRuntime {
             boolean fresh = timestamp != lastTimestamp;
             lastTimestamp = timestamp;
             if (!armed && fresh && baseline >= 0 && timestamp / 1000 >= baseline
-                    && wantedPlaying && position > baseline) {
+                    && wantedPlaying && clockReady && position > baseline) {
                 armed = true;
                 // This callback precedes this frame's swap; the window listener follows glFinish.
                 invoke(renderer, "resetHasCallFirstFrame");
@@ -168,7 +170,20 @@ final class OfficialRuntime {
         @Override public void run() {
             if (!current() || armed() || !wantedPlaying || baseline < 0) return;
             OfficialRuntime.this.run(token, () -> {
-                position = (Long) invoke(player, "getCurrentPosition");
+                boolean observe = graphActive;
+                clockReady = false;
+                if (observe) bridge("beginOutputClockRead");
+                long waitUs = 0;
+                try {
+                    position = (Long) invoke(player, "getCurrentPosition");
+                } finally {
+                    if (observe) waitUs = (Long) bridge("endOutputClockRead");
+                }
+                long now = SystemClock.uptimeMillis();
+                if (waitUs > 0 && clockWaitStarted < 0) clockWaitStarted = now;
+                // Keep the native clock's timeout as a fallback for unavailable timestamps.
+                clockReady = waitUs <= 0
+                        || now - clockWaitStarted >= Math.max(1, waitUs / 1000);
                 worker.postDelayed(this, 10);
             });
         }

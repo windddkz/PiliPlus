@@ -123,8 +123,14 @@ public final class OfficialInitialOutputCheck {
         try (ImageReader first = ImageReader.newInstance(16,16,PixelFormat.RGBA_8888,2);
              ImageReader second = ImageReader.newInstance(16,16,PixelFormat.RGBA_8888,2)) {
             for (String action : List.of("frame", "pause", "cancelStart", "completed", "surface",
-                    "videoEnded", "sameSurface", "resize", "generation", "load", "release", "seek", "seekZero", "noSurface", "stalled")) {
+                    "videoEnded", "sameSurface", "resize", "generation", "load", "release", "seek", "seekZero", "noSurface", "stalled",
+                    "clockWarmup", "clockFallback", "clockPause")) {
                 Case c = new Case(worker, loader, action.equals("noSurface") ? null : first.getSurface());
+                boolean observeClock = action.startsWith("clock");
+                if (observeClock) {
+                    dev.piliplus.dspbridge.DspBridge.waitUs = action.equals("clockFallback") ? 50000 : 500000;
+                    OfficialPreparedStateCheck.set(c.runtime, "graphActive", true);
+                }
                 if (action.equals("videoEnded")) {
                     OfficialPreparedStateCheck.set(c.runtime, "startPosition", 8875L);
                     c.seekComplete(1100, 8875);
@@ -145,7 +151,21 @@ public final class OfficialInitialOutputCheck {
                 if (each == null || window == null) throw new AssertionError("Missing renderer listeners");
                 window(window, worker); c.check(0);
                 frame(each, 1033000); window(window, worker); c.check(0);
-                if (action.equals("frame")) {
+                if (observeClock) {
+                    onWorker(worker, () -> c.runtime.play(true));
+                    c.clock(1034); frame(each, 1066000); window(window, worker); c.check(0);
+                    if (c.renderer.resets != 0)
+                        throw new AssertionError("Clock convergence revealed the new frame too early");
+                    if (action.equals("clockPause")) {
+                        onWorker(worker, () -> c.runtime.play(false)); c.check(1);
+                    } else {
+                        if (action.equals("clockFallback")) Thread.sleep(80);
+                        else dev.piliplus.dspbridge.DspBridge.waitUs = 0;
+                        c.clock(1035); frame(each, 1083000); window(window, worker); c.check(1);
+                    }
+                    if (dev.piliplus.dspbridge.DspBridge.begins != dev.piliplus.dspbridge.DspBridge.ends)
+                        throw new AssertionError("Unpaired clock observation");
+                } else if (action.equals("frame")) {
                     onWorker(worker, () -> c.runtime.play(true));
                     c.clock(1033); frame(each, 1040000); window(window, worker); c.check(0);
                     c.clock(0); frame(each, 1050000); window(window, worker); c.check(0);

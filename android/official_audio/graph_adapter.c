@@ -539,6 +539,18 @@ JNIEXPORT void JNICALL Java_dev_piliplus_dspbridge_DspBridge_startGraphAdapter(
     }
     active = 1;
 }
+JNIEXPORT void JNICALL Java_dev_piliplus_dspbridge_DspBridge_beginOutputClockRead(JNIEnv *env,
+                                                                                jclass cls) {
+    (void)env;
+    (void)cls;
+    begin_output_clock_read();
+}
+JNIEXPORT jlong JNICALL Java_dev_piliplus_dspbridge_DspBridge_endOutputClockRead(JNIEnv *env,
+                                                                               jclass cls) {
+    (void)env;
+    (void)cls;
+    return end_output_clock_read();
+}
 JNIEXPORT jstring JNICALL Java_dev_piliplus_dspbridge_DspBridge_getGraphState(JNIEnv *env,
                                                                               jclass cls) {
     (void)cls;
