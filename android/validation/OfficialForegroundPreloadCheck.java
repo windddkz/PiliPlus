@@ -35,6 +35,8 @@ public final class OfficialForegroundPreloadCheck {
     }
     public static final class Handle {
         int released;
+        Object resourceListener;
+        public void setResourceUpdateListener(Object listener) { resourceListener = listener; }
         public void release() {
             check(released++ == 0);
         }
@@ -90,6 +92,10 @@ public final class OfficialForegroundPreloadCheck {
         field("foregroundPreloader").set(runtime, foreground);
         field("player").set(runtime, new Handle());
         field("generation").setLong(runtime, 7);
+        field("loader").set(runtime, new dalvik.system.DexClassLoader(
+                "", null, null, OfficialForegroundPreloadCheck.class.getClassLoader()));
+        field("openRequest").set(runtime, new Bundle());
+        ((OfficialResourceRefresh<?>) field("resourceRefresh").get(runtime)).open();
         field("awaitingPreload").setLong(runtime, 7);
         return runtime;
     }
@@ -113,6 +119,7 @@ public final class OfficialForegroundPreloadCheck {
         // This is also the detached-without-metadata handoff: runtime owns it until enqueue.
         field("item").set(runtime, handle);
         prepare(runtime, target);
+        check(handle.resourceListener != null);
         check(background.cache.size() == 3 && foreground.cache.size() == 1
                 && field("item").get(runtime) == null);
         check(field("awaitingPreloader").get(runtime) == foreground

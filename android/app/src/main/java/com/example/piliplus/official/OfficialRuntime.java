@@ -121,6 +121,7 @@ final class OfficialRuntime {
     private Bundle openRequest;
     private volatile long generation, load;
     private final OfficialResourceRefresh<Bundle> resourceRefresh = new OfficialResourceRefresh<>();
+    private AtomicInteger resourceUpdates = new AtomicInteger();
     private boolean initAttempted, prepared, graphActive, dspActive, awaitingMediaInfo;
     private volatile boolean wantedPlaying;
     private OfficialVideoTracks videoPolicy;
@@ -1572,15 +1573,17 @@ final class OfficialRuntime {
                 || (foregroundPreloads != null && foregroundPreloads.isBroken()))
             throw new IOException("Preload stop unconfirmed");
     }
-    private void useItem(Object next, long token, Bundle request) throws Exception {
-        videoPolicy = videoPolicy(request);
+    private void bindResourceUpdates(Object target, long token) throws Exception {
+        invoke(target, "setResourceUpdateListener",
+                resourceListener(token, new Bundle(openRequest), resourceUpdates));
+    }
+    private void useItem(Object next, long token) throws Exception {
+        videoPolicy = videoPolicy(openRequest);
         item = next;
         awaitingPreload = 0;
         awaitingPreloader = null;
-        resourceRefresh.open();
-        AtomicInteger resourceUpdates = new AtomicInteger();
-        invoke(item, "setResourceUpdateListener",
-                resourceListener(token, new Bundle(request), resourceUpdates));
+        AtomicInteger updates = resourceUpdates;
+        bindResourceUpdates(item, token);
         if (!Boolean.TRUE.equals(invoke(player, "switchItem", item)))
             throw new IOException("switchItem rejected");
         OfficialMediaCache.Lease cache = itemCaches.get(item);
@@ -1591,7 +1594,7 @@ final class OfficialRuntime {
         worker.postDelayed(() -> run(token, () -> {
             if (prepared)
                 return;
-            if (resourceUpdates.get() > 0)
+            if (updates.get() > 0)
                 failResource();
             else {
                 release();
@@ -1641,6 +1644,8 @@ final class OfficialRuntime {
             playbackBuffering = true;
             wantedPlaying = request.getBoolean("play", false);
             openRequest = new Bundle(request);
+            resourceUpdates = new AtomicInteger();
+            resourceRefresh.open();
             outputSurface = surface;
             loudnessMode = request.getString("loudnessMode", "off");
             Bundle sceneBundle = request.getBundle("loudnessScenes");
@@ -1757,7 +1762,7 @@ final class OfficialRuntime {
                     () -> run(token, () -> useNewItem(media, token, request, deadline)), 20);
             return;
         }
-        useItem(nativeItem(media.asset, request.getLong("position", 0), request), token, request);
+        useItem(nativeItem(media.asset, request.getLong("position", 0), request), token);
     }
 
     private void consumePreload(NativeMedia media, long token, Bundle request) {
@@ -1802,7 +1807,7 @@ final class OfficialRuntime {
                 if (com.example.piliplus.BuildConfig.DEBUG)
                     android.util.Log.d("PiliMedia", "detached HDR type=" + kind);
             }
-            useItem(item, token, request);
+            useItem(item, token);
             if (com.example.piliplus.BuildConfig.DEBUG)
                 android.util.Log.d("PiliPreload", "consumed same native item");
         });
@@ -1832,6 +1837,8 @@ final class OfficialRuntime {
             }
             if (media.item == null)
                 media.item = nativeItem(media.asset, request.getLong("position", 0), request);
+            // Metadata preparation can hit expired URLs before the item reaches the player.
+            bindResourceUpdates(media.item, token);
             media.preloadTarget = 1;
             if (item == media.item)
                 item = null;
