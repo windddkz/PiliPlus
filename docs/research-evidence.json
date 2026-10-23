@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T00:29:36+08:00",
+  "as_of": "2026-10-24T00:50:53+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6631,6 +6631,13 @@
       "source_sha256": "162bbd347bfc93bd1666fbf21f4e05c0a364ad75db1d96bbf53088544154e7d4",
       "title": "短轨返回黑屏修复的视觉复核",
       "text": "# 短轨返回黑屏修复的视觉复核\\n\\nE454的录像已全部审阅：14张接触表覆盖769个录制帧，三轮续播、暂停、返回以及自然完成后重播均保持有效图像。此前418在6.205秒恢复时持续黑屏的反例，在419的6.325秒恢复样本中未再出现。420的14项官方运行资产与419逐字节相同；本轮复用419录像作为该修复证据，没有把它记成420新增真机轮次。\\n\\n## 根因与修改\\n\\n官方库准确定位丢帧分支已把当前解码帧保存在looper缓存中，随后立即调用ReleaseOutputBuffer，把MediaCodec索引改成-1。视频先于音频结束时，EOF路径可能再次提交该缓存帧，导致没有有效画面仍发送首帧通知。修改只延后这一分支的释放：后续帧替换或对象析构负责回收，保留最后一帧的有效索引。原始libijk.so保持；运行镜像验证新增第十二处指令，适配器同时校验该位置。\\n\\n地址0x142c8c的BL及目标ReleaseOutputBuffer由E454 ARM64指令、frame-ownership.c和frame-destructor.c交叉确认。引用替换发生在0x142c58，析构包含释放调用。该变化不会让整个视频的解码帧无限驻留。\\n\\n## 实际覆盖\\n\\n素材为1920×1080合成画面约1.067秒、AAC音频14秒的本地FileSource，手机为小米14，实际后端OfficialPlayer，扬声器48000Hz双声道。三轮暂停位置为2.320、4.264、6.325秒，后续从6.325秒恢复推进到9.073秒并在14秒完成；再次点开从头播放，到2.320秒暂停。帧审阅覆盖加载渐变、正常画面、短轨结束后的留帧和返回。\\n\\nE454此前的独立宿主另外覆盖暂停/恢复、快速定位、定位中释放、实际定位超时、单音频、单视频、长视频短音频，以及AV1暂停/快速定位/释放。这些是离屏输出和生命周期证据，实际页面覆盖只计上述本地素材。镜像完整性及29项画质/源边界检查的原日志保留。录屏第一帧的黑色设备说明属于screenrecord --bugreport叠层。\\n\\n## 残余诊断\\n\\n普通起播和从头重播仍各记录一次invalid MediaCodec output buffer index，紧随视频解码EOF，底层记录error ignored后继续音频。录像在对应区间保留已有画面，暂停位置和完成态正常。日志支持它与EOF提交有关；本轮没有取得该次提交对象地址，所以保留重复提交的推断边界，也没有为了消除警告而继续修改官方库。\\n\\n这次接受的修复范围是准确定位穿过短视频轨末尾时的有效画面保留。网络DASH短轨组合、账号真实下载以及不同手机仍待测试；4K准确定位恢复等待与真实URL自然过期保持原任务状态。\\n\\n## 证据与收尾\\n\\nvisual-review.json记录14张已审表的哈希和逐表观察；eof-diagnostics.json记录残余诊断的相邻日志。原始录像、状态和清理记录位于execution/20261023-eof-output418/app-regression，原样保留。assets-comparison.json核验419/420运行资产。未操作手机、重新构建或上传云盘，本机仍安装普通420。\\n"
+    },
+    {
+      "id": "E459",
+      "source_ref": "execution/20261024-decoder-retention420/RESULTS.md",
+      "source_sha256": "e603466cc01da6baa588503afc79a7f7b40553d91e1f16f970844a7d8782f546",
+      "title": "4K返回解码状态保留的硬件前提",
+      "text": "# 4K返回解码状态保留的硬件前提\\n\\n小米14可以在本轮负载下保留两个4K AV1硬解实例。保留A的解码状态，处理B后再恢复A，取到断点后下一帧耗时6.48–9.78毫秒；销毁A并重建的对照为974.32–1023.37毫秒。八轮的后续12帧均与源文件时间戳逐帧相同。这为继续研究返回状态保留提供了硬件依据，产品仍是普通420，实际页面的恢复耗时保持原有测量结果。\\n\\n## 对照方法与结果\\n\\n实验沿用E412已经逐包核验的14秒本地4K60 AV1素材，SHA256为b92f7ff8b54f7b27fd73caece54624c82fe86f6c40e02092748b6eb737507af1。两个断点为3375和8875毫秒，实际暂停在3383和8883毫秒的视频帧。每个断点、每种模式各两轮，交错执行顺序。全部使用c2.qti.av1.decoder，输出到PRIVATE ImageReader，解码帧取出后以render=false释放。\\n\\n每轮先将A解码到断点。保留组维持Extractor、MediaCodec和缓冲队列；重建组释放这些对象。随后创建B实例，把同一素材解码到6秒，等待500毫秒并释放B，才开始返回计时。重建组重新创建A并从前关键帧解码到原断点；两组随后取出12帧，核对原素材的完整PTS序列。B是独立解码负载，源文件与A相同；这轮没有模拟另一条网络视频的码率和音轨。\\n\\n|断点|保留状态，下一帧均值|重建状态，下一帧均值|每组轮次|\\n|---|---:|---:|---:|\\n|3375ms|7.31ms|980.34ms|2|\\n|8875ms|8.81ms|1015.84ms|2|\\n\\n这些数值的终点是Java取到下一份解码输出。缓冲中的帧可以立即取出，真实播放还需要呈现调度、音频恢复和窗口交接。该实验用于判断重复解码能否避免，实际APP连续性需要完整官方内核和页面验证。\\n\\n## 当前实现的所有权约束\\n\\n沿当前420源码检查，返回页面已经能在未换源时复用同一个播放器；进入另一个视频后，OfficialRuntime.open先释放旧player和item，再创建新对象。保留画面与30项压缩数据预载都有自己的生命周期，二者均没有保留旧解码器。\\n\\n|层次|当前约束|保留第二套状态需要解决的事项|\\n|---|---|---|\\n|Dart与插件|PlPlayerController为共享实例；OfficialPlayerPlugin只有一个session，第二次create返回active_session|明确前台与保留播放器身份，隔离迟到回调和Surface归属|\\n|播放服务|一个OfficialPlaybackService持有一个OfficialRuntime；换源执行release|保留状态的恢复、超时、取消与释放必须形成完整生命周期|\\n|图与音频适配|startGraphAdapter和startDspRoute明确拒绝重复启用；clock_resume_pending、output_engine、output_track等为进程级状态|同进程多实例会共享控制状态；独立进程可隔离这些变量，仍需实际官方内核验证|\\n|磁盘缓存|OfficialMediaCache租约只由当前对象维护，构造时清理没有.complete标记的目录|第二进程共享缓存根目录可能误删第一进程正在写的条目，需要独立目录或跨进程所有权|\\n\\n因此，直接跳过release或去掉“already active”检查都会破坏当前所有权约定。官方9.14在E425的实际4K返回也重建解码器，保留第二套状态属于针对当前体验缺口的扩展，收益与成本应独立验收。下一项实验限定为两个独立官方运行时的暂停、恢复与释放，缓存目录相互隔离，先验证音视频连续性，再决定是否进入产品。\\n\\n## 内存测量范围\\n\\n两实例阶段的宿主PSS为53483–53777KiB，单实例B阶段为52968–53438KiB。这里只能观察宿主进程计入的物理页；硬解服务和共享DMA缓冲可能记在其他位置。设备上的dmabuf_dump -b返回Unable to read DMA-BUF sysfs stats from device，因此总硬解内存占用保持未知。不能用这组PSS差值估算新增解码器只需几百KiB，也不能把两实例成功推广到30项解码池。\\n\\n## 工具故障与收尾\\n\\n前两次准备运行失败于测试断言：工具按固定16667微秒检查帧间隔，而原文件PTS按毫秒取整，相邻间隔为16000或17000微秒。第一轮未打印阶段，未捕获异常的shell宿主等待到外层timeout后退出137；第二轮增加阶段记录，并从AndroidRuntime取得准确断言。两份原工具、日志和清理回执分别保留在pilot-timeout与pilot-diagnosed。修正后从原文件独立提取预期12帧PTS，逐帧精确比较，并让工具异常明确打印后退出。\\n\\n八轮有效试次均正常释放所有持有对象、退出0；测试进程结束后确认无残留。手机临时目录和主机编译目录已经清理，源文件、结果、哈希及失败证据保留。根盘122.9GiB、数据盘163.4GiB可用，未改应用设置、安装包或云盘内容。runs.json、comparison.json、identity.json与ownership-source.json分别保存结果、汇总、运行身份和所审源码哈希。\\n"
     }
   ],
   "current_preload_validation": {
@@ -7386,6 +7393,25 @@
       "detail_requests": 9,
       "http_success": 20,
       "scope": "owned client actual requests vs official APK static implementation; official plaintext unavailable"
+    },
+    "latest_decoder_retention_feasibility": {
+      "evidence": "E459",
+      "device": "Xiaomi14",
+      "validRuns": 8,
+      "decoder": "c2.qti.av1.decoder",
+      "retainedNextFrameMs": [
+        6.484635,
+        9.782761
+      ],
+      "reopenedNextFrameMs": [
+        974.322239,
+        1023.373906
+      ],
+      "eachRunExactPtsFrames": 12,
+      "scope": "shell MediaCodec-only two-decoder feasibility, output discarded; not app playback",
+      "totalDecoderMemory": "unknown; DMA-BUF stats inaccessible",
+      "productChanged": false,
+      "next": "two isolated official runtimes, separate cache ownership, audio/video resume and cleanup"
     }
   }
 }
