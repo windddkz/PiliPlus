@@ -57,11 +57,12 @@ abstract final class GrpcReq {
     GeneratedMessage request,
     T Function(Uint8List) grpcParser, {
     bool isolate = false,
+    Options? requestOptions,
   }) async {
     final response = await Request().post<Uint8List>(
       HttpString.appBaseUrl + url,
       data: compressProtobuf(request.writeToBuffer()),
-      options: options,
+      options: requestOptions ?? options,
     );
 
     if (response.data case final Map map) {

@@ -50,6 +50,7 @@ abstract final class GrpcUrl {
 
   // view
   static const viewunite = '/bilibili.app.viewunite.v1.View';
+  static const relatesFeed = '$viewunite/RelatesFeed';
   static const view = '$viewunite/View';
 
   // audio

@@ -10,6 +10,7 @@ abstract class BaseSimpleVideoItemModel {
 
 abstract class BaseVideoItemModel extends BaseSimpleVideoItemModel {
   int? aid;
+  Map<String, String>? recommendationContext;
   String? desc;
   int? pubdate;
   bool isFollowed = false;

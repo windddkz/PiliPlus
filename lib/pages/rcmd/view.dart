@@ -51,6 +51,11 @@ class _RcmdPageState extends State<RcmdPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    controller.column =
+        ((MediaQuery.sizeOf(context).width - 2 * Style.safeSpace) /
+                (Pref.recommendCardWidth + Style.cardSpace))
+            .ceil()
+            .clamp(1, 2);
     final colorScheme = ColorScheme.of(context);
     return Container(
       clipBehavior: .hardEdge,

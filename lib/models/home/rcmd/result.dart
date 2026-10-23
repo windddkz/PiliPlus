@@ -7,11 +7,15 @@ import 'package:PiliPlus/utils/parse_string.dart';
 class RcmdVideoItemAppModel extends BaseRcmdVideoItemModel {
   int? get id => aid;
   String? talkBack;
+  int? idx;
+  String? trackId;
 
   String? cardType;
   ThreePoint? threePoint;
 
   RcmdVideoItemAppModel.fromJson(Map<String, dynamic> json) {
+    idx = int.tryParse('${json['idx']}');
+    trackId = json['track_id'];
     aid = json['player_args']?['aid'] ?? parseIntOrNull(json['param']);
     bvid = json['bvid'] ?? IdUtils.av2bv(aid!);
     cid = json['player_args']?['cid'];
@@ -39,6 +43,11 @@ class RcmdVideoItemAppModel extends BaseRcmdVideoItemModel {
 
     param = int.parse(json['param']);
     uri = json['uri'];
+    recommendationContext = {
+      ...?Uri.tryParse(uri ?? '')?.queryParameters,
+      'from_spmid': 'main.homepage.0.0',
+      'trackid': ?trackId,
+    };
     talkBack = json['talk_back'];
 
     if (goto == 'bangumi') {
@@ -105,4 +114,11 @@ class Reason {
     name = json['name'];
     toast = json['toast'];
   }
+}
+
+class AppRecommendationPage {
+  final List<RcmdVideoItemAppModel> items;
+  final int? firstIdx;
+  final int? lastIdx;
+  const AppRecommendationPage(this.items, this.firstIdx, this.lastIdx);
 }

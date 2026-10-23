@@ -741,8 +741,10 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     if (Get.isRegistered<RelatedController>(tag: heroTag)) {
       relatedCtr = Get.find<RelatedController>(tag: heroTag);
     } else {
-      relatedCtr = Get.put(RelatedController(autoQuery: false), tag: heroTag)
-        ..queryData().whenComplete(playRelated);
+      relatedCtr = Get.put(
+        RelatedController(bvid: bvid, autoQuery: false),
+        tag: heroTag,
+      )..queryData().whenComplete(playRelated);
       return false;
     }
 

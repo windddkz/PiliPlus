@@ -58,7 +58,10 @@ class AccountManager extends Interceptor {
     final isApp = path.startsWith(HttpString.appBaseUrl);
 
     if (isApp && options.responseType == ResponseType.bytes) {
-      options.headers.addAll(account.grpcHeaders);
+      // Recommendation requests carry a complete, internally consistent identity.
+      if (options.extra['recommendation'] != true) {
+        options.headers.addAll(account.grpcHeaders);
+      }
       return handler.next(options);
     }
 

@@ -1,6 +1,10 @@
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/recommendation_client.dart';
 import 'package:PiliPlus/http/video.dart';
+import 'package:PiliPlus/models/common/account_type.dart';
+import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 class RcmdController extends CommonListController {
@@ -8,6 +12,12 @@ class RcmdController extends CommonListController {
   final bool appRcmd = Pref.appRcmd;
 
   int? lastRefreshAt;
+  int column = 2;
+  int? _firstIdx;
+  int? _lastIdx;
+  bool _receivedFeed = false;
+  String _session = RecommendationClient.newSession();
+  Object? _account;
   late bool savedRcmdTip = Pref.savedRcmdTip;
 
   @override
@@ -22,9 +32,86 @@ class RcmdController extends CommonListController {
 
   @override
   Future<LoadingState> customGetData() {
-    return appRcmd
-        ? VideoHttp.rcmdVideoListApp(freshIdx: page)
-        : VideoHttp.rcmdVideoList(freshIdx: page, ps: 20);
+    return VideoHttp.rcmdVideoList(freshIdx: page, ps: 20);
+  }
+
+  @override
+  Future<void> queryData([bool isRefresh = true]) async {
+    if (!appRcmd) return super.queryData(isRefresh);
+    if (isLoading || isClosed) return;
+    final account = Accounts.get(AccountType.recommend);
+    if (!identical(_account, account)) {
+      _account = account;
+      _firstIdx = _lastIdx = null;
+      _receivedFeed = false;
+      _session = RecommendationClient.newSession();
+      loadingState.value = LoadingState.loading();
+    }
+    isLoading = true;
+    try {
+      final result = await VideoHttp.rcmdVideoListApp(
+        idx: (isRefresh ? _firstIdx : _lastIdx) ?? 0,
+        flush: !_receivedFeed
+            ? 0
+            : isRefresh
+            ? 6
+            : 8,
+        session: _session,
+        column: column,
+      );
+      if (isClosed ||
+          !identical(account, Accounts.get(AccountType.recommend))) {
+        return;
+      }
+      if (result case Success(:final response)) {
+        // Advance with raw response cursors, including cards removed by filters.
+        if (isRefresh || !_receivedFeed) _firstIdx = response.firstIdx;
+        _lastIdx = response.lastIdx ?? _lastIdx;
+        _receivedFeed = true;
+        final previous = loadingState.value.dataOrNull ?? [];
+        final fresh = response.items;
+        final seen = <String>{};
+        List merge(Iterable values) => [
+          for (final item in values)
+            if (seen.add(
+              '${(item as BaseRcmdVideoItemModel).goto}:${item.param ?? item.aid}',
+            ))
+              item,
+        ];
+        if (isRefresh) {
+          final items = merge(fresh);
+          lastRefreshAt = null;
+          if (enableSaveLastData) {
+            final old = merge(
+              previous.length > 200 ? previous.take(50) : previous,
+            );
+            if (savedRcmdTip && old.isNotEmpty) lastRefreshAt = items.length;
+            items.addAll(old);
+          }
+          loadingState.value = Success(items);
+        } else {
+          final items = merge([...previous, ...fresh]);
+          previous
+            ..clear()
+            ..addAll(items);
+          if (loadingState.value is Success) {
+            loadingState.refresh();
+          } else {
+            loadingState.value = Success(previous);
+          }
+        }
+      } else if (loadingState.value is! Success || !enableSaveLastData) {
+        if (isRefresh) loadingState.value = result as Error;
+      }
+    } catch (_) {
+      if (!isClosed &&
+          identical(account, Accounts.get(AccountType.recommend)) &&
+          loadingState.value is! Success) {
+        loadingState.value = const Error('推荐加载失败，请重试');
+      }
+    } finally {
+      isLoading = false;
+    }
   }
 
   @override
@@ -52,6 +139,7 @@ class RcmdController extends CommonListController {
 
   @override
   Future<void> onRefresh() {
+    if (isLoading) return Future.value();
     page = 0;
     isEnd = false;
     return queryData();

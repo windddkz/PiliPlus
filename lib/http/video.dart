@@ -1,8 +1,9 @@
+import 'package:PiliPlus/http/recommendation_client.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
     show ReplyInfo;
 import 'package:PiliPlus/http/api.dart';
@@ -10,7 +11,6 @@ import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/http/login.dart';
 import 'package:PiliPlus/http/play_url_prefetch.dart';
 import 'package:PiliPlus/http/preload_queue.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
@@ -425,61 +425,50 @@ abstract final class VideoHttp {
     return false;
   }
 
-  // 添加额外的loginState变量模拟未登录状态
-  static Future<LoadingState<List<RcmdVideoItemAppModel>>> rcmdVideoListApp({
-    required int freshIdx,
+  static Future<LoadingState<AppRecommendationPage>> rcmdVideoListApp({
+    required int idx,
+    required int flush,
+    required String session,
+    required int column,
   }) async {
-    final params = {
-      'build': 8430300,
-      'c_locale': 'zh_CN',
-      'channel': 'master',
-      'column': 2,
-      'device': 'phone',
-      'device_name': 'android',
-      'device_type': 0,
-      'disable_rcmd': 0,
-      'flush': 8,
-      'fnval': 976,
-      'fnver': 0,
-      'force_host': 2, //使用https
-      'fourk': 1,
-      'guidance': 1,
-      'https_url_req': 1,
-      'idx': freshIdx,
-      'mobi_app': 'android_i',
-      'network': 'wifi',
-      'platform': 'android',
-      'player_net': 1,
-      'pull': freshIdx == 0 ? 'true' : 'false',
-      'qn': 32,
-      'recsys_mode': 0,
-      's_locale': 'zh_CN',
-      'splash_id': '',
-      'statistics': Constants.statisticsApp,
-      'voice_balance': 0,
-    };
+    final client = await RecommendationClient.prepare(session);
     final res = await Request().get(
       Api.recommendListApp,
-      queryParameters: params,
-      options: Options(
-        headers: {
-          'buvid': LoginHttp.buvid,
-          'fp_local': '1111111111111111111111111111111111111111111111111111111111111111',
-          'fp_remote': '1111111111111111111111111111111111111111111111111111111111111111',
-          'session_id': '11111111',
-          'env': 'prod',
-          'app-key': 'android_hd',
-          'User-Agent': Constants.userAgent,
-          'x-bili-trace-id': Constants.traceId,
-          'x-bili-aurora-eid': '',
-          'x-bili-aurora-zone': '',
-          'bili-http-engine': 'cronet',
-        },
-      ),
+      queryParameters: {
+        'build': RecommendationClient.build,
+        'mobi_app': 'android',
+        'platform': 'android',
+        'device': 'phone',
+        'channel': 'master',
+        'c_locale': 'zh_CN',
+        's_locale': 'zh_CN',
+        'statistics': RecommendationClient.statistics,
+        'column': column,
+        'device_name': client.model,
+        'network': client.network,
+        'idx': idx,
+        'flush': flush,
+        'pull': flush == 8 ? 'false' : 'true',
+        'device_type': 0,
+        'guidance': 0,
+        'disable_rcmd': 0,
+        'recsys_mode': 0,
+        'autoplay_card': 0,
+        'inline_sound': 1,
+        'inline_danmu': 1,
+        'https_url_req': 1,
+        'force_host': 2,
+        'fnval': 4048,
+        'fnver': 0,
+        'fourk': 1,
+        'qn': 32,
+      },
+      options: client.options,
     );
     if (res.data['code'] == 0) {
       final list = <RcmdVideoItemAppModel>[];
-      for (final i in res.data['data']['items']) {
+      final raw = (res.data['data']['items'] as List?) ?? [];
+      for (final i in raw) {
         // 屏蔽推广和拉黑用户
         if (_filterAppRcmd(i)) continue;
         final videoItem = RcmdVideoItemAppModel.fromJson(i);
@@ -487,7 +476,13 @@ abstract final class VideoHttp {
           list.add(videoItem);
         }
       }
-      return Success(list);
+      return Success(
+        AppRecommendationPage(
+          list,
+          raw.isEmpty ? null : int.tryParse('${raw.first['idx']}'),
+          raw.isEmpty ? null : int.tryParse('${raw.last['idx']}'),
+        ),
+      );
     } else {
       return Error(res.data['message']);
     }
