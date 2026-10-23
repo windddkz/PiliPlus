@@ -89,9 +89,11 @@ final class OfficialRuntime {
     private Surface outputSurface;
     private SurfaceControl outputParent;
     private int windowWidth, windowHeight;
+    private int outputWindowGeneration = -1;
     private OfficialHdrSurface hdrSurface;
     private OfficialHdrSurface retainedHdrSurface;
     void outputWindow(Bundle data) {
+        outputWindowGeneration = data.getInt("surfaceGeneration", -1);
         if (Build.VERSION.SDK_INT < 33)
             return;
         SurfaceControl next = data.getParcelable("parent");
@@ -543,6 +545,11 @@ final class OfficialRuntime {
     }
     private void emit(Bundle data) {
         data.putLong("load", load);
+        if ("first_video_frame".equals(data.getString("event"))) {
+            data.putInt("surfaceGeneration", outputWindowGeneration);
+            // HDR bypasses the ordinary UI Surface; retain pixels from its decoder target.
+            if (hdrSurface != null) data.putParcelable("frameSurface", hdrSurface.surface);
+        }
         events.send(data);
     }
     private void emit(String name) {

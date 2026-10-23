@@ -46,6 +46,7 @@ public final class OfficialPlayerPlugin
     private Bundle windowData(Surface output) {
         Bundle data = new Bundle();
         data.putParcelable("surface", output);
+        data.putInt("surfaceGeneration", surfaceGeneration);
         if (Build.VERSION.SDK_INT >= 33 && output != null && hostView != null
                 && hostView.getSurfaceControl().isValid()) {
             data.putParcelable("parent", hostView.getSurfaceControl());
@@ -238,6 +239,7 @@ public final class OfficialPlayerPlugin
                                 return current && token == session && hostView == view && !closing;
                             }
                             public void surfaceCreated(SurfaceHolder holder) {
+                                window.captureGeneration++;
                                 if (!owns())
                                     return;
                                 surface = holder.getSurface();
@@ -251,6 +253,7 @@ public final class OfficialPlayerPlugin
                             }
                             public void surfaceChanged(
                                     SurfaceHolder holder, int format, int width, int height) {
+                                window.captureGeneration++;
                                 if (owns() && remote != null && matchingFrameWindow(frameKey)) {
                                     Bundle data = windowData(surface);
                                     data.remove("surface");
@@ -258,14 +261,13 @@ public final class OfficialPlayerPlugin
                                 }
                             }
                             public void surfaceDestroyed(SurfaceHolder holder) {
+                                window.captureGeneration++;
                                 if (!owns())
                                     return;
                                 surface = null;
                                 surfaceGeneration++;
                                 if (remote != null) {
-                                    Bundle data = new Bundle();
-                                    data.putParcelable("surface", null);
-                                    send("surface", data, null, null);
+                                    send("surface", windowData(null), null, null);
                                 }
                             }
                         };
@@ -283,9 +285,7 @@ public final class OfficialPlayerPlugin
                                     surface = null;
                                     surfaceGeneration++;
                                     if (remote != null && !closing) {
-                                        Bundle data = new Bundle();
-                                        data.putParcelable("surface", null);
-                                        send("surface", data, null, null);
+                                        send("surface", windowData(null), null, null);
                                     }
                                 }
                             }
@@ -401,8 +401,15 @@ public final class OfficialPlayerPlugin
             String key = frameKey(call.argument("frameKey"));
             long load = number(call, "load", -1).longValue();
             long captureSession = session;
+            int captureSurfaceGeneration = surfaceGeneration;
+            OfficialVideoFrames.trace("retain key=" + key + " session=" + session + " load=" + load
+                    + " activeLoad=" + frameLoad + " rendered=" + frameRendered
+                    + " surface=" + surfaceGeneration + " renderedSurface=" + frameRenderedSurfaceGeneration
+                    + " matches=" + Objects.equals(frameKey, key));
             videoFrames.capture(frameWindow, key,
                     () -> !closing && session == captureSession && frameRendered
+                            && surfaceGeneration == captureSurfaceGeneration
+                            && frameRenderedSurfaceGeneration == captureSurfaceGeneration
                             && frameLoad == load && Objects.equals(frameKey, key),
                     () -> result.success(null));
             return;
@@ -709,68 +716,85 @@ public final class OfficialPlayerPlugin
     }
     private boolean receive(Message message) {
         Bundle data = message.getData();
-        if (session == 0 || data.getLong("session") != session) {
-            String capture = data.getString("screenshot");
-            if (capture != null)
-                new java.io.File(capture).delete();
-            return true;
-        }
-        if (message.what == OfficialPlaybackService.REPLY) {
-            if (data.getInt("pid", 0) > 0)
-                nativePid = data.getInt("pid");
-            Pending operation = pending.remove(message.arg1);
-            if (operation == null) {
+        Surface frameSurface = data.getParcelable("frameSurface");
+        data.remove("frameSurface");
+        try {
+            if (session == 0 || data.getLong("session") != session) {
                 String capture = data.getString("screenshot");
                 if (capture != null)
                     new java.io.File(capture).delete();
                 return true;
             }
-            ui.removeCallbacks(operation.timeout);
-            if (!data.getBoolean("ok")) {
-                if (operation.op.equals("open")) videoFrames.release(frameKey);
-                if (operation.op.equals("close")) {
-                    pending.put(message.arg1, operation);
-                    ui.postDelayed(operation.timeout, 3000);
-                    terminationReason = "command_failed_close";
-                    terminate();
-                } else if (operation.result != null)
-                    operation.result.error("native_command_failed", "Official command failed",
-                            data.getString("error"));
-                else {
-                    terminationReason = "command_failed_" + operation.op;
-                    terminate();
+            if (message.what == OfficialPlaybackService.REPLY) {
+                if (data.getInt("pid", 0) > 0)
+                    nativePid = data.getInt("pid");
+                Pending operation = pending.remove(message.arg1);
+                if (operation == null) {
+                    String capture = data.getString("screenshot");
+                    if (capture != null)
+                        new java.io.File(capture).delete();
+                    return true;
                 }
-            } else {
-                if (operation.success != null)
-                    operation.success.run();
-                if (operation.result != null)
-                    operation.result.success(operation.op.equals("warmUp")
-                                    ? values("videoCodecs", data.getStringArrayList("videoCodecs"))
-                                    : operation.op.equals("position")
-                                    ? data.getLong("position", -1)
-                                    : operation.op.equals("screenshot")
-                                    ? data.getString("screenshot")
-                                    : operation.op.equals("preload")
-                                    ? data.getString("preloadState")
-                                    : null);
+                ui.removeCallbacks(operation.timeout);
+                if (!data.getBoolean("ok")) {
+                    if (operation.op.equals("open")) videoFrames.release(frameKey);
+                    if (operation.op.equals("close")) {
+                        pending.put(message.arg1, operation);
+                        ui.postDelayed(operation.timeout, 3000);
+                        terminationReason = "command_failed_close";
+                        terminate();
+                    } else if (operation.result != null)
+                        operation.result.error("native_command_failed", "Official command failed",
+                                data.getString("error"));
+                    else {
+                        terminationReason = "command_failed_" + operation.op;
+                        terminate();
+                    }
+                } else {
+                    if (operation.success != null)
+                        operation.success.run();
+                    if (operation.result != null)
+                        operation.result.success(operation.op.equals("warmUp")
+                                        ? values("videoCodecs", data.getStringArrayList("videoCodecs"))
+                                        : operation.op.equals("position")
+                                        ? data.getLong("position", -1)
+                                        : operation.op.equals("screenshot")
+                                        ? data.getString("screenshot")
+                                        : operation.op.equals("preload")
+                                        ? data.getString("preloadState")
+                                        : null);
+                }
+            } else if (message.what == OfficialPlaybackService.EVENT) {
+                if ("error".equals(data.getString("event"))
+                        && data.getLong("load") == frameLoad) videoFrames.release(frameKey);
+                if ("first_video_frame".equals(data.getString("event"))
+                        && data.getLong("load") == frameLoad) {
+                    OfficialVideoFrames.trace("first key=" + frameKey + " load=" + frameLoad
+                            + " eventSurface=" + data.getInt("surfaceGeneration", -1)
+                            + " surface=" + surfaceGeneration + " matches=" + matchingFrameWindow(frameKey));
+                    // A frame can cross Binder after the UI has replaced its output window.
+                    if (data.getInt("surfaceGeneration", -1) != surfaceGeneration
+                            || surface == null || !surface.isValid() || !matchingFrameWindow(frameKey))
+                        return true;
+                    frameRendered = true;
+                    frameRenderedSurfaceGeneration = surfaceGeneration;
+                    if (frameWindow != null) {
+                        frameWindow.setCaptureSurface(frameSurface);
+                        frameSurface = null;
+                        frameWindow.reveal();
+                    }
+                }
+                if ("preparation_stage".equals(data.getString("event")))
+                    lastStage = data.getString("stage", "unknown");
+                Map<String, Object> event = new HashMap<>();
+                for (String key : data.keySet())
+                    event.put(key, data.get(key));
+                emit(event);
             }
-        } else if (message.what == OfficialPlaybackService.EVENT) {
-            if ("error".equals(data.getString("event"))
-                    && data.getLong("load") == frameLoad) videoFrames.release(frameKey);
-            if ("first_video_frame".equals(data.getString("event"))
-                    && data.getLong("load") == frameLoad) {
-                frameRendered = true;
-                frameRenderedSurfaceGeneration = matchingFrameWindow(frameKey) ? surfaceGeneration : -1;
-                if (frameWindow != null && matchingFrameWindow(frameKey)) frameWindow.reveal();
-            }
-            if ("preparation_stage".equals(data.getString("event")))
-                lastStage = data.getString("stage", "unknown");
-            Map<String, Object> event = new HashMap<>();
-            for (String key : data.keySet())
-                event.put(key, data.get(key));
-            emit(event);
+            return true;
+        } finally {
+            if (frameSurface != null) frameSurface.release();
         }
-        return true;
     }
     private void emit(Map<String, Object> data) {
         if (sink != null)

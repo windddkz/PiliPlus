@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.view.PixelCopy;
+import android.view.Surface;
 import android.view.SurfaceView;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -16,6 +17,10 @@ import java.util.function.BooleanSupplier;
 
 /** UI-only last frames; compressed media, decoders and clocks remain in the player service. */
 final class OfficialVideoFrames implements ComponentCallbacks2 {
+    static void trace(String message) {
+        if (android.util.Log.isLoggable("PiliFrames", android.util.Log.DEBUG))
+            android.util.Log.d("PiliFrames", message);
+    }
     private final Context context;
     private final Handler ui;
     private final LinkedHashMap<String, Bitmap> frames = new LinkedHashMap<>(8, .75f, true);
@@ -33,8 +38,10 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     final class Window extends FrameLayout {
         final int id;
         String key;
+        int captureGeneration;
         final String windowKey;
         final SurfaceView surface;
+        private Surface captureSurface;
         private final ImageView still;
         private boolean disposed;
         Window(Context context, int id, String key, String windowKey) {
@@ -50,9 +57,11 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             addView(still, new LayoutParams(-1, -1));
             reveal();
             windows.add(this);
+            trace("window key=" + key + " cached=" + frames.containsKey(key));
             if (key != null) show(frames.get(key));
         }
         void retarget(String key) {
+            setCaptureSurface(null);
             if (java.util.Objects.equals(this.key, key)) return;
             this.key = key;
             // Same-page ownership changes before the replacement's first decoded frame.
@@ -69,8 +78,14 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         }
         void dispose() {
             disposed = true;
+            setCaptureSurface(null);
             reveal();
             windows.remove(this);
+        }
+        void setCaptureSurface(Surface next) {
+            captureGeneration++;
+            if (captureSurface != null) captureSurface.release();
+            captureSurface = next;
         }
     }
 
@@ -84,17 +99,23 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         done.run();
     }
 
-    void capture(Window window, String key, BooleanSupplier current, Runnable done) {
+    void capture(Window window, String key, BooleanSupplier ready, Runnable done) {
+        trace("capture key=" + key + " busy=" + (cancelCapture != null));
+        Surface source = window == null ? null : window.captureSurface != null
+                ? window.captureSurface : window.surface.getHolder().getSurface();
         if (closed || window == null || key == null || !key.equals(window.key)
-                || window.disposed || cancelCapture != null || !current.getAsBoolean()
-                || !window.surface.getHolder().getSurface().isValid()
+                || window.disposed || cancelCapture != null || !ready.getAsBoolean()
+                || source == null || !source.isValid()
                 || window.getWidth() <= 0 || window.getHeight() <= 0) {
+            trace("capture rejected key=" + key);
             done.run();
             return;
         }
         float scale = Math.min(1f, 640f / Math.max(window.getWidth(), window.getHeight()));
         Bitmap bitmap = Bitmap.createBitmap(Math.max(1, Math.round(window.getWidth() * scale)),
                 Math.max(1, Math.round(window.getHeight() * scale)), Bitmap.Config.ARGB_8888);
+        // A new foreground window may appear while this outgoing window is still valid.
+        int generation = window.captureGeneration;
         boolean[] finished = {false};
         Runnable finish = () -> {
             if (finished[0]) return;
@@ -108,10 +129,12 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         cancelCapture = finish;
         ui.postDelayed(finish, 50);
         try {
-            PixelCopy.request(window.surface.getHolder().getSurface(), bitmap, result -> {
+            PixelCopy.request(source, bitmap, result -> {
+                trace("pixel key=" + key + " result=" + result + " finished=" + finished[0] + " generation=" + generation + "/" + window.captureGeneration);
                 if (!finished[0] && !closed && !window.disposed && key.equals(window.key)
-                        && current.getAsBoolean()
+                        && generation == window.captureGeneration
                         && result == PixelCopy.SUCCESS) {
+                    trace("captured key=" + key);
                     frames.put(key, bitmap);
                     window.show(bitmap);
                     while (frames.size() > 5) release(frames.keySet().iterator().next());
@@ -127,6 +150,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     }
 
     void release(String key) {
+        trace("release key=" + key);
         if (key == null) return;
         if (key.equals(capturingKey) && cancelCapture != null) cancelCapture.run();
         frames.remove(key);
@@ -135,9 +159,15 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     }
 
     void releaseAfterHandoff(String key) {
+        trace("release-pending key=" + key + " capturing=" + capturingKey + " cached=" + frames.containsKey(key));
         for (Window window : windows) {
             if (key != null && key.equals(window.key) && !window.disposed) {
-                FlutterRootFrameHandoff.afterPendingFrame(window, () -> release(key));
+                if (key.equals(capturingKey) && cancelCapture != null) cancelCapture.run();
+                Bitmap frame = frames.get(key);
+                FlutterRootFrameHandoff.afterPendingFrame(window, () -> {
+                    // A retry may have captured a newer frame while the root handoff was pending.
+                    if (frames.get(key) == frame && !key.equals(capturingKey)) release(key);
+                });
                 return;
             }
         }
@@ -145,6 +175,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     }
 
     private void clear() {
+        trace("clear size=" + frames.size());
         if (cancelCapture != null) cancelCapture.run();
         frames.clear();
         for (Window window : windows) window.reveal();
@@ -152,9 +183,11 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     void close() {
         closed = true;
         clear();
+        for (Window window : windows) window.setCaptureSurface(null);
         context.unregisterComponentCallbacks(this);
     }
     @Override public void onTrimMemory(int level) {
+        trace("trim level=" + level);
         if (level >= TRIM_MEMORY_RUNNING_LOW) clear();
     }
     @Override public void onLowMemory() { clear(); }

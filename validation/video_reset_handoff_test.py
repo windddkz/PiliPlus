@@ -31,7 +31,7 @@ class Controller {
  final heroTag='page'; int _videoUrlRequest=0; bool isClosed=false, isFileSource=false;
  final plPlayerController=Controls(); final blockConfig=Config();
  final args=<String,dynamic>{'videoEntry':VideoEntrySnapshot()};
- dynamic playedTime=5,defaultST=5,videoUrl='old',audioUrl='old',_videoTrack=1,_audioTrack=1,volume=1,savedDanmaku=1,graphVersion=1,steinEdgeInfo=1;
+ dynamic _acceptedSource='old-source',playedTime=5,defaultST=5,videoUrl='old',audioUrl='old',_videoTrack=1,_audioTrack=1,volume=1,savedDanmaku=1,graphVersion=1,steinEdgeInfo=1;
  final subtitles=<int>[1],vttSubtitles=<int>[1],viewPointList=<int>[1];
  final vttSubtitlesIndex=Value(),languages=Value(),currLang=Value(),dmTrend=Value(),showSteinEdgeInfo=Value();
  int _subtitleRequest=0, saved=0;
@@ -45,15 +45,15 @@ void check(bool value,String label){if(!value)throw StateError(label);}
 Future<void> main() async {
  final a=Controller();final player=OfficialPlayer();a.plPlayerController.videoPlayerController=player;
  final pending=a.onReset();await Future<void>.delayed(Duration.zero);
- check(a.videoUrl=='old'&&a._subtitleRequest==0&&player.captures==1,'metadata waits for old pixels');
+ check(a.videoUrl=='old'&&a._acceptedSource=='old-source'&&a._subtitleRequest==0&&player.captures==1,'metadata waits for old pixels');
  player.pending.complete();check(await pending,'current capture completes reset');
- check(a.videoUrl==null&&a._subtitleRequest==1,'metadata resets after capture');
+ check(a.videoUrl==null&&a._acceptedSource==null&&a._subtitleRequest==1,'metadata resets after capture');
  final b=Controller();final second=OfficialPlayer();b.plPlayerController.videoPlayerController=second;
  final stale=b.onReset();final latest=b.onReset();second.pending.complete();
  check(!await stale&&await latest&&b._subtitleRequest==1,'new reset supersedes waiting reset');
  final c=Controller();final closing=OfficialPlayer();c.plPlayerController.videoPlayerController=closing;
  final abandoned=c.onReset();c.isClosed=true;c._invalidateVideoUrl();c._releaseCurrentOutputFrame();closing.pending.complete();
- check(!await abandoned&&c.videoUrl=='old'&&OfficialPlayer.released.last=='A','close cancels metadata and releases old owner');
+ check(!await abandoned&&c.videoUrl=='old'&&c._acceptedSource=='old-source'&&OfficialPlayer.released.last=='A','close cancels metadata and releases old owner');
  final d=Controller();final other=OfficialPlayer()..windowKey='other';d.plPlayerController.videoPlayerController=other;
  check(await d.onReset()&&other.captures==0,'background page cannot capture another output');
  final count=OfficialPlayer.released.length;d._releaseCurrentOutputFrame();check(count==OfficialPlayer.released.length,'background page cannot release another output');
