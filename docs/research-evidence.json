@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-23T09:25:30+08:00",
+  "as_of": "2026-10-23T10:52:56+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6455,6 +6455,24 @@
       "public_text_sha256": "80f73732537cdad698e12368335de45d275601c243c41de840d7d43d86b3e8e4",
       "redacted": false,
       "text": "# 412 与 357 的转场性能对照\n\n小米14上，两版使用同一UP搜索结果、同一视频与音视频轨道，各预热一次后采集十次进入和十次返回。412的平均绘制耗时低于357，返回窗口的根窗口迟呈减少；进入仍有系统显示迟呈和丢帧，改善并未覆盖每一次呈现。\n\n## 条件与结果\n\n素材为 BV1VPBYBVEhy / CID34986329628，实际1080p30 AVC、48kHz双声道AAC。二十次进入日志中的视频文件均为34986329628-1-30112.m4s，每版均收到十次原生首帧。顺序为412→357，各测200ms转场窗口，无录屏；四次温控状态均为0。轨道与文件核验见actual-track-files.json、matched-performance.json。\n\n|指标|357进入|412进入|357返回|412返回|\n|---|---:|---:|---:|---:|\n|平均raster耗时（ms）|7.41|3.71|8.26|3.79|\n|Flutter生成帧|138|171|195|238|\n|根窗口迟呈/采样帧|27/74|16/107|10/115|0/220|\n|显示迟呈/采样帧|8/146|3/151|0/148|0/208|\n|显示丢弃|11|6|0|0|\n\n生成帧、根窗口提交和显示呈现分别来自Flutter timeline与Perfetto，统计对象不同。各数值按对应窗口解释；生成帧数量和raster耗时均不等于物理屏幕刷新率。两版时钟校准离散分别为104/53ns，trace分析未报告错误。本轮仅覆盖普通入口动画，4K多层返回时的准确定位和连续出画仍需独立证据。\n\n## 安装恢复与资源\n\n完成后恢复412正常APK，设备整包SHA为aa6b8ccdf7a13e5697e9e004defe849093c0a8c4b202bfc25aa9e9e775491091。fresh进程的demux/network运行镜像校验通过。前后四份完整设置SHA一致，11张转场快照图片已释放，详情页状态数归零。采集进程结束、端口转发及临时VM文件清除，手机回到桌面。原始trace、日志和失败检查记录保留于本目录；本轮没有构建或上传。\n"
+    },
+    {
+      "id": "E438",
+      "source_ref": "execution/20261023-expiry412/RESULTS-PARTIAL.md",
+      "source_sha256": "c4c2c399a8b196ee92a4f4b07ef8d81cb2be71f6de8bff9b379eacd7e29bf52b",
+      "title": "长间隔返回时的播放断点保存",
+      "public_text_sha256": "c4c2c399a8b196ee92a4f4b07ef8d81cb2be71f6de8bff9b379eacd7e29bf52b",
+      "redacted": false,
+      "text": "# 长间隔返回时的播放断点保存\n\nE438在小米14上复现了412的长间隔返回位置偏差。A→B→C后将C暂停，退到桌面实际等待1260秒，再逐级返回B、A。视频均可继续播放，画质和地址策略保持，但B重开的目标比离开前原生checkpoint早251毫秒，A早159毫秒。413已加入页面状态保存修复并安装，同样的真实等待后，两次重开位置均与保存断点完全相等。最终呈现性能回归另见E439。\n\n## 旧版实机结果\n\n设备7a2fba65，产品412/228cc0e，官方后端。A为BV1QU6oB7EKj、B为BV1yLBQBmE8q，实际3840×2160 AV1/AAC；C为BV1ct411W78x，实际1920×1080。各CID、音轨参数、完整源策略脱敏指纹和实际尺寸见natural-lease-valid的A/B/C.json。返回时UI进程保持12151，原生进程保持24585。真实后台等待至首次返回1267.29秒，未改时钟、TTL或系统设置。\n\n|返回页面|离开前原生断点|返回请求位置|偏差|\n|---|---:|---:|---:|\n|B|97133ms|96882ms|-251ms|\n|A|159650ms|159491ms|-159ms|\n\n原生OPEN与CHECKPOINT按照媒体token串联，结果见natural-lease-valid-checkpoint-comparison.json。基础脚本的passed只表示身份、播放推进和配置保持，精确断点比较另行判为失败。后台预载样本最多20项；恢复前台后观察到过期项REMOVED及重新ADD/READY，两次返回接管了新准备的内容。后台冻结可能延迟定时回调执行，日志支持的是恢复前台时回收和补缺，不能据此声称休眠中已经按秒完成释放。\n\n两张返回截图已经检查，画面比例和页面内容正常；本轮没有录制完整转场，不能用于逐帧连续性验收。退出后两张快照图片释放、详情状态0，完整设置前后SHA相同（19f5a67f…ff3fd3）。服务器地址还有约两小时有效，故此轮属于本地20分钟保留期失效；服务器签名自然过期仍待验证。\n\n## 根因与修改\n\nVideoDetailPageVState在返回预载回调中读取VideoHttp.recentPlaybackPosition，将精确位置传给预载器，但没有更新页面自己的playedTime。PlayUrlPrefetch的地址及进度记录有20分钟有效期，页面却可继续留在导航栈中。缓存失效后，回调和didPopNext都可能退回页面早先保存的位置。\n\n生产回调测试给出两项反例：已读到123250ms的精确断点，过期后变回旧123000ms；已读到完成态0ms，过期后同样变回123000ms。它们在旧代码失败。提交1d8f763让被覆盖页面记住已经读到的有效checkpoint，再由页面状态提供预载位置，既有TTL和容量保持。尚未取得有效checkpoint的路径继续沿既有页面进度回退，这次没有修改其来源或有效期。\n\n21项生产回调检查通过，包含旧有恢复生命周期、两项过期反例以及页面销毁、重新可见、分P和视频改变后的迟到准备保护。16项Flutter导航/队列测试、返回源与异步网络守卫两组检查及view.dart静态检查通过。原始红灯结果和工具前提失败均保留。\n\n## 候选构建与当前状态\n\n413 profile ARM64构建200.7秒完成，APK SHA256 d1edf9cf08f3a36bd827df28530110478f6481f7aefb800ff137cd1cc86ac166；357-for413回退SHA256 3a85d75914a6af918840b4165894fab220cacb3a722193b4278df57ea2cc905a。签名、完整运行资源、安装整包SHA及新进程运行镜像核验通过。手机现装413，natural-lease413-confirm.py已正常结束，句柄48248退出0；实际等待及返回结果见下节。没有上传。\n\n构建目录、Flutter中间文件及Gradle转换缓存按清单清理约5.34GiB，临时Dart编译产物9.1MiB已删除。根目录约122.84GiB、证据盘约176.65GiB可用。候选、回退、原始资料和有效证据保留。本轮finally已核对完整设置、恢复日志属性、清除端点和转发并回到桌面。\n\n## 工具异常与验证范围\n\n首轮媒体按键未使C暂停，在进入等待前失败；原记录保留，后使用已经验证的真实UI按钮完成前提。独立后台VM读取因连接在响应头完成前关闭而失败，未切回前台干扰等待，日志已移除端点。首次分析脚本缺package_config，指定已有环境后编译通过；初次清理辅助检查遇空forward行，修正后确认没有残留转发。这些均未计作产品失败或有效过期试次。\n\n当前完整目标仍包含4K准确恢复等待、剩余短出帧间隔、服务器签名自然过期及缺数据入口。413的这一补丁只处理页面已经消费过的断点保存，长间隔实机验证已完成，影响范围的呈现性能对照正在E439执行。\n\n413首次预备运行同样未确认暂停，句柄63820已exit1，尚未进入过期等待。补充轻量只读控件状态与最多三次确认点击后，另目录natural-lease413-confirm运行，原记录保持；没有据此修改产品。\n\n## 413真实过期返回结果\n\n413在同一手机、相同A/B/C视频顺序下，暂停C后退桌面，后台等待至首次返回1267.263秒。UI进程24844和原生进程500保持；恢复C后仍暂停，返回B/A均使用OfficialPlayer、实际4K AV1/AAC，画质与源策略一致，后续进度继续推进。\n\n|返回页面|离开前原生断点|返回请求位置|偏差|缓存路径|\n|---|---:|---:|---:|---|\n|B|134571ms|134571ms|0ms|接管内存预载任务|\n|A|159312ms|159312ms|0ms|重建媒体对象，恢复磁盘缓存索引|\n\nA的OPEN记录retained=false仅指没有接管NativeMedia任务。此前相同key在租约过期后有STORED，重新准备多次返回DISK；重开使用同一media cache目录，两条流各有index_restore=1。因此该样本覆盖了内存接管和磁盘缓存恢复两种返回路径。现有日志没有逐字节命中率，不能据此推算全部数据都来自磁盘。证据为native.log及disk-return-A-evidence.txt。\n\n后台READY记录最多22项，未超过30项池容量。退出后两张导航快照均释放，详情状态数为0；完整设置前后SHA相同，私有设置快照及VM端点已删除，日志属性与转发恢复。两张返回截图已人工检查，视频比例和页面内容正常。此次未录完整转场，动画连续性沿既有412证据及E439性能对照分别报告。\n\n本轮只验证本地20分钟保留期，不含服务器签名自然过期、进程被系统回收或其他机型。当前修复由生产反例和这一真实长间隔返回共同支持；4K定位等待与剩余短间隔仍属于原目标缺口。\n"
+    },
+    {
+      "id": "E439",
+      "source_ref": "execution/20261023-performance413/RESULTS.md",
+      "source_sha256": "38afec3e323bac66049c65a38777279eb6ed3edd8727ebed69c677b571b512f6",
+      "title": "413 与 357 的转场性能对照",
+      "public_text_sha256": "38afec3e323bac66049c65a38777279eb6ed3edd8727ebed69c677b571b512f6",
+      "redacted": false,
+      "text": "# 413 与 357 的转场性能对照\n\n413在小米14上完成同条件各十次进入、十次返回，平均绘制耗时低于357，返回窗口迟呈和显示丢弃较少。进入窗口的显示丢弃为10次，357为9次，保留这一反例。413本次产品修改仅保存页面已消费的播放断点，既有动画方案和音视频同步策略保持。\n\n## 对照条件与结果\n\n素材为BV1VPBYBVEhy / CID34986329628，实际1080p30 AVC、48kHz双声道AAC；二十次进入使用同一个34986329628-1-30112.m4s文件，每版收到十次原生首帧。顺序413→357，各预热一次，再采十次进入和十次返回，按200ms窗口统计，无录屏。四次温控状态均为0。\n\n|指标|357进入|413进入|357返回|413返回|\n|---|---:|---:|---:|---:|\n|平均raster耗时（ms）|7.35|3.93|8.50|4.00|\n|Flutter生成帧|142|162|200|238|\n|根窗口迟呈/采样帧|22/82|23/93|8/134|1/214|\n|显示迟呈/采样帧|9/150|2/132|0/149|0/202|\n|显示丢弃|9|10|2|0|\n\n两版时钟校准离散分别为104/52ns，trace分析无错误。Flutter生成、raster绘制、根窗口提交与显示呈现的统计对象各不相同；各项只解释对应窗口，物理屏幕帧率仍未测量。本轮采用普通1080p入口，4K断点准确恢复的等待与连续输出另外跟踪。相较上一轮412数据，进入与返回绘制耗时均有小幅变化，但两轮没有交错配对，无法将跨轮差异归因于页面断点补丁。\n\n## 安装恢复与资源\n\n正常413APK已恢复，完整SHA256为d1edf9cf08f3a36bd827df28530110478f6481f7aefb800ff137cd1cc86ac166。新原生进程13537的demux/network运行镜像校验通过。四份完整设置SHA相同；11张导航快照均释放，详情状态归零。finally恢复正常包后回桌面，录制进程、端口转发和临时VM端点清除，日志属性恢复。357-for413同签名回退产物保留。\n\n原始trace与日志位于本目录。E438长间隔返回已验证两次精确断点，B接管内存任务、A恢复磁盘索引。413为本地可测试候选，云盘保持用户上次要求的412，本轮没有上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -6497,12 +6515,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E436/E437",
-    "version": 412,
-    "source_commit": "228cc0e",
-    "normal_apk_sha256": "aa6b8ccdf7a13e5697e9e004defe849093c0a8c4b202bfc25aa9e9e775491091",
-    "status": "412 installed and previously uploaded on explicit request; full goal active. E436 boundary/visual checks and E437 matched performance complete; no build or upload this stage.",
-    "scope": "E435 five complete nested rounds and rapid30; E436 8340 recorded frames coarse-reviewed including3 paused returns and1.5/2/1x returns. Two content doubts matched same-track source.4K retained-frame wait and brief gaps remain; natural expiry/missing-data cases untested.",
+    "evidence": "E438/E439",
+    "version": 413,
+    "source_commit": "1d8f763",
+    "normal_apk_sha256": "d1edf9cf08f3a36bd827df28530110478f6481f7aefb800ff137cd1cc86ac166",
+    "status": "413 installed and verified locally; full goal active. E438 exact checkpoint expiry test and E439 matched presentation complete. Cloud remains412; no upload.",
+    "scope": "413 increment: real1267.263s background then two exact checkpoint returns,21 callback and16 Flutter cases. E435/E436 nested/rapid/visual evidence retains412 version scope. Server signature expiry,4K return wait/brief gaps and missing data remain.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
@@ -6511,8 +6529,8 @@
     "next": "Investigate4K long-GOP accurate resume and output recovery using official implementation; preserve natural-expiry and missing-data gaps.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
-    "installed_code_version": 412,
-    "installed_manifest_version_code": 412,
+    "installed_code_version": 413,
+    "installed_manifest_version_code": 413,
     "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK.",
     "search_preview": "E382:390; 514ded4; three native READY/DETACHED playback rounds,19 sheets600 frames reviewed; vertical/horizontal priority updates; three rapid returns and subsequent playback; 7 image snapshots released. Multi-part resume and A/B return stutter remain pending.",
     "multipart_resume": "E383:9b15378; 391 three same-page P1/P2/default-reentry rounds and explicit P1/time passed. History root reentry uses P2 position96350ms and background task182 READY/DETACHED, actual AV1/AAC44.1k speaker. In-process20min history; restart/server history and nested-return stutter remain pending.",
@@ -6892,6 +6910,125 @@
       "limit": "200ms calibrated windows; return improvement consistent, entry lateness mixed. Reported bitrate differs in one baseline instance despite same media file; cause unknown. Physical FPS separate."
     },
     "final_performance_comparison": {
+      "evidence": "E439",
+      "candidate": 413,
+      "baseline": 357,
+      "rounds_each_direction": 10,
+      "rows": [
+        {
+          "version": 357,
+          "direction": "enter",
+          "generatedFrames": 142,
+          "rasterMeanMs": 7.348421383647798,
+          "rasterSamples": 159,
+          "rootFrames": 82,
+          "rootLate": 22,
+          "displayFrames": 150,
+          "displayLate": 9,
+          "displayDropped": 9,
+          "clockOffsetNs": 3252709165182,
+          "clockSpreadNs": 104,
+          "traceErrors": [],
+          "actualTracks": [
+            "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+            "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+          ],
+          "nativeFirstFrames": 10
+        },
+        {
+          "version": 357,
+          "direction": "return",
+          "generatedFrames": 200,
+          "rasterMeanMs": 8.503287804878049,
+          "rasterSamples": 205,
+          "rootFrames": 134,
+          "rootLate": 8,
+          "displayFrames": 149,
+          "displayLate": 0,
+          "displayDropped": 2,
+          "clockOffsetNs": 3252709165182,
+          "clockSpreadNs": 104,
+          "traceErrors": [],
+          "actualTracks": [
+            "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+            "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+          ],
+          "nativeFirstFrames": 10
+        },
+        {
+          "version": 413,
+          "direction": "enter",
+          "generatedFrames": 162,
+          "rasterMeanMs": 3.928722513089005,
+          "rasterSamples": 191,
+          "rootFrames": 93,
+          "rootLate": 23,
+          "displayFrames": 132,
+          "displayLate": 2,
+          "displayDropped": 10,
+          "clockOffsetNs": 3252709165286,
+          "clockSpreadNs": 52,
+          "traceErrors": [],
+          "actualTracks": [
+            "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+            "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+          ],
+          "nativeFirstFrames": 10
+        },
+        {
+          "version": 413,
+          "direction": "return",
+          "generatedFrames": 238,
+          "rasterMeanMs": 3.99627731092437,
+          "rasterSamples": 238,
+          "rootFrames": 214,
+          "rootLate": 1,
+          "displayFrames": 202,
+          "displayLate": 0,
+          "displayDropped": 0,
+          "clockOffsetNs": 3252709165286,
+          "clockSpreadNs": 52,
+          "traceErrors": [],
+          "actualTracks": [
+            "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+            "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+          ],
+          "nativeFirstFrames": 10
+        }
+      ],
+      "limit": "Same1080p AVC/AAC file;413 then357;ten calibrated200ms windows. Entry displayed drops10 vs9 opposing result retained;physical FPS unmeasured. All settings equal;thermal0."
+    },
+    "latest_dispatch_validation": "E422:diagnostic405 only; three nested rounds/six returns. Preload notification wait0.196–9.203ms; callback handling23–58ms; previous346ms tail not reproduced. Command labels unusable after Message recycle; retained error. Normal405 restored by APK SHA; six images released/0 detail,settings equal. No behavior change or upload.",
+    "latest_preload_handoff_validation": "E423:406/a2dc0c6 interrupts unrelated ADDING without consumers before detach; READY retained. Local+stalledHTTP two runs each: blocked mean2445.907ms, cancel10.966ms; actual target seek/output passed. Product five nested/10returns/25states and rapid30 passed; 4491+2198 frames coarse overview reviewed, return waits remain634–1770ms. Snapshot images10+31 released/0 detail; settings kept. E424 final performance complete.",
+    "latest_output_handoff_validation": "E435:412/228cc0e defers frame-listener removal until surface/release;16 local30fps ABBA samples show remove4/8 gaps>60ms vs keep0/8(max38.16ms). Early video EOF fallback also covered;15 native lifecycle cases+5 prior groups pass. Five complete nested rounds/10 resumed returns plus rapid30 passed;actual4K still3 gaps46–57ms. Original fifth round stopped on legitimate completed-to-paused return and is preserved. Full video review pending;31 images released/0 detail,settings preserved,5.4GiB cleaned,installed identity and runtime verified,no upload. E436: full reviewed windows and pause/rate boundaries now documented; E437 final matched performance complete.",
+    "latest_position_output_validation": "E430:8 offscreen tests; actual paused-prepare order in4 cases returned target then reverted to audio anchor. First position>=target precedes continuous frame callback225–247ms; rejected as single handoff condition.410 unchanged.",
+    "latest_frame_clock_experiment": "E433:410 assets/local4K60 AV1/AAC,4 playback+2 paused observations then4 playback+2 paused frame/clock-gated GL notifications. All12 released;4 playback handoffs225–258ms after accurate seek,matchedImage delta0.24–1.27ms,next10 max20.8–23.5ms. Two paused handoffs18.5/43.8ms. Product unchanged; lifecycle/DASH/HDR integration pending.",
+    "latest_boundary_validation": "E436:3 paused A/B/A rounds,position deltas13/0/0ms,paused state stable;1.5/2/1x actual rate and playback passed.3+3 images released/0 detail;settings equal. Failed initial VM endpoint read retained as tool failure.",
+    "final_performance_comparison_410_historical": {
+      "evidence": "E432",
+      "candidate": 410,
+      "baseline": 357,
+      "rounds_each_direction": 10,
+      "entry_raster_ms_baseline_candidate": [
+        7.078882352941177,
+        3.8306974358974357
+      ],
+      "return_raster_ms_baseline_candidate": [
+        9.380516483516484,
+        3.929804347826087
+      ],
+      "return_display_late_baseline_candidate": [
+        8,
+        8
+      ],
+      "return_display_dropped_baseline_candidate": [
+        1,
+        0
+      ],
+      "limit": "200ms calibrated windows, same1080p AVC/AAC file, four settings snapshots equal. Entry display lateness5→6 opposing result retained; physical FPS unmeasured;4K continuous output separate."
+    },
+    "latest_expiry_validation": "E438:413/1d8f763 retains consumed page checkpoints;21 production callback cases+16 Flutter navigation/queue cases,two guards and static analysis pass.412 baseline after1267.294s missed saved checkpoint by-251/-159ms;413 after1267.263s exact134571/159312ms. B memory takeover,A disk index restored twice;maxREADY22,two images released/0 detail,full settings equal. URLs still valid;not server signature expiry. E439 final performance complete.",
+    "final_performance_comparison_412_historical": {
       "evidence": "E437",
       "candidate": 412,
       "baseline": 357,
@@ -6931,35 +7068,6 @@
         0
       ],
       "limit": "Matched1080p AVC/AAC file;412 then357;10 calibrated200ms windows each direction. Four settings snapshots equal,thermal0. Physical FPS and4K sustained output separate."
-    },
-    "latest_dispatch_validation": "E422:diagnostic405 only; three nested rounds/six returns. Preload notification wait0.196–9.203ms; callback handling23–58ms; previous346ms tail not reproduced. Command labels unusable after Message recycle; retained error. Normal405 restored by APK SHA; six images released/0 detail,settings equal. No behavior change or upload.",
-    "latest_preload_handoff_validation": "E423:406/a2dc0c6 interrupts unrelated ADDING without consumers before detach; READY retained. Local+stalledHTTP two runs each: blocked mean2445.907ms, cancel10.966ms; actual target seek/output passed. Product five nested/10returns/25states and rapid30 passed; 4491+2198 frames coarse overview reviewed, return waits remain634–1770ms. Snapshot images10+31 released/0 detail; settings kept. E424 final performance complete.",
-    "latest_output_handoff_validation": "E435:412/228cc0e defers frame-listener removal until surface/release;16 local30fps ABBA samples show remove4/8 gaps>60ms vs keep0/8(max38.16ms). Early video EOF fallback also covered;15 native lifecycle cases+5 prior groups pass. Five complete nested rounds/10 resumed returns plus rapid30 passed;actual4K still3 gaps46–57ms. Original fifth round stopped on legitimate completed-to-paused return and is preserved. Full video review pending;31 images released/0 detail,settings preserved,5.4GiB cleaned,installed identity and runtime verified,no upload. E436: full reviewed windows and pause/rate boundaries now documented; E437 final matched performance complete.",
-    "latest_position_output_validation": "E430:8 offscreen tests; actual paused-prepare order in4 cases returned target then reverted to audio anchor. First position>=target precedes continuous frame callback225–247ms; rejected as single handoff condition.410 unchanged.",
-    "latest_frame_clock_experiment": "E433:410 assets/local4K60 AV1/AAC,4 playback+2 paused observations then4 playback+2 paused frame/clock-gated GL notifications. All12 released;4 playback handoffs225–258ms after accurate seek,matchedImage delta0.24–1.27ms,next10 max20.8–23.5ms. Two paused handoffs18.5/43.8ms. Product unchanged; lifecycle/DASH/HDR integration pending.",
-    "latest_boundary_validation": "E436:3 paused A/B/A rounds,position deltas13/0/0ms,paused state stable;1.5/2/1x actual rate and playback passed.3+3 images released/0 detail;settings equal. Failed initial VM endpoint read retained as tool failure.",
-    "final_performance_comparison_410_historical": {
-      "evidence": "E432",
-      "candidate": 410,
-      "baseline": 357,
-      "rounds_each_direction": 10,
-      "entry_raster_ms_baseline_candidate": [
-        7.078882352941177,
-        3.8306974358974357
-      ],
-      "return_raster_ms_baseline_candidate": [
-        9.380516483516484,
-        3.929804347826087
-      ],
-      "return_display_late_baseline_candidate": [
-        8,
-        8
-      ],
-      "return_display_dropped_baseline_candidate": [
-        1,
-        0
-      ],
-      "limit": "200ms calibrated windows, same1080p AVC/AAC file, four settings snapshots equal. Entry display lateness5→6 opposing result retained; physical FPS unmeasured;4K continuous output separate."
     }
   }
 }
