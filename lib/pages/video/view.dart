@@ -1385,6 +1385,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             ? const SizedBox.shrink()
             : PLVideoPlayer(
                 key: ValueKey(controller.backendRevision.value),
+                showLoadingIndicator: isShowing,
                 maxWidth: width,
                 maxHeight: height,
                 plPlayerController: controller,
