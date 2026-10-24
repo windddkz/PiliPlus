@@ -211,5 +211,9 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         if (level >= TRIM_MEMORY_RUNNING_LOW) clear();
     }
     @Override public void onLowMemory() { clear(); }
-    @Override public void onConfigurationChanged(Configuration configuration) { clear(); }
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        // Cached media pixels remain useful after rotation; only in-flight window copies expire.
+        if (cancelCapture != null) cancelCapture.run();
+        for (Window window : windows) window.captureGeneration++;
+    }
 }

@@ -31,7 +31,7 @@ public final class OfficialPlayerPlugin
     private String sourceWindowKey;
     private long frameLoad;
     private boolean frameRendered;
-    private int frameRenderedSurfaceGeneration = -1;
+    private int frameReadySurfaceGeneration = -1;
     private boolean matchingFrameWindow(String key) {
         return key == null || (frameWindow != null && key.equals(frameWindow.key));
     }
@@ -404,12 +404,12 @@ public final class OfficialPlayerPlugin
             int captureSurfaceGeneration = surfaceGeneration;
             OfficialVideoFrames.trace("retain key=" + key + " session=" + session + " load=" + load
                     + " activeLoad=" + frameLoad + " rendered=" + frameRendered
-                    + " surface=" + surfaceGeneration + " renderedSurface=" + frameRenderedSurfaceGeneration
+                    + " surface=" + surfaceGeneration + " readySurface=" + frameReadySurfaceGeneration
                     + " matches=" + Objects.equals(frameKey, key));
             videoFrames.capture(frameWindow, key,
                     () -> !closing && session == captureSession && frameRendered
                             && surfaceGeneration == captureSurfaceGeneration
-                            && frameRenderedSurfaceGeneration == captureSurfaceGeneration
+                            && frameReadySurfaceGeneration == captureSurfaceGeneration
                             && frameLoad == load && Objects.equals(frameKey, key),
                     () -> result.success(null));
             return;
@@ -462,7 +462,7 @@ public final class OfficialPlayerPlugin
                     data.putBoolean("preserveOutput", frameRendered
                             && nextWindowKey.equals(sourceWindowKey)
                             && matchingFrameWindow(frameKey)
-                            && frameRenderedSurfaceGeneration == surfaceGeneration);
+                            && frameReadySurfaceGeneration == surfaceGeneration);
                     frameWindow.retarget(nextFrameKey);
                 }
                 sourceWindowKey = nextWindowKey;
@@ -780,6 +780,10 @@ public final class OfficialPlayerPlugin
                             || data.getInt("surfaceGeneration", -1) != surfaceGeneration
                             || surface == null || !surface.isValid() || !matchingFrameWindow(frameKey))
                         return true;
+                    // HDR keeps its decoded buffer across UI windows; geometry is not a new frame.
+                    if (transformChanged && frameRendered && frameSurface != null
+                            && frameSurface.isValid() && frameTransform != null)
+                        frameReadySurfaceGeneration = surfaceGeneration;
                     if (frameWindow != null) {
                         frameWindow.setCaptureSurface(frameSurface, frameTransform);
                         frameSurface = null;
@@ -787,7 +791,7 @@ public final class OfficialPlayerPlugin
                     }
                     if (transformChanged) return true;
                     frameRendered = true;
-                    frameRenderedSurfaceGeneration = surfaceGeneration;
+                    frameReadySurfaceGeneration = surfaceGeneration;
                 }
                 if ("preparation_stage".equals(data.getString("event")))
                     lastStage = data.getString("stage", "unknown");
@@ -882,7 +886,7 @@ public final class OfficialPlayerPlugin
         sourceWindowKey = null;
         frameLoad = 0;
         frameRendered = false;
-        frameRenderedSurfaceGeneration = -1;
+        frameReadySurfaceGeneration = -1;
         frameWindow = null;
         hostView = null;
         surface = null;

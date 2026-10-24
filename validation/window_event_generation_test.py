@@ -39,7 +39,7 @@ public class Check {
  }
  static class Result {void success(Object value){}}
  static class Plugin {
-  int surfaceGeneration=1,frameRenderedSurfaceGeneration=-1;boolean frameRendered;
+  int surfaceGeneration=1,frameReadySurfaceGeneration=-1;boolean frameRendered;
   long frameLoad=7,session=1;boolean closing;String frameKey="A",lastStage;
   Number number(Call call,String key,int fallback){return call.argument(key);}
   Surface surface=new Surface();HostView hostView=new HostView();Window frameWindow=new Window();Frames videoFrames=new Frames();
@@ -73,7 +73,7 @@ public class Check {
    Bundle late=new Bundle(n.event);p.surfaceGeneration++;p.frameRendered=false;p.forwarded.clear();p.frameWindow=new Window();
    p.receiveEvent(late);check(p.frameWindow.reveals==0&&p.forwarded.isEmpty()&&!p.frameRendered,"Old window event revealed replacement window");
    n.outputWindow(p.windowData(p.surface));n.emit("first_video_frame");p.receiveEvent(n.event);
-   check(p.frameWindow.reveals==1&&p.frameRenderedSurfaceGeneration==p.surfaceGeneration,"Replacement window not delivered");
+   check(p.frameWindow.reveals==1&&p.frameReadySurfaceGeneration==p.surfaceGeneration,"Replacement window not delivered");
    p.retain(new Call(),new Result());check(p.videoFrames.captureGuard.getAsBoolean(),"Current capture rejected");
    p.surfaceGeneration++;check(!p.videoFrames.captureGuard.getAsBoolean(),"Capture accepted replacement surface before first frame");
    n.outputWindow(p.windowData(p.surface));n.emit("first_video_frame");p.receiveEvent(n.event);
@@ -97,6 +97,15 @@ public class Check {
   n.hdrSurface=new Hdr();n.hdrSurface.frameTransform=new float[]{1,-1,0,1};n.emit("frame_transform");
   p.frameRendered=false;p.receiveEvent(new Bundle(n.event));
   check(p.frameWindow.transform[1]==-1&&p.frameWindow.reveals==1&&!p.frameRendered&&p.forwarded.size()==1,"Transform update revealed unrendered window or leaked into Dart");
+  // A paused HDR decoder keeps its buffer when only the UI window is replaced.
+  p.frameRendered=true;p.surfaceGeneration++;n.outputWindow(p.windowData(p.surface));
+  n.hdrSurface=new Hdr();n.hdrSurface.frameTransform=new float[]{1,-1,0,1};n.emit("frame_transform");p.receiveEvent(new Bundle(n.event));
+  p.retain(new Call(),new Result());
+  check(p.videoFrames.captureGuard.getAsBoolean(),"Reattached HDR window rejected its already rendered decoder buffer");
+  check(p.frameWindow.reveals==1&&p.forwarded.size()==1,"HDR geometry update manufactured a first-frame event");
+  p.frameRendered=false;n.hdrSurface=new Hdr();n.hdrSurface.frameTransform=new float[]{1,-1,0,1};n.emit("frame_transform");p.receiveEvent(new Bundle(n.event));p.retain(new Call(),new Result());
+  check(!p.videoFrames.captureGuard.getAsBoolean(),"HDR transform accepted before a real first frame");
+  p.frameRendered=true;
   Surface wrongLoad=new Surface();Bundle wrong=new Bundle(n.event);wrong.putLong("load",6);wrong.putParcelable("frameSurface",wrongLoad);p.receiveEvent(wrong);
   check(!wrongLoad.valid&&p.frameWindow.transform[1]==-1,"Old load transform accepted or leaked");
   Surface stale=new Surface();Bundle late=new Bundle(n.event);late.putParcelable("frameSurface",stale);p.surfaceGeneration++;

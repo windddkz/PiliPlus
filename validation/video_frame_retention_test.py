@@ -70,7 +70,13 @@ f.release("A");check(shown(returning),"old media release cannot remove new owner
 returning.retarget("C");check(shown(returning),"rapid second switch keeps pending still");
 f.release("C");check(!shown(returning),"new media failure releases retained pixels");
 returning.retarget("A");f.capture(returning,"A",()->true,()->{});
-var trim=f.new Window(c,5,"A","page-A");check(shown(trim),"cached A exists");f.onTrimMemory(10);check(!shown(trim),"memory pressure clears frame");
+var trim=f.new Window(c,5,"A","page-A");check(shown(trim),"cached A exists");
+f.onConfigurationChanged(new android.content.res.Configuration());
+check(shown(trim)&&shown(f.new Window(c,6,"A","rotated-A")),"rotation discarded retained media pixels");
+var beforeRotation=image(trim);PixelCopy.delayed=true;f.capture(trim,"A",()->true,()->{});
+f.onConfigurationChanged(new android.content.res.Configuration());PixelCopy.pending.done(0);
+check(PixelCopy.bitmap.recycled&&image(trim)==beforeRotation,"old-size capture survived rotation");PixelCopy.delayed=false;
+f.onTrimMemory(10);check(!shown(trim),"memory pressure clears frame");
 PixelCopy.delayed=true;f.capture(trim,"A",()->true,()->done[0]++);h.advance(51);PixelCopy.pending.done(0);
 check(done[0]==2&&PixelCopy.bitmap.recycled&&!shown(trim),"late copy cannot revive expired capture");PixelCopy.delayed=false;
 PixelCopy.delayed=true;f.capture(trim,"A",()->true,()->done[0]++);trim.retarget("D");PixelCopy.pending.done(0);
