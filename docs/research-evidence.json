@@ -6821,6 +6821,16 @@
       "public_text_sha256": "f51f6ec66866734a40f63524e6aa5aae7de18701e389f268c98cb09a4c10361c",
       "redacted": false,
       "text": "# 435 镜像返回与暂停图像交接\n\n左右、上下镜像各一次HDR暂停返回的功能检查通过：返回方向正确，暂停状态保持，原生准确定位与请求分别相差3和19毫秒，取消镜像后可正常继续播放。视觉检查发现一处剩余问题：左右镜像返回后取消镜像，媒体时间保持567.200秒，人物内容却随方向变化发生了切换。该样本作为失败保留，镜像取消的暂停画面连续性尚未完成。\n\n## 样本与检查结果\n\n小米14、普通435，产品149ba9fa86d7dff7259c8e4d0d6ec0c739ee651a。安装包SHA256为89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868。A为ep3854819/BV1JLpY6DEWU，实际OfficialPlayer、HDR125 HEVC25fps/AAC；B为BV1QU6oB7EKj。真实菜单切换镜像、系统返回及真实播放按钮，状态通过只读VM核验。\n\n左右镜像请求567197ms，返回567200ms，取消镜像仍为567200ms，继续播放推进至571681ms。上下镜像请求590541ms，返回590560ms，取消镜像仍为590560ms，继续播放推进至594908ms。两次准确seek均未超时。18张联系表、1770个录制帧全部审阅，范围从返回之前至取消镜像、恢复播放及录屏结束；返回本身未见明显拉伸、错误页面残留或整块空黑，加载提示仍在。新B深链开片的黑色加载属于独立条件。\n\n## 暂停镜像的内容变化\n\n将返回稳定截图仅做空间镜像，得到“只改变方向”的预期图，再与取消镜像后的实际截图并列。左右镜像样本中人物的位置和姿态明显不同，差异超出了翻转；同一视频区RGB均值绝对差34.47，相关系数0.266。上下镜像样本差异较小，均值绝对差5.42、相关系数0.891。数值会受截图转换和字幕影响，判断主要依据原尺寸人物内容与暂停时间共同核对，见unmirror-content.jpg和content-check.json。\n\n调用链解释了露出不同画面的时机：OfficialPlayerPlugin收到mirror命令即将allowPausedFrame置为false，随后frame_transform事件调用frameWindow.advance，撤下保留的暂停图像。底层准确恢复预览与离开前图像可能不同，这与E474的暂停位置和显示帧分离相容。当前运行日志确认取消镜像后收到匹配的transform事件；尚未匹配该场景的每个原始媒体帧，不能将人物位移换算成固定时间偏差。\n\n修复应让纯几何变换更新当前保留图像，同时保持继续播放、seek、换源和错误处理的释放行为。直接删除allowPausedFrame赋值还不完整：保留图像使用采集时的变换信息，SDR与HDR缓存的像素表示也不同，需要一起检查。此次没有修改产品代码、音频时钟或媒体位置。\n\n## 收尾与后续范围\n\n两轮镜像、持久设置和日志属性均已恢复，手机暂停后返回桌面；录屏和日志进程结束，无forward/reverse。本轮私有设置文件、设备临时录像和VM端点已清理，安装SHA再次一致。根分区121.29GiB、数据盘152.12GiB可用。没有构建缓存或云盘上传。\n\nE479三比例暂停旋转返回、E478五轮普通多层导航以及E477最终候选呈现对照保持原验证范围。下一步处理本轮镜像暂停的图像变化，再按改动范围补验快速取消和最终覆盖；缺账号数据入口、其他机型及物理HDR输出继续保留未测状态。\n\n证据：mirror-X和mirror-Y中的events.json、before/returned/unmirrored-return/resumed.json、position-proof.json、source.json、native.log、transitions.mp4、截图、cleanup.json；review-manifest.json、review-status.json、content-check.json与最终cleanup.json。\n"
+    },
+    {
+      "id": "E481",
+      "source_ref": "execution/20261024-paused-mirror435/RESULTS.md",
+      "source_sha256": "cc4401b4031a62ad20e5d4381aaa7e666216ee64544c41e2f62f35a9fe35e8ac",
+      "source_bytes": 4677,
+      "title": "436 暂停留帧的镜像变换",
+      "public_text_sha256": "cc4401b4031a62ad20e5d4381aaa7e666216ee64544c41e2f62f35a9fe35e8ac",
+      "redacted": false,
+      "text": "# 436 暂停留帧的镜像变换\n\n436修复了暂停返回后取消镜像时的内容跳变。在小米14上，HDR和普通视频分别完成左右、上下镜像四轮检查：返回保持暂停，取消镜像只改变同一画面的方向，继续播放后位置正常推进。HDR两个返回窗口的1756个录制帧已全部审阅，普通视频本轮核对状态和关键截图，完整录像保留待审。\n\n## 原因与实现\n\nE480的435反例中，镜像命令将allowPausedFrame置为false，随后frame_transform撤下缓存图像，露出重建解码器的另一预览帧。暂停媒体时间仍是567.200秒，人物姿态却变化。官方9.14的IJKPlayerExternalRender.scale/translate仅更新渲染矩阵并通知绘制；此次修复沿用该思路，在现有留帧层处理纯几何变化。\n\nOfficialVideo接收控制器已确认的镜像方向，将符号加入现有frameLayout的两个缩放值。通道仍检查长度、有限值、非零缩放和范围。HDR缓存保存原始像素，按当前绝对方向重绘；SDR缓存已经包含采集时的镜像，记录原方向后只施加方向差。布局改变会使在途截图失效。镜像保持暂停图像；播放、定位、换源和释放沿用原来的画面更新路径。缓存仍最多五张图像，音视频预载池容量和音频链路保持原实现。\n\n## 验证范围\n\n构建前，新增的两个生产类反例在旧代码失败；修复后六组Java生产类、事件和生命周期检查通过，包含SDR/HDR、API33回退、重复暂停返回、迟到截图及释放。两项Flutter界面测试通过，镜像变化保留同一个PlatformView；两份相关Dart生产文件静态分析通过。变更共八份文件，源码与构建冻结输入逐一核验一致。\n\n真机为已授权小米14，普通profile ARM64候选436，实际后端OfficialPlayer。HDR素材为ep3854819/BV1JLpY6DEWU，125档HEVC25fps/AAC；普通素材为BV1VPBYBVEhy，112档AVC/AAC。另一页B为BV1QU6oB7EKj。所有镜像、返回、播放操作均由真实触控完成，VM只读状态。\n\n|场景|准确定位差|返回及取消镜像位置|继续播放位置|空间翻转后截图RGB均值绝对差|\n|---|---:|---:|---:|---:|\n|HDR左右|8ms|613440ms|617780ms|0.2502|\n|HDR上下|8ms|636840ms|641411ms|0.0921|\n|普通视频左右|19ms|605901ms|610383ms|0.00068|\n|普通视频上下|5ms|630701ms|635145ms|0.00140|\n\n四次原生准确seek均未超时。图像比较先按完整播放矩形翻转，再剔除边缘控制区；原尺寸并列图显示人物、场景和字幕属于同一画面。RGB统计用于辅助判断软件截图内容，物理HDR亮度和色彩仍沿用原测量边界。HDR共18张联系表、1756个录制帧覆盖返回前至取消镜像、继续播放和录屏结束，未见明显非预期拉伸、错误页残留或整块空黑；加载提示与新B深链开片等待仍在。\n\n普通视频首轮因套用番剧菜单坐标没有点中镜像按钮而退出，设置已恢复。随后读取普通视频真实菜单布局，按“左右翻转/上下翻转”按钮边界点击，两轮通过。原失败和菜单取证保留在sdr-X、sdr-menu，作为输入工具故障记录。\n\n## 产物与收尾\n\nAPK为artifacts/piliplus-mirror436-20261024/piliplus-mirror436-arm64.apk，SHA256 e23208cad1264a0f897d6a5be0bee28aad7165dd0dc9f3ab3596250189b9d72f。包名com.example.piliplus.audio.dev，签名与435一致，14份官方运行资产逐字节同435。实际安装整包SHA一致，全设置比较通过。435-for436和357-for436回退产物已验签并确认仅Manifest版本变化，沿用既有同签名覆盖机制。\n\n所有测试恢复镜像、设置和日志属性，手机暂停后返回桌面；录屏、日志进程及端口转发已结束，私有设置快照和VM端点已清。已删除build481-apk及四个软链接，共2393541897字节；源码、证据、交付和回退包保留。\n\n按用户本轮要求，435上传到webdav:quark/W/piliplus-retry435-arm64.apk，完整远端读回SHA一致，中转文件已清，回执见execution/20261024-upload435/receipt.json。436尚未上传。原goal继续：当前版快速取消和最终覆盖复核待补；E477/435呈现对照、E478五轮多层、E479三比例旋转保留各自版本范围，其他机型、缺账号数据入口及物理输出仍按未测记录。\n\n证据：PLAN.md、before-retention.log、before-hdr.log、local-checks.json、flutter-tests.log、analyze.log、source436.json、source436-committed-verification.json、apk436-identity.json、installed436.json、restore*-identity.json、summary.json、mirror-X/Y、sdr-v2-X/Y、hdr-review-status.json、build-cleanup.json及cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -6863,18 +6873,18 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E463/E465–E480",
-    "version": 435,
-    "source_commit": "149ba9fa86d7dff7259c8e4d0d6ec0c739ee651a",
-    "normal_apk_sha256": "89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868",
-    "status": "435 installed; representative paired test complete; full goal active; uploaded stable remains420.",
+    "evidence": "E463/E465–E481",
+    "version": 436,
+    "source_commit": "ad6e1b8a25a0569a27e846643eadaea39ec2b95c",
+    "normal_apk_sha256": "e23208cad1264a0f897d6a5be0bee28aad7165dd0dc9f3ab3596250189b9d72f",
+    "status": "436 installed, paused mirror checks passed; full goal active; user-requested435 upload verified.",
     "scope": "E475/E476 paused-image handoff/resource retry; E477 paired357/435 ten enter/return each; E478 ordinary nested five rounds25 states,10 exact checkpoint/open pairs,20 windows106 sheets12021 frame appearances reviewed. Geometry/HDR boundaries retain their tested-version scope. E479 three fit/rotation paused HDR returns reviewed (25 sheets2435 recorded frames), native resume differences1/3/3ms.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Fix paused-image content change on unmirror, with SDR/HDR geometry and play/seek lifetime checks; then affected rapid cancellation and final coverage audit. Retained-frame waiting and hardware/data limitations remain.",
+    "next": "Review SDR recordings and affected rapid cancellation, then final coverage audit; preserve earlier-version performance and boundary scopes.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
     "installed_code_version": 435,
@@ -8267,7 +8277,16 @@
       ],
       "functional": "Passed directions, paused return, resume, settings restoration.",
       "visualFailure": "X unmirror changes displayed content beyond reflection while position remains567200ms; plugin clears retained pause image on geometry event.",
-      "productFixPending": true
+      "productFixPending": false,
+      "fixedIn": "E481/436"
+    },
+    "mirror436": {
+      "evidence": "E481",
+      "cases": 4,
+      "hdrRecordedFramesReviewed": 1756,
+      "sdrKeyScreenshotsReviewed": true,
+      "sdrFullRecordingReviewPending": true,
+      "settingsRestored": true
     }
   }
 }
