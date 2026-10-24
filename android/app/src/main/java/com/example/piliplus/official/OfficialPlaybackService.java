@@ -68,8 +68,9 @@ public class OfficialPlaybackService extends Service {
         thread.start();
         worker = new Handler(thread.getLooper());
         runtime = new OfficialRuntime(
-                runtimeContext(), worker, event -> send(EVENT, 0, event), mediaCacheBudget());
+                runtimeContext(), worker, event -> send(EVENT, 0, event), mediaCacheBudget(), runtimeFilesDir());
     }
+    protected java.io.File runtimeFilesDir() { return runtimeContext().getFilesDir(); }
     protected Context runtimeContext() { return getApplicationContext(); }
     protected long mediaCacheBudget() { return OfficialMediaCache.TOTAL_BYTES; }
     @Override

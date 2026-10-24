@@ -30,6 +30,7 @@ final class OfficialRuntime {
     private final Handler worker;
     private final Events events;
     private final long cacheBudget;
+    private final File runtimeFiles;
     private DexClassLoader loader;
     private Object player, item, externalRenderer, externalOutput;
     private Object preloader, foregroundPreloader, awaitingPreloader;
@@ -225,6 +226,10 @@ final class OfficialRuntime {
         this(context, worker, events, OfficialMediaCache.TOTAL_BYTES);
     }
     OfficialRuntime(Context context, Handler worker, Events events, long cacheBudget) {
+        this(context, worker, events, cacheBudget, context.getFilesDir());
+    }
+    OfficialRuntime(Context context, Handler worker, Events events, long cacheBudget, File runtimeFiles) {
+        this.runtimeFiles = runtimeFiles;
         this.context = context;
         this.worker = worker;
         this.events = events;
@@ -424,87 +429,90 @@ final class OfficialRuntime {
                 || !"arm64-v8a".equals(manifest.getString("abi")) || original.length() != 9
                 || owned.length() != 3 || code.length() != 1 || !code.has("official.apk"))
             throw new SecurityException("Unexpected runtime set");
-        File directory = new File(context.getFilesDir(),
-                "official-runtime/"
-                        + hash(("platform-loader-v2:" + hash(bytes)).getBytes("UTF-8")));
-        if (!directory.isDirectory() && !directory.mkdirs())
-            throw new IOException("Cannot create runtime directory");
-        for (JSONObject group : new JSONObject[] {original, owned, code})
-            for (Iterator<String> it = group.keys(); it.hasNext();) {
-                String name = it.next();
-                materialize(directory, name, group.getString(name));
+        File root = new File(runtimeFiles, "official-runtime");
+        // Installation and pruning must not replace a file another process is loading.
+        try (java.nio.channels.FileChannel guard = OfficialRuntimeCache.openLockChannel(root);
+                java.nio.channels.FileLock ignored = guard.lock()) {
+            File directory = new File(root, hash(("platform-loader-v2:" + hash(bytes)).getBytes("UTF-8")));
+            if (!directory.isDirectory() && !directory.mkdirs())
+                throw new IOException("Cannot create runtime directory");
+            for (JSONObject group : new JSONObject[] {original, owned, code})
+                for (Iterator<String> it = group.keys(); it.hasNext();) {
+                    String name = it.next();
+                    materialize(directory, name, group.getString(name));
+                }
+            stage("runtime_image");
+            File playerDirectory = playerImage(directory);
+            File demuxDirectory = demuxImage(directory);
+            File networkDirectory = networkImage(directory);
+            // Run before loading any native library; rollback rebuilds its own assets from its APK.
+            OfficialRuntimeCache.Result cache =
+                    OfficialRuntimeCache.prune(directory.getParentFile(), directory.getName());
+            Bundle cacheEvent = new Bundle();
+            cacheEvent.putString("event", "runtime_cache_cleanup");
+            cacheEvent.putLong("removedBytes", cache.removedBytes);
+            cacheEvent.putInt("removedDirectories", cache.removedDirectories);
+            cacheEvent.putInt("failedDirectories", cache.failedDirectories);
+            emit(cacheEvent);
+            // Standard platform-parent loading preserves Java isolation and a compilable ART context.
+            loader = new DexClassLoader(new File(directory, "official.apk").getPath()
+                            + File.pathSeparator + new File(directory, "audio-bridge-v1.dex").getPath(),
+                    context.getCodeCacheDir().getPath(),
+                    playerDirectory.getPath() + File.pathSeparator + demuxDirectory.getPath()
+                            + File.pathSeparator + networkDirectory.getPath() + File.pathSeparator
+                            + directory.getPath(),
+                    Context.class.getClassLoader());
+            try {
+                stage("foundation");
+                invoke(cls("com.bilibili.lib.foundation.Foundation"), "init", context,
+                        context.getSharedPreferences(
+                                "official_runtime_foundation", Context.MODE_PRIVATE),
+                        construct("com.bilibili.lib.foundation.Foundation$Configuration"));
+                stage("library_load");
+                invoke(cls("com.bilibili.ijk.utils.IJKLibLoader").getField("INSTANCE").get(null),
+                        "ensureLoaded");
+                File demux = new File(demuxDirectory, "libijkffext.so");
+                try (Reader maps = new FileReader("/proc/self/maps")) {
+                    verifyMappedImage(demux, maps);
+                }
+                android.util.Log.i("PiliRuntimeImage", "verified " + demux.getPath());
+                File network = new File(networkDirectory, "libijksdl.so");
+                try (Reader maps = new FileReader("/proc/self/maps")) {
+                    verifyMappedImage(network, maps);
+                }
+                android.util.Log.i("PiliRuntimeImage", "verified " + network.getPath());
+                Object logger = construct("com.bilibili.ijk.utils.IJKLog");
+                invoke(logger, "initLogger", false, null, 2);
+                Field singleton = logger.getClass().getDeclaredField("instance");
+                singleton.setAccessible(true);
+                singleton.set(null, logger);
+                stage("dsp_register");
+                bridge("registerDsp");
+                bridge("installMediaInspection");
+                bridge("installMediaCache",
+                        new File(context.getCacheDir(), "official-media").getCanonicalPath());
+                bridge("installFirstSeek");
+                bridge("installMediaDash");
+                bridge("installMediaSwitch");
+                bridge("installMediaAdaptive");
+                boolean networkReadBaseline =
+                        "profile".equals(com.example.piliplus.BuildConfig.BUILD_TYPE)
+                        && new File(context.getExternalFilesDir(null), "research259-network-baseline")
+                                   .isFile();
+                bridge("installNetworkRead", !networkReadBaseline);
+                bridge("installTlsCrypto");
+                Object params =
+                        cls("com.bilibili.ijk.player.IJKNativeParams").getField("INSTANCE").get(null);
+                List<?> keys = (List<?>) invoke(params, "nativeKeys$srcs_base_ijk_ijk_library_android");
+                if (!keys.contains("ijk.audio_engine.enable"))
+                    throw new IllegalStateException("Audio engine option unavailable");
+                invoke(params, "nativeSetConfig$srcs_base_ijk_ijk_library_android",
+                        "ijk.audio_engine.enable", "true");
+                emit("runtime_ready");
+            } catch (Exception | LinkageError error) {
+                loader = null;
+                throw error;
             }
-        stage("runtime_image");
-        File playerDirectory = playerImage(directory);
-        File demuxDirectory = demuxImage(directory);
-        File networkDirectory = networkImage(directory);
-        // Run before loading any native library; rollback rebuilds its own assets from its APK.
-        OfficialRuntimeCache.Result cache =
-                OfficialRuntimeCache.prune(directory.getParentFile(), directory.getName());
-        Bundle cacheEvent = new Bundle();
-        cacheEvent.putString("event", "runtime_cache_cleanup");
-        cacheEvent.putLong("removedBytes", cache.removedBytes);
-        cacheEvent.putInt("removedDirectories", cache.removedDirectories);
-        cacheEvent.putInt("failedDirectories", cache.failedDirectories);
-        emit(cacheEvent);
-        // Standard platform-parent loading preserves Java isolation and a compilable ART context.
-        loader = new DexClassLoader(new File(directory, "official.apk").getPath()
-                        + File.pathSeparator + new File(directory, "audio-bridge-v1.dex").getPath(),
-                context.getCodeCacheDir().getPath(),
-                playerDirectory.getPath() + File.pathSeparator + demuxDirectory.getPath()
-                        + File.pathSeparator + networkDirectory.getPath() + File.pathSeparator
-                        + directory.getPath(),
-                Context.class.getClassLoader());
-        try {
-            stage("foundation");
-            invoke(cls("com.bilibili.lib.foundation.Foundation"), "init", context,
-                    context.getSharedPreferences(
-                            "official_runtime_foundation", Context.MODE_PRIVATE),
-                    construct("com.bilibili.lib.foundation.Foundation$Configuration"));
-            stage("library_load");
-            invoke(cls("com.bilibili.ijk.utils.IJKLibLoader").getField("INSTANCE").get(null),
-                    "ensureLoaded");
-            File demux = new File(demuxDirectory, "libijkffext.so");
-            try (Reader maps = new FileReader("/proc/self/maps")) {
-                verifyMappedImage(demux, maps);
-            }
-            android.util.Log.i("PiliRuntimeImage", "verified " + demux.getPath());
-            File network = new File(networkDirectory, "libijksdl.so");
-            try (Reader maps = new FileReader("/proc/self/maps")) {
-                verifyMappedImage(network, maps);
-            }
-            android.util.Log.i("PiliRuntimeImage", "verified " + network.getPath());
-            Object logger = construct("com.bilibili.ijk.utils.IJKLog");
-            invoke(logger, "initLogger", false, null, 2);
-            Field singleton = logger.getClass().getDeclaredField("instance");
-            singleton.setAccessible(true);
-            singleton.set(null, logger);
-            stage("dsp_register");
-            bridge("registerDsp");
-            bridge("installMediaInspection");
-            bridge("installMediaCache",
-                    new File(context.getCacheDir(), "official-media").getCanonicalPath());
-            bridge("installFirstSeek");
-            bridge("installMediaDash");
-            bridge("installMediaSwitch");
-            bridge("installMediaAdaptive");
-            boolean networkReadBaseline =
-                    "profile".equals(com.example.piliplus.BuildConfig.BUILD_TYPE)
-                    && new File(context.getExternalFilesDir(null), "research259-network-baseline")
-                               .isFile();
-            bridge("installNetworkRead", !networkReadBaseline);
-            bridge("installTlsCrypto");
-            Object params =
-                    cls("com.bilibili.ijk.player.IJKNativeParams").getField("INSTANCE").get(null);
-            List<?> keys = (List<?>) invoke(params, "nativeKeys$srcs_base_ijk_ijk_library_android");
-            if (!keys.contains("ijk.audio_engine.enable"))
-                throw new IllegalStateException("Audio engine option unavailable");
-            invoke(params, "nativeSetConfig$srcs_base_ijk_ijk_library_android",
-                    "ijk.audio_engine.enable", "true");
-            emit("runtime_ready");
-        } catch (Exception | LinkageError error) {
-            loader = null;
-            throw error;
         }
     }
     private java.util.ArrayList<String> preferredVideoCodecs;
@@ -600,6 +608,8 @@ final class OfficialRuntime {
     }
     private void stage(String name) {
         preparationStage = name;
+        if (android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
+            android.util.Log.d("PiliRuntimeStage", name);
         Bundle event = new Bundle();
         event.putString("event", "preparation_stage");
         event.putString("stage", name);

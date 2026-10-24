@@ -7,7 +7,7 @@ import android.content.SharedPreferences;
 import java.io.File;
 import java.io.IOException;
 
-/** Each native process owns its mutable runtime images, preferences and cache leases. */
+/** Each native process owns its playback state, preferences and cache leases. */
 public abstract class OfficialPlaybackWorker extends OfficialPlaybackService {
     private final int slot;
     protected OfficialPlaybackWorker(int slot) { this.slot = slot; }
@@ -26,6 +26,12 @@ public abstract class OfficialPlaybackWorker extends OfficialPlaybackService {
     }
     @Override protected long mediaCacheBudget() {
         return slot == 0 ? 24L << 30 : 4L << 30;
+    }
+    @Override protected File runtimeFilesDir() {
+        try {
+            // Preserve the canonical loader paths used by isolated workers.
+            return getApplicationContext().getFilesDir().getCanonicalFile();
+        } catch (IOException error) { throw new IllegalStateException("Invalid shared runtime directory", error); }
     }
     @Override protected Context runtimeContext() {
         Context base = getApplicationContext();

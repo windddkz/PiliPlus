@@ -3,6 +3,7 @@ package com.example.piliplus.official;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.*;
+import java.nio.channels.FileChannel;
 import java.nio.file.attribute.BasicFileAttributes;
 
 /** Only generated, hash-named runtime directories live under this private root. */
@@ -11,6 +12,15 @@ final class OfficialRuntimeCache {
     static final class Result {
         long removedBytes;
         int removedDirectories, failedDirectories;
+    }
+
+    static FileChannel openLockChannel(File root) throws IOException {
+        Path directory = root.toPath();
+        Files.createDirectories(directory);
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Invalid shared runtime directory");
+        return FileChannel.open(directory.resolve(".runtime.lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
     }
 
     static Result prune(File root, String activeHash) {
