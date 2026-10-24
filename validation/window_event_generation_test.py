@@ -59,7 +59,7 @@ public class Check {
  interface Events {void send(Bundle event);}
  static class Hdr {Surface surface=new Surface();float[] frameTransform={-1,1,1,0};}
  static class Native {
-  Hdr hdrSurface;boolean wantedPlaying=true;
+  Hdr hdrSurface;boolean wantedPlaying=true,parked;
   int outputWindowGeneration=-1,windowWidth,windowHeight;long load=7;SurfaceControl outputParent;
   Bundle event;Events events=value->event=new Bundle(value);
   void releaseRetainedHdrSurface(){}void updateHdrSurface(){}
@@ -69,6 +69,9 @@ public class Check {
  public static void main(String[] args){
   for(int api:new int[]{26,33,36}){
    Build.VERSION.SDK_INT=api;Plugin p=new Plugin();Native n=new Native();
+   Bundle firstWindow=p.windowData(p.surface);p.frameLoad++;
+   check(firstWindow.getLong("load")==7&&p.windowData(p.surface).getLong("load")==8,
+     "Output window lost its media owner during replacement");p.frameLoad--;
    n.outputWindow(p.windowData(p.surface));n.emit("first_video_frame");
    p.receiveEvent(n.event);check(p.frameWindow.reveals==1&&p.forwarded.size()==1,"Current window not delivered");
    Bundle late=new Bundle(n.event);p.surfaceGeneration++;p.frameRendered=false;p.forwarded.clear();p.frameWindow=new Window();
@@ -122,6 +125,9 @@ public class Check {
   paused.receiveEvent(new Bundle(pausedNative.event));Bundle seek=new Bundle();seek.putLong("load",7);seek.putString("event","seek_complete");
   paused.receiveEvent(seek);check(!paused.frameWindow.held,"Paused seek left stale overlay");
   paused.allowPausedFrame=false;paused.receiveEvent(new Bundle(pausedNative.event));check(!paused.frameWindow.held,"First frame ignored an earlier user seek/play");
+  Native parked=new Native();parked.parked=true;parked.emit("first_video_frame");
+  check(parked.event==null,"Parked session emitted a visible frame");
+  parked.emit("error");check("error".equals(parked.event.getString("event")),"Parked failure hidden from owner");
   System.out.println("PASS: three API levels, current/late/missing/detached/invalid/mismatched windows and ordinary events");
  }
 }

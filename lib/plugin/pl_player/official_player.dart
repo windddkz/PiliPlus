@@ -62,6 +62,7 @@ class OfficialPlayer extends PlatformPlayer {
   String? get frameKey => _frameKey;
   String? _windowKey;
   String? get windowKey => _windowKey;
+  String? _sourcePreloadScope;
   (int, int)? get resumableIdentity {
     final quality = videoQuality ?? _networkSource?.videoTrack?.id;
     // shortcut: HDR and unknown sources keep reopening until their retained-surface handoff is verified.
@@ -96,9 +97,38 @@ class OfficialPlayer extends PlatformPlayer {
   void Function(String token, Duration position, {bool completed})?
   onPositionCheckpoint;
 
-  Future<void> _checkpointPosition() async {
+  void _rememberCheckpoint(
+    String token,
+    int position, {
+    bool completed = false,
+  }) {
+    _resumeCheckpoints.remove(token);
+    if (!completed) {
+      _resumeCheckpoints[token] = position;
+      while (_resumeCheckpoints.length > 30) {
+        _resumeCheckpoints.remove(_resumeCheckpoints.keys.first);
+      }
+    }
+    onPositionCheckpoint?.call(
+      token,
+      Duration(milliseconds: position),
+      completed: completed,
+    );
+  }
+
+  void _registerCheckpointOwner(String token) {
+    if (_sourcePreloadScope != _preloadScope) return;
+    _checkpointOwners.removeWhere((_, owner) => owner.$2 == token);
+    _checkpointOwners[(session, _load)] = (_preloadScope, token);
+    while (_checkpointOwners.length > 30) {
+      _checkpointOwners.remove(_checkpointOwners.keys.first);
+    }
+  }
+
+  Future<int?> _checkpointPosition() async {
     final token = _networkSource?.officialPreloadToken;
     if (token == null ||
+        _sourcePreloadScope != _preloadScope ||
         onPositionCheckpoint == null ||
         _disposed ||
         _dead ||
@@ -108,7 +138,7 @@ class OfficialPlayer extends PlatformPlayer {
         _initialSeekTarget != null ||
         _seekTarget != null ||
         _seekUncertain) {
-      return;
+      return null;
     }
     final load = _load;
     final completed = state.completed;
@@ -124,19 +154,18 @@ class OfficialPlayer extends PlatformPlayer {
                 .timeout(const Duration(milliseconds: 250));
     } on Exception {
       // Keep the last periodic position if the departing source is unavailable.
-      return;
+      return null;
     }
     if (!_disposed &&
         !_dead &&
         _load == load &&
+        _sourcePreloadScope == _preloadScope &&
         position != null &&
         position >= 0) {
-      onPositionCheckpoint?.call(
-        token,
-        Duration(milliseconds: position),
-        completed: completed,
-      );
+      _rememberCheckpoint(token, position, completed: completed);
+      return position;
     }
+    return null;
   }
 
   Future<void>? _frameCapture;
@@ -283,8 +312,12 @@ class OfficialPlayer extends PlatformPlayer {
   static int _preloadScopeRevision = 0;
   static String _preloadScope = '${DateTime.now().microsecondsSinceEpoch}_0';
   static String? _preloadCacheScope;
+  static final _checkpointOwners = <(int, int), (String, String)>{};
+  static final _resumeCheckpoints = <String, int>{};
 
   static void invalidatePreloads({String? cacheScope}) {
+    _checkpointOwners.clear();
+    _resumeCheckpoints.clear();
     _preloadCacheScope = cacheScope;
     _preloadScope =
         '${DateTime.now().microsecondsSinceEpoch}_${++_preloadScopeRevision}';
@@ -620,7 +653,8 @@ class OfficialPlayer extends PlatformPlayer {
       );
     }
     final departingLoad = _load;
-    await _checkpointPosition();
+    final retainPrevious = resumableIdentity != null;
+    final departingPosition = await _checkpointPosition();
     if (_disposed || _disposing != null || _dead || _load != departingLoad) {
       throw StateError(
         'Source replacement canceled during position checkpoint',
@@ -678,8 +712,22 @@ class OfficialPlayer extends PlatformPlayer {
     try {
       for (var attempt = 0; ; attempt++) {
         try {
+          final token = source is NetworkSource
+              ? source.officialPreloadToken
+              : null;
+          _sourcePreloadScope = _preloadScope;
+          if (token != null) {
+            _registerCheckpointOwner(token);
+          }
           await _send('open', {
             'load': load,
+            'retainPrevious':
+                attempt == 0 && retainPrevious && departingPosition != null,
+            'previousLoad': departingLoad,
+            'previousPosition': departingPosition,
+            'resumeFromCheckpoint':
+                token != null &&
+                _resumeCheckpoints[token] == (position?.inMilliseconds ?? 0),
             'frameKey': frameKey,
             'windowKey': windowKey,
             'audioOnly': audioOnly,
@@ -744,6 +792,26 @@ class OfficialPlayer extends PlatformPlayer {
 
   void _event(dynamic raw) {
     if (_disposed || raw is! Map || raw['session'] != session) return;
+    if (raw['event'] == 'retained_checkpoint') {
+      final originSession = raw['originSession'];
+      final originLoad = raw['originLoad'];
+      final position = raw['position'];
+      final token = raw['preloadToken'];
+      if (_dead ||
+          originSession is! int ||
+          originLoad is! int ||
+          position is! int ||
+          position < 0 ||
+          token is! String ||
+          raw['preloadScope'] != _preloadScope ||
+          _checkpointOwners[(originSession, originLoad)] !=
+              (_preloadScope, token)) {
+        return;
+      }
+      _checkpointOwners.remove((originSession, originLoad));
+      _rememberCheckpoint(token, position);
+      return;
+    }
     if (raw.containsKey('load') && raw['load'] != _load) return;
     final event = Map<String, dynamic>.from(raw);
     switch (event['event']) {
@@ -795,6 +863,9 @@ class OfficialPlayer extends PlatformPlayer {
             _disposing == null) {
           _pendingResource = null;
           _networkSource = pending.$3;
+          if (_networkSource?.officialPreloadToken case final token?) {
+            _registerCheckpointOwner(token);
+          }
           pending.$2.onRefreshed?.call(pending.$2, pending.$3);
           if (_resourceApplied?.$1 == pending.$1) _finishResourceApplication();
         }
@@ -816,6 +887,39 @@ class OfficialPlayer extends PlatformPlayer {
         } else {
           errorController.add('official:resource_unavailable');
         }
+      case 'retained_prepared':
+        final target = event['target'];
+        final position = event['position'];
+        final duration = event['duration'];
+        if (_disposing != null ||
+            _dead ||
+            _nativePrepared ||
+            event['load'] != _load ||
+            _preparing?.isCompleted != false ||
+            target is! int ||
+            target != (_initialSeekTarget ?? 0) ||
+            position is! int ||
+            position < 0 ||
+            duration is! int ||
+            duration < 0 ||
+            (duration > 0 && position >= duration)) {
+          return;
+        }
+        _initialSeekTarget = null;
+        _nativePrepared = true;
+        _refreshPosition = state.position = Duration(milliseconds: position);
+        state.duration = Duration(milliseconds: duration);
+        _updateSubtitle();
+        positionController.add(state.position);
+        durationController.add(state.duration);
+        if (_sourcePreloadScope == _preloadScope) {
+          if (_networkSource?.officialPreloadToken case final token?) {
+            _rememberCheckpoint(token, position);
+          }
+        }
+        _finishPreparation();
+        state.buffering = false;
+        bufferingController.add(false);
       case 'prepared':
         _nativePrepared = true;
         _finishPreparation();
@@ -886,6 +990,10 @@ class OfficialPlayer extends PlatformPlayer {
           }
         }
       case 'completed':
+        if (_networkSource?.officialPreloadToken case final token?) {
+          _resumeCheckpoints.remove(token);
+          _checkpointOwners.remove((session, _load));
+        }
         state.completed = true;
         completedController.add(true);
         if (_videoControlResult case final pending? when !pending.isCompleted) {
@@ -1340,7 +1448,8 @@ class OfficialPlayer extends PlatformPlayer {
   Future<void> dispose() {
     if (_disposing case final pending?) return pending;
     _stoppingPlayers.add(this);
-    final disposal = _disposing = _dispose()
+    final retain = resumableIdentity != null;
+    final disposal = _disposing = _dispose(retain: retain)
         .then((_) async {
           await _frameKeys.close();
           await _rateUpdates.close();
@@ -1358,10 +1467,10 @@ class OfficialPlayer extends PlatformPlayer {
     return disposal;
   }
 
-  Future<void> _dispose() async {
+  Future<void> _dispose({required bool retain}) async {
     final capture = _frameCapture;
     if (capture != null) await capture;
-    await _checkpointPosition();
+    final position = await _checkpointPosition();
     _onFirstVideoFrame = null;
     ++_subtitleRevision;
     _subtitles = null;
@@ -1369,7 +1478,11 @@ class OfficialPlayer extends PlatformPlayer {
     _cancelVideoControl(StateError('Playback disposed during quality switch'));
     if (!_dead) {
       try {
-        await _send('dispose');
+        await _send('dispose', {
+          'load': _load,
+          'position': position,
+          'retain': retain && position != null,
+        });
       } on PlatformException catch (error) {
         if (error.code != 'native_process_died' &&
             error.code != 'binding_died') {

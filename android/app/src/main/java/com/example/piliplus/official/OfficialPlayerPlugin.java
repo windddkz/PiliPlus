@@ -61,6 +61,7 @@ public final class OfficialPlayerPlugin
     private Surface surface;
     private Bundle windowData(Surface output) {
         Bundle data = new Bundle();
+        data.putLong("load", frameLoad);
         data.putParcelable("surface", output);
         data.putInt("surfaceGeneration", surfaceGeneration);
         if (Build.VERSION.SDK_INT >= 33 && output != null && hostView != null
@@ -483,6 +484,10 @@ public final class OfficialPlayerPlugin
                 }
                 if (BuildConfig.DEBUG)
                     data.putBoolean("videoTrace", Boolean.TRUE.equals(call.argument("videoTrace")));
+                data.putBoolean("retainPrevious", Boolean.TRUE.equals(call.argument("retainPrevious")));
+                data.putLong("previousLoad", number(call, "previousLoad", -1).longValue());
+                data.putLong("previousPosition", number(call, "previousPosition", -1).longValue());
+                data.putBoolean("resumeFromCheckpoint", Boolean.TRUE.equals(call.argument("resumeFromCheckpoint")));
                 String nextFrameKey = frameKey(call.argument("frameKey"));
                 String nextWindowKey = frameKey(call.argument("windowKey"));
                 // Same-page media changes keep the output window, while load still rejects old callbacks.
@@ -610,6 +615,9 @@ public final class OfficialPlayerPlugin
             case "warmUp":
                 break;
             case "dispose":
+                data.putLong("load", number(call, "load", -1).longValue());
+                data.putLong("position", number(call, "position", -1).longValue());
+                data.putBoolean("retain", Boolean.TRUE.equals(call.argument("retain")));
                 closing = true;
                 cancelWaitingOpen("disposed");
                 send("close", data, result, () -> cleanup(true));
