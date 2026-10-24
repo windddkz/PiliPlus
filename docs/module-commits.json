@@ -2072,6 +2072,16 @@
       ],
       "validation": "E500/E501/E502",
       "stableDelivery": false
+    },
+    {
+      "commit": "76c7247a556909a978ec2f6de4f27718cc4b2363",
+      "title": "fix(player): scope loading overlay to the visible video page",
+      "source_candidate": "departure-loading-test438",
+      "files": [
+        "lib/pages/video/view.dart",
+        "lib/plugin/pl_player/view/view.dart",
+        "validation/loading_overlay_owner_test.py"
+      ]
     }
   ]
 }
