@@ -30,6 +30,18 @@ public final class OfficialRuntimeImageCheck {
             words.putInt(0x129398, 0x7100291f);
             words.putInt(0x139e98, 0xd503201f);
             words.putInt(0x139ea4, 0xb90013f6);
+            words.putInt(0x14d3ac, 0xf0000c50);
+            words.putInt(0x14d3b0, 0xf9456610);
+            words.putInt(0x14d3b4, 0xd61f0200);
+            words.putInt(0x110, 0x9ae0);
+            ByteBuffer input = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN);
+            assert input.getInt(0xe8) == 1 && input.getInt(0xec) == 6
+                : "Preview slot must extend a writable, non-executable LOAD";
+            long previousEnd = input.getLong(0xf8) + input.getLong(0x110);
+            assert previousEnd == 0x2d8ac8 && previousEnd % 8 == 0
+                : "Preview slot overlaps original storage";
+            assert words.getLong(0x110) == input.getLong(0x110) + 8
+                : "Preview slot extent changed";
             assert Arrays.equals(Files.readAllBytes(source), original) : "Original changed";
             assert Arrays.equals(Files.readAllBytes(image), expected)
                 : "Unexpected derived player instructions";
@@ -52,7 +64,7 @@ public final class OfficialRuntimeImageCheck {
             } catch (SecurityException expectedFailure) {
             }
             System.out.println(
-                    "Exact twelve-word image / unchanged original / read-only cache / corruption rejection passed");
+                    "Exact sixteen-word image / unchanged original / read-only cache / corruption rejection passed");
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList())

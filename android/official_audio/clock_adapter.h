@@ -83,5 +83,10 @@ static int player_instructions_ready(void) {
            FIELD((void *)base, 0x1a93c8, uint32_t) == 0x9ac80928 &&
            FIELD((void *)base, 0x18b488, uint32_t) == 0xd503201f &&
            FIELD((void *)base, 0x139e98, uint32_t) == 0xd503201f &&
-           FIELD((void *)base, 0x139ea4, uint32_t) == 0xb90013f6;
+           FIELD((void *)base, 0x139ea4, uint32_t) == 0xb90013f6 &&
+           FIELD((void *)base, 0x11c768, uint32_t) == 0x9400c311 &&
+           FIELD((void *)base, 0x14d3ac, uint32_t) == 0xf0000c50 &&
+           FIELD((void *)base, 0x14d3b0, uint32_t) == 0xf9456610 &&
+           FIELD((void *)base, 0x14d3b4, uint32_t) == 0xd61f0200 &&
+           FIELD((void *)base, 0x110, uint64_t) == 0x9ae0;
 }

@@ -267,7 +267,12 @@ final class OfficialRuntime {
                 // Match the official legacy reader's 10ms EAGAIN retry; retain EOF and queue backpressure waits.
                 {0x129390, 0x52800c89, 0x52800149}, {0x129398, 0x7101911f, 0x7100291f},
                 // Count decoded frames of the limiting stream; otherwise queued audio can trigger false starvation.
-                {0x139e98, 0x35000156, 0xd503201f}, {0x139ea4, 0xb90013ff, 0xb90013f6}};
+                {0x139e98, 0x35000156, 0xd503201f}, {0x139ea4, 0xb90013ff, 0xb90013f6},
+                // A guarded bridge suppresses only the prepare preview superseded by an accurate resume.
+                {0x14d3ac, 0xf81e0ffe, 0xf0000c50}, {0x14d3b0, 0xa9014ff4, 0xf9456610},
+                {0x14d3b4, 0xf9400813, 0xd61f0200},
+                // Extend the final writable PT_LOAD by one pointer; original BSS ends at 0x2d8ac8.
+                {0x110, 0x9ad8, 0x9ae0}};
         for (int[] change : changes) {
             if (code.getInt(change[0]) != change[1])
                 throw new SecurityException("Player instruction mismatch");
@@ -1597,6 +1602,7 @@ final class OfficialRuntime {
         awaitingPreloader = null;
         AtomicInteger updates = resourceUpdates;
         bindResourceUpdates(item, token);
+        bridge("deferInitialPreview", startPosition > 0);
         if (!Boolean.TRUE.equals(invoke(player, "switchItem", item)))
             throw new IOException("switchItem rejected");
         OfficialMediaCache.Lease cache = itemCaches.get(item);

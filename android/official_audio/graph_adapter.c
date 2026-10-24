@@ -416,11 +416,13 @@ static int replace_stretcher(int install) {
     return replace((uintptr_t *)(base + 0x2ca920), install ? old : next, install ? next : old);
 }
 #include "video_trace.h"
+#include "initial_preview.h"
 #include "audio_buffer.h"
 static int (*const changes[])(int) = {
     replace_source,       replace_decoder,      replace_clock_timestamp, replace_video_trace,
     replace_stretcher,    replace_reset_flush,  replace_timeline_flush,  replace_timeline_reset,
-    replace_clock_resume, replace_audio_buffer, replace_output_track,    replace_output_engine};
+    replace_clock_resume, replace_audio_buffer, replace_output_track,    replace_output_engine,
+    replace_initial_preview};
 static int installed;
 static void restore(JNIEnv *env) {
     while (installed) {
@@ -429,6 +431,15 @@ static void restore(JNIEnv *env) {
             (*env)->FatalError(env, "Audio adapter restoration failed");
         installed--;
     }
+}
+JNIEXPORT void JNICALL Java_dev_piliplus_dspbridge_DspBridge_deferInitialPreview(
+    JNIEnv *env, jclass cls, jboolean defer) {
+    (void)cls;
+    if (!active) {
+        fail(env, "Initial preview requires active adapter");
+        return;
+    }
+    __atomic_store_n(&initial_preview_deferred, defer != JNI_FALSE, __ATOMIC_RELEASE);
 }
 JNIEXPORT void JNICALL Java_dev_piliplus_dspbridge_DspBridge_startGraphAdapter(
     JNIEnv *env, jclass cls, jboolean loudness_enabled, jdouble gain_db, jboolean diagnostics,

@@ -16,5 +16,7 @@ public final class DspBridge {
         ends++;
         return waitUs;
     }
+    public static boolean initialPreviewDeferred;
+    public static void deferInitialPreview(boolean value) { initialPreviewDeferred = value; }
     public static String finishGraphAdapter() { return "{\"restored\":true}"; }
 }
