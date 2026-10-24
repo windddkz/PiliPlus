@@ -4,6 +4,9 @@ import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.os.Handler;
 import android.view.PixelCopy;
 import android.view.Surface;
@@ -42,6 +45,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         final String windowKey;
         final SurfaceView surface;
         private Surface captureSurface;
+        private float[] captureTransform;
         private final ImageView still;
         private boolean disposed;
         Window(Context context, int id, String key, String windowKey) {
@@ -61,7 +65,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             if (key != null) show(frames.get(key));
         }
         void retarget(String key) {
-            setCaptureSurface(null);
+            setCaptureSurface(null, null);
             if (java.util.Objects.equals(this.key, key)) return;
             this.key = key;
             // Same-page ownership changes before the replacement's first decoded frame.
@@ -78,14 +82,15 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         }
         void dispose() {
             disposed = true;
-            setCaptureSurface(null);
+            setCaptureSurface(null, null);
             reveal();
             windows.remove(this);
         }
-        void setCaptureSurface(Surface next) {
+        void setCaptureSurface(Surface next, float[] transform) {
             captureGeneration++;
             if (captureSurface != null) captureSurface.release();
             captureSurface = next;
+            captureTransform = transform == null ? null : transform.clone();
         }
     }
 
@@ -106,6 +111,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         if (closed || window == null || key == null || !key.equals(window.key)
                 || window.disposed || cancelCapture != null || !ready.getAsBoolean()
                 || source == null || !source.isValid()
+                || (window.captureSurface != null && window.captureTransform == null)
                 || window.getWidth() <= 0 || window.getHeight() <= 0) {
             trace("capture rejected key=" + key);
             done.run();
@@ -116,6 +122,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
                 Math.max(1, Math.round(window.getHeight() * scale)), Bitmap.Config.ARGB_8888);
         // A new foreground window may appear while this outgoing window is still valid.
         int generation = window.captureGeneration;
+        float[] transform = window.captureTransform;
         boolean[] finished = {false};
         Runnable finish = () -> {
             if (finished[0]) return;
@@ -135,8 +142,21 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
                         && generation == window.captureGeneration
                         && result == PixelCopy.SUCCESS) {
                     trace("captured key=" + key);
-                    frames.put(key, bitmap);
-                    window.show(bitmap);
+                    Bitmap retained = bitmap;
+                    if (transform != null) {
+                        retained = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(),
+                                Bitmap.Config.ARGB_8888);
+                        Canvas canvas = new Canvas(retained);
+                        canvas.drawColor(android.graphics.Color.BLACK);
+                        Matrix matrix = new Matrix();
+                        matrix.setScale(transform[0], transform[1]);
+                        matrix.postTranslate(transform[2] * bitmap.getWidth(),
+                                transform[3] * bitmap.getHeight());
+                        canvas.drawBitmap(bitmap, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
+                        bitmap.recycle();
+                    }
+                    frames.put(key, retained);
+                    window.show(retained);
                     while (frames.size() > 5) release(frames.keySet().iterator().next());
                 } else {
                     bitmap.recycle();
@@ -183,7 +203,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     void close() {
         closed = true;
         clear();
-        for (Window window : windows) window.setCaptureSurface(null);
+        for (Window window : windows) window.setCaptureSurface(null, null);
         context.unregisterComponentCallbacks(this);
     }
     @Override public void onTrimMemory(int level) {

@@ -14,8 +14,16 @@ public class Context { public void registerComponentCallbacks(ComponentCallbacks
     'android/content/res/Configuration.java': 'package android.content.res; public class Configuration {}',
     'android/graphics/Color.java': 'package android.graphics; public class Color { public static final int BLACK=0; }',
     'android/graphics/Bitmap.java': '''package android.graphics;
-public class Bitmap { public enum Config { ARGB_8888 } public boolean recycled;
-public static Bitmap createBitmap(int w,int h,Config c){return new Bitmap();} public void recycle(){recycled=true;} }''',
+public class Bitmap { public enum Config { ARGB_8888 } public boolean recycled; public int width,height;public int[] pixels;
+public int getWidth(){return width;}public int getHeight(){return height;}
+public static Bitmap createBitmap(int w,int h,Config c){Bitmap b=new Bitmap();b.width=w;b.height=h;b.pixels=new int[w*h];return b;} public void recycle(){recycled=true;} }''',
+    'android/graphics/Paint.java': 'package android.graphics; public class Paint {public static final int FILTER_BITMAP_FLAG=2;public Paint(int flags){}}',
+    'android/graphics/Matrix.java': 'package android.graphics; public class Matrix {float sx=1,sy=1,tx,ty;public void setScale(float x,float y){sx=x;sy=y;}public void postTranslate(float x,float y){tx=x;ty=y;}}',
+    'android/graphics/Canvas.java': '''package android.graphics;
+public class Canvas {Bitmap dst;public Canvas(Bitmap b){dst=b;}public void drawColor(int c){java.util.Arrays.fill(dst.pixels,c);}
+public void drawBitmap(Bitmap src,Matrix m,Paint p){for(int y=0;y<dst.height;y++)for(int x=0;x<dst.width;x++){
+int sx=(int)Math.floor((x+.5-m.tx)/m.sx),sy=(int)Math.floor((y+.5-m.ty)/m.sy);
+if(sx>=0&&sx<src.width&&sy>=0&&sy<src.height)dst.pixels[y*dst.width+x]=src.pixels[sy*src.width+sx];}}}''',
     'android/os/Handler.java': '''package android.os;
 import java.util.*;
 public class Handler { long now; Map<Runnable,Long> tasks=new LinkedHashMap<>();
@@ -27,7 +35,7 @@ public class SurfaceView { public SurfaceView(android.content.Context c){} publi
     'android/view/PixelCopy.java': '''package android.view;
 public class PixelCopy { public static final int SUCCESS=0; public interface Listener{void done(int r);}
 public static Surface source; public static boolean delayed; public static Listener pending; public static android.graphics.Bitmap bitmap;
-public static void request(Surface s,android.graphics.Bitmap b,Listener l,android.os.Handler h){source=s;bitmap=b;if(delayed)pending=l;else l.done(SUCCESS);} }''',
+public static void request(Surface s,android.graphics.Bitmap b,Listener l,android.os.Handler h){source=s;bitmap=b;for(int y=0;y<b.height;y++)for(int x=0;x<b.width;x++)b.pixels[y*b.width+x]=1+(x>=b.width/2?1:0)+(y>=b.height/2?2:0);if(delayed)pending=l;else l.done(SUCCESS);} }''',
     'android/widget/FrameLayout.java': '''package android.widget;
 public class FrameLayout { public static final int VISIBLE=0,GONE=8; public static class LayoutParams {public LayoutParams(int a,int b){}}
 public FrameLayout(android.content.Context c){} public void addView(Object v,LayoutParams p){} public int getWidth(){return 1200;} public int getHeight(){return 675;} }''',
@@ -42,10 +50,11 @@ public void setImageBitmap(android.graphics.Bitmap b){drawable=b;} public void s
 import android.content.Context;import android.os.Handler;import android.widget.ImageView;import android.view.PixelCopy;
 public class Check {
 static void setSource(OfficialVideoFrames.Window w,android.view.Surface s)throws Exception {
-try {w.getClass().getDeclaredMethod("setCaptureSurface",android.view.Surface.class).invoke(w,s);}
-catch(NoSuchMethodException ignored) {} // Replay pre-fix production class without the new handoff.
+w.setCaptureSurface(s,s==null?null:new float[]{1,1,0,0});
 }
 static void check(boolean b,String s){if(!b)throw new AssertionError(s);}
+static android.graphics.Bitmap image(OfficialVideoFrames.Window w)throws Exception {var f=w.getClass().getDeclaredField("still");f.setAccessible(true);return (android.graphics.Bitmap)((ImageView)f.get(w)).drawable;}
+static int pixel(OfficialVideoFrames.Window w,float x,float y)throws Exception {var b=image(w);return b.pixels[(int)(y*b.height)*b.width+(int)(x*b.width)];}
 static boolean shown(OfficialVideoFrames.Window w)throws Exception {var f=w.getClass().getDeclaredField("still");f.setAccessible(true);var v=(ImageView)f.get(w);return v.visibility==0 && v.drawable!=null;}
 public static void main(String[] args)throws Exception {
 Context c=new Context();Handler h=new Handler();OfficialVideoFrames f=new OfficialVideoFrames(c,h);
@@ -107,6 +116,22 @@ var hdr=new OfficialVideoFrames(c,h);var hw=hdr.new Window(c,60,"hdr","hdr-page"
 var actualHdr=new android.view.Surface();setSource(hw,actualHdr);
 hdr.capture(hw,"hdr",()->true,()->{});
 check(PixelCopy.source==actualHdr&&shown(hw),"HDR retention copied empty ordinary Surface");
+check(pixel(hw,.25f,.25f)==1&&pixel(hw,.75f,.75f)==4,"HDR identity changed pixels");
+hw.setCaptureSurface(new android.view.Surface(),new float[]{-1,1,1,0});hdr.capture(hw,"hdr",()->true,()->{});
+check(pixel(hw,.25f,.25f)==2&&pixel(hw,.75f,.75f)==3,"HDR horizontal mirror missing");
+hw.setCaptureSurface(new android.view.Surface(),new float[]{1,-1,0,1});hdr.capture(hw,"hdr",()->true,()->{});
+check(pixel(hw,.25f,.25f)==3&&pixel(hw,.75f,.75f)==2,"HDR vertical mirror missing");
+hw.setCaptureSurface(new android.view.Surface(),new float[]{.5f,1,.25f,0});hdr.capture(hw,"hdr",()->true,()->{});
+check(pixel(hw,.1f,.5f)==0&&pixel(hw,.9f,.5f)==0&&pixel(hw,.3f,.25f)==1&&pixel(hw,.7f,.25f)==2,"HDR letterbox/aspect lost");
+hw.setCaptureSurface(new android.view.Surface(),new float[]{2,2,-.25f,-.75f});hdr.capture(hw,"hdr",()->true,()->{});
+check(pixel(hw,.25f,.1f)==1&&pixel(hw,.9f,.9f)==4,"HDR crop/offset lost");
+hw.setCaptureSurface(new android.view.Surface(),new float[]{-1,-1,1,1});hdr.capture(hw,"hdr",()->true,()->{});
+check(pixel(hw,.25f,.25f)==4&&pixel(hw,.75f,.75f)==1,"HDR double mirror missing");
+hdr.release("hdr");PixelCopy.delayed=true;hdr.capture(hw,"hdr",()->true,()->{});
+hw.setCaptureSurface(new android.view.Surface(),new float[]{1,1,0,0});PixelCopy.pending.done(0);
+check(PixelCopy.bitmap.recycled&&!shown(hw),"Changed HDR geometry accepted stale capture");PixelCopy.delayed=false;
+hw.setCaptureSurface(new android.view.Surface(),null);int[] missingTransform={0};hdr.capture(hw,"hdr",()->true,()->missingTransform[0]++);
+check(missingTransform[0]==1&&!shown(hw),"Unknown HDR geometry must not retain raw decoder pixels");
 hw.retarget("hdr");check(actualHdr.released,"reopen leaked borrowed HDR Surface");
 var replacedHdr=new android.view.Surface();var currentHdr=new android.view.Surface();
 setSource(hw,replacedHdr);setSource(hw,currentHdr);

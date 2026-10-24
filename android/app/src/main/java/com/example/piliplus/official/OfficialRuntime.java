@@ -111,9 +111,11 @@ final class OfficialRuntime {
     }
     private void updateHdrSurface() {
         if (hdrSurface != null && (outputParent == null || !outputParent.isValid()
-                || (displayWidth > 0 && displayHeight > 0)))
+                || (displayWidth > 0 && displayHeight > 0))) {
             hdrSurface.update(outputParent, windowWidth, windowHeight, displayWidth, displayHeight,
                     openRequest);
+            if (firstVideoFrameDelivered) emit("frame_transform");
+        }
     }
     private void releaseRetainedHdrSurface() {
         if (retainedHdrSurface == null) return;
@@ -545,10 +547,14 @@ final class OfficialRuntime {
     }
     private void emit(Bundle data) {
         data.putLong("load", load);
-        if ("first_video_frame".equals(data.getString("event"))) {
+        if ("first_video_frame".equals(data.getString("event"))
+                || "frame_transform".equals(data.getString("event"))) {
             data.putInt("surfaceGeneration", outputWindowGeneration);
             // HDR bypasses the ordinary UI Surface; retain pixels from its decoder target.
-            if (hdrSurface != null) data.putParcelable("frameSurface", hdrSurface.surface);
+            if (hdrSurface != null) {
+                data.putParcelable("frameSurface", hdrSurface.surface);
+                data.putFloatArray("frameTransform", hdrSurface.frameTransform);
+            }
         }
         events.send(data);
     }

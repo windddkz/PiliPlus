@@ -718,6 +718,8 @@ public final class OfficialPlayerPlugin
         Bundle data = message.getData();
         Surface frameSurface = data.getParcelable("frameSurface");
         data.remove("frameSurface");
+        float[] frameTransform = data.getFloatArray("frameTransform");
+        data.remove("frameTransform");
         try {
             if (session == 0 || data.getLong("session") != session) {
                 String capture = data.getString("screenshot");
@@ -767,22 +769,25 @@ public final class OfficialPlayerPlugin
             } else if (message.what == OfficialPlaybackService.EVENT) {
                 if ("error".equals(data.getString("event"))
                         && data.getLong("load") == frameLoad) videoFrames.release(frameKey);
-                if ("first_video_frame".equals(data.getString("event"))
-                        && data.getLong("load") == frameLoad) {
-                    OfficialVideoFrames.trace("first key=" + frameKey + " load=" + frameLoad
+                boolean transformChanged = "frame_transform".equals(data.getString("event"));
+                if (transformChanged || "first_video_frame".equals(data.getString("event"))) {
+                    OfficialVideoFrames.trace((transformChanged ? "transform" : "first")
+                            + " key=" + frameKey + " load=" + frameLoad
                             + " eventSurface=" + data.getInt("surfaceGeneration", -1)
                             + " surface=" + surfaceGeneration + " matches=" + matchingFrameWindow(frameKey));
                     // A frame can cross Binder after the UI has replaced its output window.
-                    if (data.getInt("surfaceGeneration", -1) != surfaceGeneration
+                    if (data.getLong("load") != frameLoad
+                            || data.getInt("surfaceGeneration", -1) != surfaceGeneration
                             || surface == null || !surface.isValid() || !matchingFrameWindow(frameKey))
                         return true;
+                    if (frameWindow != null) {
+                        frameWindow.setCaptureSurface(frameSurface, frameTransform);
+                        frameSurface = null;
+                        if (!transformChanged) frameWindow.reveal();
+                    }
+                    if (transformChanged) return true;
                     frameRendered = true;
                     frameRenderedSurfaceGeneration = surfaceGeneration;
-                    if (frameWindow != null) {
-                        frameWindow.setCaptureSurface(frameSurface);
-                        frameSurface = null;
-                        frameWindow.reveal();
-                    }
                 }
                 if ("preparation_stage".equals(data.getString("event")))
                     lastStage = data.getString("stage", "unknown");

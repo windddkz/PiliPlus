@@ -17,6 +17,7 @@ public class Check {
  static class OfficialVideoFrames {static void trace(String ignored){}}
  static class Bundle extends HashMap<String,Object> {
   Bundle(){} Bundle(Bundle b){super(b);}
+  void putFloatArray(String k,float[] v){put(k,v);} float[] getFloatArray(String k){return (float[])get(k);}
   void putParcelable(String k,Object v){put(k,v);} <T>T getParcelable(String k){return (T)get(k);}
   void putInt(String k,int v){put(k,v);} int getInt(String k){return getInt(k,0);} int getInt(String k,int fallback){return containsKey(k)?(Integer)get(k):fallback;}
   void putLong(String k,long v){put(k,v);} long getLong(String k){return getLong(k,0);} long getLong(String k,long fallback){return containsKey(k)?(Long)get(k):fallback;}
@@ -26,7 +27,7 @@ public class Check {
  static class Surface {boolean valid=true;boolean isValid(){return valid;}void release(){valid=false;}}
  static class SurfaceControl {boolean isValid(){return true;}void release(){}}
  static class HostView {SurfaceControl getSurfaceControl(){return new SurfaceControl();}int getWidth(){return 100;}int getHeight(){return 100;}}
- static class Window {String key="A";int reveals;Surface captured;void reveal(){reveals++;}void setCaptureSurface(Surface s){if(captured!=null)captured.release();captured=s;}}
+ static class Window {String key="A";int reveals;Surface captured;float[] transform;void reveal(){reveals++;}void setCaptureSurface(Surface s,float[] t){transform=t;if(captured!=null)captured.release();captured=s;}}
  static class Frames {
   int releases;java.util.function.BooleanSupplier captureGuard;
   void release(String key){releases++;}
@@ -47,6 +48,7 @@ public class Check {
   // PLUGIN_METHODS
   boolean receiveEvent(Bundle data){
    Surface frameSurface=data.getParcelable("frameSurface");data.remove("frameSurface");
+   float[] frameTransform=data.getFloatArray("frameTransform");data.remove("frameTransform");
    try {
     // EVENT_BODY
     return true;
@@ -54,7 +56,7 @@ public class Check {
   }
  }
  interface Events {void send(Bundle event);}
- static class Hdr {Surface surface=new Surface();}
+ static class Hdr {Surface surface=new Surface();float[] frameTransform={-1,1,1,0};}
  static class Native {
   Hdr hdrSurface;
   int outputWindowGeneration=-1,windowWidth,windowHeight;long load=7;SurfaceControl outputParent;
@@ -91,6 +93,12 @@ public class Check {
   n.outputWindow(p.windowData(p.surface));n.emit("first_video_frame");
   p.receiveEvent(new Bundle(n.event));check(p.frameWindow.captured==n.hdrSurface.surface,"HDR capture source missing");
   check(!p.forwarded.get(0).containsKey("frameSurface"),"Android Surface leaked into Dart codec");
+  check(p.frameWindow.transform[0]==-1&&!p.forwarded.get(0).containsKey("frameTransform"),"HDR geometry lost or leaked");
+  n.hdrSurface=new Hdr();n.hdrSurface.frameTransform=new float[]{1,-1,0,1};n.emit("frame_transform");
+  p.frameRendered=false;p.receiveEvent(new Bundle(n.event));
+  check(p.frameWindow.transform[1]==-1&&p.frameWindow.reveals==1&&!p.frameRendered&&p.forwarded.size()==1,"Transform update revealed unrendered window or leaked into Dart");
+  Surface wrongLoad=new Surface();Bundle wrong=new Bundle(n.event);wrong.putLong("load",6);wrong.putParcelable("frameSurface",wrongLoad);p.receiveEvent(wrong);
+  check(!wrongLoad.valid&&p.frameWindow.transform[1]==-1,"Old load transform accepted or leaked");
   Surface stale=new Surface();Bundle late=new Bundle(n.event);late.putParcelable("frameSurface",stale);p.surfaceGeneration++;
   p.receiveEvent(late);check(!stale.valid,"Rejected HDR event leaked Surface");
   n.hdrSurface=null;n.outputWindow(p.windowData(p.surface));n.emit("first_video_frame");p.receiveEvent(new Bundle(n.event));

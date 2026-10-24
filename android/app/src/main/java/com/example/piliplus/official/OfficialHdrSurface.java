@@ -11,6 +11,7 @@ import android.view.SurfaceControl;
 final class OfficialHdrSurface implements AutoCloseable {
     private final SurfaceControl layer;
     final Surface surface;
+    float[] frameTransform;
     OfficialHdrSurface() {
         layer = new SurfaceControl.Builder()
                         .setName("PiliPlus HDR video")
@@ -24,6 +25,7 @@ final class OfficialHdrSurface implements AutoCloseable {
             int videoHeight, Bundle options) {
         boolean visible = parent != null && parent.isValid() && windowWidth > 0 && windowHeight > 0
                 && videoWidth > 0 && videoHeight > 0;
+        frameTransform = null;
         try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
             transaction.reparent(layer, parent).setLayer(layer, 1).setVisibility(layer, visible);
             if (visible) {
@@ -39,14 +41,18 @@ final class OfficialHdrSurface implements AutoCloseable {
                     fittedWidth = videoWidth * scale;
                     fittedHeight = videoHeight * scale;
                 }
+                int width = Math.max(1, Math.round(Math.abs(x) * fittedWidth));
+                int height = Math.max(1, Math.round(Math.abs(y) * fittedHeight));
+                float left = (windowWidth - x * fittedWidth) / 2 + options.getFloat("offsetX", 0);
+                float top = (windowHeight - y * fittedHeight) / 2 + options.getFloat("offsetY", 0);
                 transaction
                         .setGeometry(layer, new Rect(0, 0, 1, 1),
-                                new Rect(0, 0, Math.max(1, Math.round(Math.abs(x) * fittedWidth)),
-                                        Math.max(1, Math.round(Math.abs(y) * fittedHeight))),
-                                transform)
-                        .setPosition(layer,
-                                (windowWidth - x * fittedWidth) / 2 + options.getFloat("offsetX", 0),
-                                (windowHeight - y * fittedHeight) / 2 + options.getFloat("offsetY", 0));
+                                new Rect(0, 0, width, height), transform)
+                        .setPosition(layer, left, top);
+                // PixelCopy reads decoder pixels before this layer's geometry is applied.
+                frameTransform = new float[] {Math.copySign((float) width / windowWidth, x),
+                        Math.copySign((float) height / windowHeight, y),
+                        left / windowWidth, top / windowHeight};
             }
             transaction.apply();
         }
