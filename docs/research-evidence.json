@@ -6687,6 +6687,13 @@
       "source_sha256": "ece217defa309c977d543bba4489b1c0ad7474d6f75e364d196cd531905df2ff",
       "title": "HDR留帧来源：426真机回归与资源错误待查",
       "text": "# HDR 返回留帧来源\n\n425在小米14复现了HDR A→普通B→A返回残留B画面。A为《凡人修仙传》195集，实际125档HEVC，B为BV1QU6oB7EKj、120档AV1。返回后的播放断点、输出HDR层和暂停后台恢复状态正确；录像中详情已回到A，但播放区仍显示B，约到PTS14.4秒才切回A。\n\n## 原因与修复\n\n离开A时，PiliFrames确认session/load/窗口/首帧均匹配；PixelCopy返回3（SOURCE_NO_DATA），随后返回A时缓存为false。普通B的同一调用返回0并保存成功。当前HDR直接把解码数据送到独立OfficialHdrSurface，页面留帧却一直复制普通SurfaceView的Surface。现有Runtime.screenshot已经为HDR选择实际HDR Surface，这条已存在的分支提供了修复依据。\n\n426沿已有首帧事件传递实际HDR Surface，UI窗口接收并负责释放自己的跨进程引用，留帧继续使用现有PixelCopy、50ms上限、最多5张图片和窗口代际校验。新负例在425生产类触发“HDR retention copied empty ordinary Surface”；修改后通过。补测换源、旧事件拒收、SDR接替、同页重开、窗口销毁和插件关闭的引用释放。运行库、音频时钟与媒体预载策略保持。\n\n本地检查通过后，426已构建并安装到小米14，签名相同，14项官方运行资产与420逐字节一致，完整设置保持。HDR自定义镜像/裁剪作用于独立图层，留存解码Surface像素与变换后窗口的差异仍须检查；此处先验证标准比例返回。\n\n## 采集与清理\n\n原425一次完整返回、暂停桌面返回/恢复，共100张5fps概览样本核对前20秒。图层与状态检查见events.json，各状态文件记录实际轨道；临时PiliFrames/PiliPreload属性已恢复、全部设置一致、手机回桌面，无端口转发。录像颜色仅用于内容归属判断，物理HDR显示效果未由此验收。\n\n\n## 426 真机结果与剩余故障\n\n同一HDR125 HEVC A与普通120 AV1 B完成三轮进入、返回。三次离开A均PixelCopy SUCCESS，三次返回A均cached=true；实际HDR输出层、页面身份与轨道策略核对正确。六个转场窗口按录像原帧率导出14张表、1112帧，已全部审查：返回过程中使用正确的A画面，未再出现425中返回后仍显示B的情况。进入尚未准备的B时仍有黑色加载窗口，保留帧与真实HDR首帧的色调衔接及自定义变换还需验证。证据位于candidate426/full-transition-review。\n\n主脚本在三轮返回之后发送系统MEDIA_PAUSE键，播放器却收到kCmdStart，暂停断言失败。后续界面与媒体控制恢复失败时，读取到resourceUnavailable=true、_nativePrepared=false；PlaybackFocus队列已经完成，播放器计数为1，说明当时已处于资源更新终止后的状态。资源更新失败的具体原因及视频页面的重新获取入口仍待排查。\n\n直接通过VM调度GestureDetector已有回调的辅助诊断，两次随后出现主进程SIGSEGV，native播放器进程随解绑退出。调用方式已经停用，保留controlled-pause/native.log与系统退出记录；该样本含诊断工具干预，需用正常触屏操作单独复核产品行为。physical-pause使用真实触屏并只读采集状态。\n\n本轮build466-apk缓存已清理2282542016字节；产物、源码、录像和回退包保留。420按用户当次指令上传夸克并整包读回校验完成，426仍为本地实验候选。\n\n\n正常触屏补测完成三轮“暂停→桌面→返回→继续”。每次返回的暂停位置与离开前精确相等，分别为421240、428720、436080毫秒，继续后位置均推进；各次resourceUnavailable=false。最后手动暂停在443680毫秒。71张1fps概览样本已审，返回保持原画面；此抽样用于核查持续黑屏和内容归属，短时闪烁仍需逐帧检查。物理操作样本没有出现VM诊断的主进程退出。文件physical-pause/，运行exit0，手机回桌面，无采集与转发遗留。\n\n\n## 快速进退回归\n\n426完成首页四个卡位交替进入、返回30轮（60次输入），进入后等待20、60、120毫秒交替发送返回，等待时间之外还有adb命令自身开销。最终再打开第一卡位，实际官方后端继续播放。31份VideoEntrySnapshot的图片引用均释放，退出后详情State数为0；这是Dart对象归属检查，完整native内存泄漏另行测量。全量设置相等。录像28张表、2186帧已全审，未见明显拉伸、彩条、错误页面残留或整个播放区空黑闪烁；短暂进入的页面多数仍展示来源卡片，未把这30轮全部记作解码成功。证据rapid426-thirty-valid，脚本exit0。\n"
+    },
+    {
+      "id": "E467",
+      "source_ref": "execution/20261024-hdr-transform426/RESULTS-PARTIAL.md",
+      "source_sha256": "7e052b77bf6639ea37439781334f4cf5c0e519711be7313542b3f7de9728593f",
+      "title": "HDR留帧几何：镜像返回修复与裁剪待验",
+      "text": "# HDR 返回留帧的镜像与几何变换\n\n426在小米14（Android 16/API 36）上复现了一个可见的返回跳变：HDR番剧开启左右镜像，进入另一条视频再返回，等待画面先恢复成未镜像方向，真正的视频输出接上后又翻转回来。截图日志为PixelCopy SUCCESS，返回缓存也命中；这次问题发生在截图内容的变换，而非采集来源。\n\n## 实现差异与修复\n\n普通视频通过官方外部渲染器完成缩放、偏移和镜像，页面Surface中的像素已经包含这些效果。HDR使用独立OfficialHdrSurface，变换由SurfaceControl的图层几何完成。426复制的是这个Surface里的解码像素，尚未经过图层变换。此前E67确认的HDR直出路径，以及现有图层的setGeometry/setPosition，构成本次修复依据；没有另设一套画面缩放规则。\n\n427在OfficialHdrSurface更新实际图层时，同时保存相对于窗口的缩放和偏移。首帧及后续镜像、viewport、换窗更新通过内部事件把实际Surface和几何信息交给UI窗口。接收端校验session、load和窗口代际，释放被拒收的Surface引用；几何更新仅更新采集信息，不撤掉留帧，也不通知Dart已经出首帧。离开页面时，PixelCopy结果按同一几何绘入窗口比例的Bitmap，补齐镜像、裁剪和黑边。变换改变会使旧截图回调失效。SDR继续使用原来的已渲染像素，图片缓存仍最多五张，采集等待仍为50ms。\n\n428与427的产品差异仅为诊断日志：frame_transform使用transform标签，真正的first_video_frame继续使用first标签。427两类事件共享first标签，不能据该版PiliFrames:first日志统计首画时间。本轮未据该日志发布任何首画耗时。\n\n## 验证结果\n\n|范围|结果与证据|\n|---|---|\n|426负例|左右镜像一次A→B→A；return-early.png显示正常字幕、右上水印，return-settled.png重新镜像。原始截图、录像与native.log保留在本目录。|\n|本地生产类回归|hdr_frame_geometry_test、video_frame_retention_test、window_event_generation_test、video_reset_handoff_test、root_frame_handoff_test五项通过。涵盖真实图层几何与留帧映射、X/Y/XY镜像、留黑边、拉伸、裁剪偏移、无效窗口、变换期间迟到截图、跨load/窗口事件、引用释放及26项根交接边界。|\n|427左右镜像|candidate427-x，一次A→B→A。留帧和恢复输出均保持左右镜像；页面暂停状态、设置恢复检查通过。|\n|427上下镜像|candidate427-y，一次A→B→A。留帧和恢复输出均保持上下镜像；页面暂停状态、设置恢复检查通过。|\n|428左右镜像|candidate428-x，一次A→B→A。留帧和恢复输出保持镜像；前后暂停断点均为364360ms，实际官方后端/HDR125 HEVC/AAC轨道见final-source.json。|\n|横屏裁剪|candidate428-crop；成功进入横屏，未可靠激活比例菜单，videoFit仍为contain，不能计作裁剪回归通过。自动tap/swipe、显式display 0及按下诊断均未取得菜单生效证据。触控坐标/注入与页面交互仍需分层核查，尚未归因产品。pointer_location原值恢复，全量设置相同。|\n\n镜像结论来自离开前、返回留帧和恢复输出的原始截图，汇总见mirror-comparison.jpg。三次候选返回均有成功采集及缓存命中的日志；完整录屏已保留，本轮未完成这些录像的逐帧闪烁审查。427的X/Y和428的X是三个场景样本，不能写成每种场景三轮通过。\n\n初次默认shell运行留帧测试时，javac与java版本不一致导致UnsupportedClassVersionError。加载既定env-current.sh后五项检查通过；前者属于工具链调用失败。整个真机操作使用真实触屏和只读VM采集，未再用VM调用按钮回调。\n\n## 产物与清理\n\n427、428均通过统一构建入口，使用同包名和既有签名安装；安装前后全部setting/video值相同，14项官方运行资产与420逐字节一致。当前安装428，APK及420/357同版本号覆盖回退包位于artifacts对应目录。source428.json冻结全部产品和验证输入，apk428-identity.json记录哈希、签名和运行资产。\n\n428 APK SHA256：9ca89c6956c68ef38f5d424c0c1f4476ea969a00f767d2aa48d995605f232654。\n\nGradle停止后，分别清理build467-apk的2282549223字节和build467b-apk的2282550123字节可重建缓存；源码、原始截图录像、APK和回退包均保留。最后空间预检根约122GiB、数据约157GiB。临时属性和镜像设置恢复，敏感全量设置快照在比较后删除，录像的设备副本已移除；本轮无云盘上传。\n\n## 剩余边界\n\n本次确认并修复镜像方向交接。HDR留帧仍是ARGB_8888，录屏和截图不足以证明物理HDR亮度及色调一致。返回后的实际视频帧相对离开前仍有内容变化，需结合解码PTS与暂停时机继续分析；不能因Dart暂停位置相同而认定像素级定位一致。加载提示中的时间也出现与恢复后进度不同的样本，保留为独立待查项。\n\n自定义裁剪/比例的真机返回、横竖换窗后的全部交互、完整原帧率审阅、最终357与候选各十进十返的呈现对照，以及原有资源更新失败恢复问题继续待完成。原转场goal保持完整。\n\n后台只读VM连接有一次在HTTP握手阶段关闭；恢复应用前台后，同一进程读取实际源成功，随后回到桌面。这次失败没有进入媒体请求或渲染测试。产品模块提交dbee33b，提交后与428构建冻结输入逐文件哈希一致。\n"
     }
   ],
   "current_preload_validation": {
@@ -6729,12 +6736,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E446/E448/E449",
-    "version": 418,
-    "source_commit": "4e1b7de",
-    "normal_apk_sha256": "08532af1cd922cafb4be4d33cbd6383fa8a4c7e164feeeafaea614ebdac78b9f",
-    "status": "418 installed and verified; complete goal active. 417 cloud upload explicitly requested and verified. No418 upload.",
-    "scope": "418 includes414 clock-ready handoff,417 recommendation alignment and418 play button semantics fix. E449 matched presentation complete; earlier entrance and video review keep their original version scopes. Natural signed-URL expiry, special actual media,4K seek waits and missing entrances remain.",
+    "evidence": "E463/E465/E466/E467",
+    "version": 428,
+    "source_commit": "dbee33b",
+    "normal_apk_sha256": "9ca89c6956c68ef38f5d424c0c1f4476ea969a00f767d2aa48d995605f232654",
+    "status": "428 experimental candidate installed; full goal active. Latest explicitly uploaded stable package is420. No427/428 upload.",
+    "scope": "428 carries HDR retained-frame geometry. Five host checks passed;427 X/Y and428 X one return each preserve direction. Crop device input, full-frame visual review, physical HDR tone, resource-error recovery and final357/candidate presentation remain pending. Earlier evidence retains its original version/sample scope.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
@@ -7550,6 +7557,32 @@
         "allSettingsEqual": true,
         "scope": "short visits mostly source-card previews; final official playback validated"
       }
+    },
+    "prior_paired_baseline_418": {
+      "evidence": "E446/E448/E449",
+      "version": 418,
+      "source_commit": "4e1b7de",
+      "normal_apk_sha256": "08532af1cd922cafb4be4d33cbd6383fa8a4c7e164feeeafaea614ebdac78b9f",
+      "status": "418 installed and verified; complete goal active. 417 cloud upload explicitly requested and verified. No418 upload.",
+      "scope": "418 includes414 clock-ready handoff,417 recommendation alignment and418 play button semantics fix. E449 matched presentation complete; earlier entrance and video review keep their original version scopes. Natural signed-URL expiry, special actual media,4K seek waits and missing entrances remain."
+    },
+    "hdr_retained_geometry_428": {
+      "evidence": "E467",
+      "negative426": "X mirror missing from retained pixels",
+      "positive427": [
+        "X mirror",
+        "Y mirror"
+      ],
+      "positive428": [
+        "X mirror"
+      ],
+      "roundsPerCase": 1,
+      "pausedPositionMs428": 364360,
+      "localChecksPassed": 5,
+      "cropDeviceTest": "menu not reliably activated; no crop pass",
+      "fullFrameReview": false,
+      "allSettingsEqual": true,
+      "cacheCleanupBytes": 4565099346
     }
   }
 }
