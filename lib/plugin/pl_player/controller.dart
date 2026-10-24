@@ -1319,12 +1319,15 @@ class PlPlayerController
               final position = previous.state.position;
               final speed = previous.state.rate;
               final volume = previous.state.volume;
-              _removeListeners();
-              await _disposeBackend(previous);
-              if (!identical(previous, _videoPlayerController)) return;
-              _videoPlayerController = null;
-              _videoController = null;
-              if (!_currentSource(revision)) return;
+              // Resource failure releases media, but its live host can reopen without replacing the window.
+              if (previous.processDead) {
+                _removeListeners();
+                await _disposeBackend(previous);
+                if (!identical(previous, _videoPlayerController)) return;
+                _videoPlayerController = null;
+                _videoController = null;
+                if (!_currentSource(revision)) return;
+              }
               await _createVideoController(
                 dataSource,
                 isLive ? null : position,

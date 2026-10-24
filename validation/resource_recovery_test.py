@@ -23,7 +23,8 @@ class PlatformPlayer {
  Future<void> setRate(double v)async{state.rate=v;}
  Future<void> setVolume(double v)async{state.volume=v;}
 }
-class OfficialPlayer extends PlatformPlayer {final String? frameKey='frame-A',windowKey='window-A';bool resourceUnavailable=false,processReclaimed=false;
+class OfficialPlayer extends PlatformPlayer {final String? frameKey='frame-A',windowKey='window-A';bool resourceUnavailable=false,processReclaimed=false,dead=false;
+ bool get processDead=>dead||processReclaimed;
  @override Future<void> play()async{starts++;if(!resourceUnavailable&&!processReclaimed)state.playing=true;}}
 enum DataStatus{loading,loaded,error}
 enum PlayStatus{paused,playing}
@@ -47,7 +48,7 @@ class Controller {
  Future<void> setAudioDucked(bool value)async{}
  Future<void> _createVideoController(String source,Duration? position,dynamic volume,{String? frameKey,String? windowKey})async{
   opens++;openedPosition=position;openedSource=source;openedFrame=frameKey;openedWindow=windowKey;
-  final next=OfficialPlayer();_videoPlayerController=next;
+  final next=(_videoPlayerController??OfficialPlayer()) as OfficialPlayer;_videoPlayerController=next;next.resourceUnavailable=false;
   await openGate?.future;
   if(failOpen){next.resourceUnavailable=true;throw StateError('source unavailable');}
   next.state.position=position??Duration.zero;
@@ -58,20 +59,27 @@ Future<void> settle()async{for(var i=0;i<6;i++)await Future<void>.delayed(Durati
 Future<void> main()async{
  final old=OfficialPlayer()..resourceUnavailable=true;final c=Controller(old);
  await c.playForAudioFocus();check(c.opens==1,'resource failure play did not reopen backend');
- check(old.starts==0&&old.disposals==1,'released backend received play or was not disposed');
+ check(identical(old,c._videoPlayerController)&&old.starts==2&&old.disposals==0,'live resource retry replaced host/window');
  check(c.openedFrame==old.frameKey&&c.openedWindow==old.windowKey,'recovery lost output ownership');
  check(c.openedPosition==Duration(seconds:73)&&c.openedSource=='A','resume identity lost');
  check(c._videoPlayerController!.state.rate==1.5&&c._videoPlayerController!.state.volume==42,'settings lost');
  check(c.dataStatus.value==DataStatus.loaded&&c._videoPlayerController!.state.playing,'recovery did not play');
+ final dead=OfficialPlayer()..resourceUnavailable=true..dead=true;final deadController=Controller(dead);
+ await deadController.playForAudioFocus();check(dead.disposals==1&&!identical(dead,deadController._videoPlayerController),'dead host reused');
  final normal=Controller(OfficialPlayer());await normal.playForAudioFocus();check(normal.opens==0&&normal._videoPlayerController!.starts==1,'normal play rebuilt player');
  final busy=Controller(OfficialPlayer()..resourceUnavailable=true)..openGate=Completer<void>();
  final a=busy.playForAudioFocus(),b=busy.playForAudioFocus();await settle();check(busy.opens==1,'double retry opened two players');busy.openGate!.complete();await Future.wait([a,b]);check(busy.opens==1,'late duplicate open');
  final paused=Controller(OfficialPlayer()..resourceUnavailable=true)..openGate=Completer<void>();
  final p=paused.playForAudioFocus();await settle();paused.audioSessionHandler.intent=false;paused.openGate!.complete();await p;check(!paused._videoPlayerController!.state.playing&&paused.playerStatus==PlayStatus.paused,'pause during recovery ignored');
  for(final close in [false,true]){
-  final before=OfficialPlayer()..resourceUnavailable=true;before.disposeGate=Completer<void>();final x=Controller(before);
+  final before=OfficialPlayer()..resourceUnavailable=true..processReclaimed=true;before.disposeGate=Completer<void>();final x=Controller(before);
   final pending=x.playForAudioFocus();await settle();x._sourceRevision++;x.dataSource='B';if(close)x._playerCount=0;before.disposeGate!.complete();await pending;
   check(x.opens==0&&x.playerStatus==PlayStatus.paused,'obsolete recovery opened or played source');
+ }
+ for(final close in [false,true]){
+  final old=OfficialPlayer()..resourceUnavailable=true;final x=Controller(old)..openGate=Completer<void>();
+  final pending=x.playForAudioFocus();await settle();x._sourceRevision++;if(close)x._playerCount=0;x.openGate!.complete();await pending;
+  check(old.starts==0&&old.disposals==0,'obsolete live recovery started or disposed host');
  }
  final failed=Controller(OfficialPlayer()..resourceUnavailable=true)..failOpen=true;bool rejected=false;
  try{await failed.playForAudioFocus();}catch(_){rejected=true;}
