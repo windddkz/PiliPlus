@@ -141,6 +141,9 @@ final class OfficialRuntime {
     private long initialOutputPosition = -1;
     private boolean initialOutputReady;
     private InitialOutput initialOutput;
+    private OfficialRetainedPlayback retention;
+    private android.media.AudioTrack retainedAudio;
+    private boolean parked, retainedResume;
 
     private final class InitialOutput implements Runnable {
         final long token = generation, source = load;
@@ -189,6 +192,23 @@ final class OfficialRuntime {
                 // Keep the native clock's timeout as a fallback for unavailable timestamps.
                 clockReady = waitUs <= 0
                         || now - clockWaitStarted >= Math.max(1, waitUs / 1000);
+                if (retainedResume) {
+                    android.media.AudioTimestamp stamp = new android.media.AudioTimestamp();
+                    boolean valid = retainedAudio != null && bridge("getAudioTrack") == retainedAudio
+                            && retainedAudio.getTimestamp(stamp);
+                    long nanos = System.nanoTime();
+                    clockReady &= retainedAudio != null && retention != null
+                            && retention.outputReady(nanos, retainedAudio.getAudioSessionId(),
+                                    stamp.framePosition, stamp.nanoTime, valid);
+                    if (retention != null && retention.resumeExpired(nanos)) {
+                        Bundle retry = new Bundle(openRequest);
+                        retry.putBoolean("play", wantedPlaying);
+                        retry.putBoolean("preserveOutput", true);
+                        retry.putLong("position", Math.max(startPosition, position));
+                        open(retry, outputSurface);
+                        return;
+                    }
+                }
                 worker.postDelayed(this, 10);
             });
         }
@@ -551,6 +571,8 @@ final class OfficialRuntime {
         return invoke(cls("dev.piliplus.dspbridge.DspBridge"), method, args);
     }
     private void emit(Bundle data) {
+        if (parked && !"error".equals(data.getString("event"))
+                && !"resource_error".equals(data.getString("event"))) return;
         data.putLong("load", load);
         if ("first_video_frame".equals(data.getString("event"))
                 || "frame_transform".equals(data.getString("event"))) {
@@ -622,13 +644,14 @@ final class OfficialRuntime {
         }
         pendingFirstVideoFrame = false;
         firstVideoFrameDelivered = true;
+        if (wantedPlaying) retainedResume = false;
         releaseRetainedHdrSurface();
         if (hdrSurface != null)
             releaseExternalRenderer();
         emit("first_video_frame");
     }
     private boolean waitForInitialOutput() {
-        return startPosition > 0 && externalRenderer != null && hdrSurface == null
+        return (startPosition > 0 || retainedResume) && externalRenderer != null && hdrSurface == null
                 && openRequest != null && openRequest.getBoolean("waitForPlaybackOutput");
     }
     private void cancelInitialOutput() throws Exception {
@@ -671,6 +694,7 @@ final class OfficialRuntime {
                                     android.util.Log.d("PiliPreload", "OUTPUT_WINDOW load=" + load
                                             + " baseline=" + watch.baseline);
                                 initialOutputReady = true;
+                                if (retainedResume) pendingFirstVideoFrame = true;
                                 watch.cancel();
                                 worker.removeCallbacks(watch);
                                 // Removing the frame listener rebuilds filters; defer until output teardown.
@@ -1663,6 +1687,130 @@ final class OfficialRuntime {
                 || (foregroundPreloads != null && foregroundPreloads.isBroken()))
             throw new IOException("Preload stop unconfirmed");
     }
+    boolean park(long requestedLoad) throws Exception {
+        if (parked) return requestedLoad == load;
+        if (requestedLoad != load || player == null || !prepared || externalRenderer == null
+                || hdrSurface != null || openRequest == null || openRequest.getBoolean("isLive")
+                || openRequest.getBoolean("audioOnly") || awaitingPreload != 0
+                || awaitingOutput != null || videoControlRequest != 0 || capturePending
+                || resourceUpdates.get() != 0 || (startPosition > 0 && !initialSeekComplete))
+            return false;
+        Object observed = bridge("getAudioTrack");
+        if (!(observed instanceof android.media.AudioTrack)) return false;
+        android.media.AudioTrack track = (android.media.AudioTrack) observed;
+        android.media.AudioTimestamp stamp = new android.media.AudioTimestamp();
+        if (track.getState() != android.media.AudioTrack.STATE_INITIALIZED
+                || !track.getTimestamp(stamp)) return false;
+        play(false);
+        cancelResourceRefresh();
+        ++generation;
+        bindPlayerCallbacks(generation);
+        if (route != null) {
+            route.stop();
+            route = null;
+        }
+        surface(null);
+        outputWindow(new Bundle());
+        retention = new OfficialRetainedPlayback();
+        retainedAudio = track;
+        parked = true;
+        retainedState();
+        return true;
+    }
+
+    Bundle retainedState() throws Exception {
+        Bundle state = new Bundle();
+        state.putLong("load", load);
+        state.putBoolean("parked", parked && player != null && prepared);
+        if (!state.getBoolean("parked")) return state;
+        if (bridge("getAudioTrack") != retainedAudio
+                || retainedAudio.getState() != android.media.AudioTrack.STATE_INITIALIZED) {
+            retention.observe(SystemClock.elapsedRealtime(), -1, -1, -1, -1, false);
+            return state;
+        }
+        android.media.AudioTimestamp stamp = new android.media.AudioTimestamp();
+        boolean valid = retainedAudio.getTimestamp(stamp);
+        boolean silent = !(Boolean) invoke(player, "isPlaying")
+                && retainedAudio.getPlayState() == android.media.AudioTrack.PLAYSTATE_PAUSED;
+        long position = (Long) invoke(player, "getCurrentPosition");
+        boolean settled = retention.observe(SystemClock.elapsedRealtime(), position,
+                Integer.toUnsignedLong(retainedAudio.getPlaybackHeadPosition()),
+                valid ? stamp.framePosition : -1, retainedAudio.getAudioSessionId(), silent);
+        state.putBoolean("silent", silent);
+        state.putBoolean("settled", settled);
+        state.putLong("position", position);
+        return state;
+    }
+
+    private String retentionKey(Bundle request) throws Exception {
+        String mediaKey = preloadKey(request, false);
+        if (mediaKey == null || request.getString("cacheScope") == null) return null;
+        JSONObject key = new JSONObject();
+        key.put("media", mediaKey);
+        for (String name : new String[] {"preloadScope", "hardware", "audioOnly", "isLive",
+                     "endpoint", "virtualizer", "loudnessMode"})
+            key.put(name, request.get(name));
+        double[] values = request.getDoubleArray("loudnessValues");
+        if (values != null) key.put("loudnessValues", new org.json.JSONArray(values));
+        Bundle scenes = request.getBundle("loudnessScenes");
+        if (scenes != null) {
+            JSONObject sorted = new JSONObject();
+            for (String name : new TreeSet<>(scenes.keySet())) sorted.put(name, scenes.getString(name));
+            key.put("loudnessScenes", sorted);
+        }
+        return key.toString();
+    }
+
+    boolean restoreRetained(Bundle request, Surface surface) throws Exception {
+        if (!parked || !retainedState().getBoolean("settled")) return false;
+        String key = retentionKey(request);
+        if (key == null || !key.equals(retentionKey(openRequest))
+                || request.getLong("position", -1) != retention.position()
+                || request.getBoolean("automaticVideo") != automaticVideoActive
+                || (!automaticVideoActive && actualVideoQuality > 0
+                        && (request.getBundle("sourceTrack") == null
+                            || request.getBundle("sourceTrack").getInt("id") != actualVideoQuality)))
+            return false;
+        float rate = request.getFloat("speed", 1), gain = request.getFloat("volume", 1);
+        if (!Float.isFinite(rate) || rate < .25f || rate > 4 || !Float.isFinite(gain)
+                || gain < 0 || gain > 1) throw new IllegalArgumentException("Invalid playback controls");
+        android.media.AudioTimestamp stamp = new android.media.AudioTimestamp();
+        if (!retainedAudio.getTimestamp(stamp)) return false;
+        cancelInitialOutput();
+        long token = ++generation;
+        load = request.getLong("load", 1);
+        openRequest = new Bundle(request);
+        parked = false;
+        retainedResume = true;
+        startPosition = initialOutputPosition = retention.position();
+        initialSeekComplete = true;
+        pendingFirstVideoFrame = false;
+        firstVideoFrameDelivered = initialOutputReady = false;
+        resourceUpdates = new AtomicInteger();
+        resourceRefresh.open();
+        bindPlayerCallbacks(token);
+        bindResourceUpdates(item, token);
+        route = new OfficialAudioRoute(context, worker, request.getInt("endpoint", 0),
+                () -> run(token, this::applyRoute));
+        route.start();
+        applyRoute();
+        speed(rate);
+        volume(gain);
+        applyDisplayTransform();
+        surface(surface);
+        updateDisplaySize();
+        emitQuality();
+        describeRoute("route_selected");
+        Bundle ready = new Bundle();
+        ready.putString("event", "retained_prepared");
+        ready.putLong("position", startPosition);
+        ready.putLong("target", request.getLong("position"));
+        ready.putLong("duration", (Long) invoke(player, "getDuration"));
+        emit(ready);
+        heartbeat(token);
+        if (request.getBoolean("play")) play(true);
+        return true;
+    }
     private void bindResourceUpdates(Object target, long token) throws Exception {
         invoke(target, "setResourceUpdateListener",
                 resourceListener(token, new Bundle(openRequest), resourceUpdates));
@@ -1692,6 +1840,21 @@ final class OfficialRuntime {
                 throw new IOException("Preparation timeout");
             }
         }), 20000);
+    }
+
+    private void bindPlayerCallbacks(long token) throws Exception {
+        for (Object[] binding : new Object[][] {{"setOnPreparedCallback", 1, "prepared"},
+                     {"setOnStateChangedCallback", 3, "state"},
+                     {"setOnFirstFrameRenderedCallback", 1, "first_frame"},
+                     {"setOnCompletionCallback", 1, "completed"},
+                     {"setOnErrorCallback", 2, "error"},
+                     {"setOnSeekCompleteCallback", 5, "seek_complete"},
+                     {"setOnBufferingUpdateCallback", 2, "buffering"},
+                     {"setOnVideoSizeChangedCallback", 3, "video_size"},
+                     {"setOnQnUpdateCallback", 4, "quality"},
+                     {"setOnStreamSwitchStateChangedCallback", 6, "video_control"}})
+            invoke(player, (String) binding[0],
+                    callback((Integer) binding[1], (String) binding[2], token));
     }
 
     void open(Bundle request, Surface surface) throws Exception {
@@ -1771,18 +1934,7 @@ final class OfficialRuntime {
                 dspActive = true;
                 stage("player_create");
                 player = construct("com.bilibili.ijk.player.IJKMediaPlayer");
-                for (Object[] binding : new Object[][] {{"setOnPreparedCallback", 1, "prepared"},
-                             {"setOnStateChangedCallback", 3, "state"},
-                             {"setOnFirstFrameRenderedCallback", 1, "first_frame"},
-                             {"setOnCompletionCallback", 1, "completed"},
-                             {"setOnErrorCallback", 2, "error"},
-                             {"setOnSeekCompleteCallback", 5, "seek_complete"},
-                             {"setOnBufferingUpdateCallback", 2, "buffering"},
-                             {"setOnVideoSizeChangedCallback", 3, "video_size"},
-                             {"setOnQnUpdateCallback", 4, "quality"},
-                             {"setOnStreamSwitchStateChangedCallback", 6, "video_control"}})
-                    invoke(player, (String) binding[0],
-                            callback((Integer) binding[1], (String) binding[2], token));
+                bindPlayerCallbacks(token);
                 boolean audioOnly = request.getBoolean("audioOnly", false);
                 invoke(player, "setAudioOnly", audioOnly);
                 invoke(player, "setVolume", volume);
@@ -2325,12 +2477,16 @@ final class OfficialRuntime {
             if (surface == null)
                 invoke(externalRenderer, "releaseWindowSurface");
             else {
-                if (firstVideoFrameDelivered)
+                if (firstVideoFrameDelivered || (retainedResume && !wantedPlaying))
                     watchResumedOutput(surface);
                 else
                     watchInitialOutput();
                 if (!Boolean.TRUE.equals(invoke(externalRenderer, "createWindowSurface", surface)))
                     throw new IOException("Official output replacement failed");
+                if (retainedResume && wantedPlaying) {
+                    wantedPlaying = false;
+                    play(true);
+                }
             }
         } else if (player != null) {
             invoke(player, "setSurface", surface);
@@ -2351,8 +2507,11 @@ final class OfficialRuntime {
                         case "onFirstFrame":
                             // The official renderer calls this after swapBuffers and glFinish.
                             worker.post(() -> run(token, () -> {
-                                if (outputSurface == surface && firstVideoFrameDelivered)
-                                    emit("first_video_frame");
+                                if (outputSurface != surface) return;
+                                if (retainedResume && !wantedPlaying) {
+                                    pendingFirstVideoFrame = initialOutputReady = true;
+                                    deliverFirstVideoFrame();
+                                } else if (firstVideoFrameDelivered) emit("first_video_frame");
                             }));
                             return null;
                         default: throw new UnsupportedOperationException(method.getName());
@@ -2415,7 +2574,27 @@ final class OfficialRuntime {
         }
     }
     void play(boolean value) throws Exception {
+        if (parked) throw new IllegalStateException("Restore the parked session before playback");
+        boolean startingRetained = value && !wantedPlaying && retainedResume;
         wantedPlaying = value;
+        if (startingRetained) {
+            if (outputSurface == null || !outputSurface.isValid()) return;
+            android.media.AudioTimestamp stamp = new android.media.AudioTimestamp();
+            boolean valid = retainedAudio != null && bridge("getAudioTrack") == retainedAudio
+                    && retainedAudio.getTimestamp(stamp);
+            if (retention == null || retainedAudio == null
+                    || !retention.resume(System.nanoTime(), retainedAudio.getAudioSessionId(),
+                            stamp.framePosition, valid)) {
+                Bundle retry = new Bundle(openRequest);
+                retry.putBoolean("play", true);
+                retry.putBoolean("preserveOutput", true);
+                open(retry, outputSurface);
+                return;
+            }
+            openRequest.putBoolean("waitForPlaybackOutput", true);
+            firstVideoFrameDelivered = initialOutputReady = false;
+            watchInitialOutput();
+        }
         if (prepared)
             invoke(player, value ? "start" : "pause");
         if (!value) finishInitialOutputWait();
@@ -2570,6 +2749,9 @@ final class OfficialRuntime {
     private void release(boolean preserveOutput) throws Exception {
         cancelResourceRefresh();
         cancelInitialOutput();
+        parked = retainedResume = false;
+        retention = null;
+        retainedAudio = null;
         ++captureSerial;
         capturePending = false;
         ++generation;

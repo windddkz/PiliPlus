@@ -103,6 +103,7 @@ public final class OfficialPlaybackService extends Service {
             String preloadState = null;
             String cacheTransfer = null;
             Boolean cacheTransferred = null;
+            Bundle retention = null;
             Long position = null;
             switch (op) {
                 case "create":
@@ -130,6 +131,23 @@ public final class OfficialPlaybackService extends Service {
                     break;
                 case "open":
                     runtime.open(data, data.getBoolean("awaitOutput") ? null : surface);
+                    break;
+                case "park":
+                    boolean parked = runtime.park(data.getLong("load", -1));
+                    if (parked && surface != null) {
+                        surface.release();
+                        surface = null;
+                    }
+                    retention = runtime.retainedState();
+                    retention.putBoolean("accepted", parked);
+                    break;
+                case "retainedState":
+                    retention = runtime.retainedState();
+                    break;
+                case "restoreRetained":
+                    retention = new Bundle();
+                    retention.putBoolean("restored", runtime.restoreRetained(
+                            data, data.getBoolean("awaitOutput") ? null : surface));
                     break;
                 case "surface":
                     runtime.outputWindow(data);
@@ -198,6 +216,7 @@ public final class OfficialPlaybackService extends Service {
             reply.putInt("pid", android.os.Process.myPid());
             if (op.equals("cacheReserve")) reply.putString("cacheTransfer", cacheTransfer);
             if (cacheTransferred != null) reply.putBoolean("cacheTransferred", cacheTransferred);
+            if (retention != null) reply.putBundle("retention", retention);
             if (position != null) reply.putLong("position", position);
             if (preloadState != null)
                 reply.putString("preloadState", preloadState);
