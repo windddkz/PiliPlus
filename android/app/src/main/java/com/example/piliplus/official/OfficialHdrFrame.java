@@ -70,8 +70,8 @@ final class OfficialHdrFrame implements SurfaceHolder.Callback {
                     x = frame.getWidth() * scale / width;
                     y = frame.getHeight() * scale / height;
                 }
-                x *= layout[0] * (captured != null && captured[0] < 0 ? -1 : 1);
-                y *= layout[1] * (captured != null && captured[1] < 0 ? -1 : 1);
+                x *= layout[0];
+                y *= layout[1];
                 left = (1 - x) / 2 + layout[2];
                 top = (1 - y) / 2 + layout[3];
             } else if (captured != null) {

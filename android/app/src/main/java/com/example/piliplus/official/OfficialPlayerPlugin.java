@@ -52,7 +52,7 @@ public final class OfficialPlayerPlugin
             if (!(entry instanceof Number)) throw new IllegalArgumentException("Invalid retained layout");
             layout[i] = ((Number) entry).floatValue();
             if (!Float.isFinite(layout[i]) || Math.abs(layout[i]) > 1000000
-                    || (i < 2 && layout[i] <= 0)
+                    || (i < 2 && layout[i] == 0)
                     || (i == 4 && layout[i] != 0 && layout[i] != 1))
                 throw new IllegalArgumentException("Invalid retained layout");
         }
@@ -600,7 +600,6 @@ public final class OfficialPlayerPlugin
                     return;
                 }
                 data.putLong("load", number(call, "load", -1).longValue());
-                allowPausedFrame = false;
                 data.putBoolean("flipX", (Boolean) call.argument("flipX"));
                 data.putBoolean("flipY", (Boolean) call.argument("flipY"));
                 break;

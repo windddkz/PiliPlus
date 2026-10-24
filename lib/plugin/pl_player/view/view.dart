@@ -2055,6 +2055,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       // Playback gestures belong to the surrounding Flutter controls.
                       child: OfficialVideo(
                         player: player,
+                        flipX: plPlayerController.flipX.value,
+                        flipY: plPlayerController.flipY.value,
                         frameKey: widget.videoDetailController?.frameKey,
                         windowKey: widget.videoDetailController?.heroTag,
                         aspectRatio: videoFit.aspectRatio,

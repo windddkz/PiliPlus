@@ -49,7 +49,11 @@ void main() {
   testWidgets(
     'retained layout is available before decode and follows window fit',
     (tester) async {
-      Future<void> layout(BoxFit fit) async {
+      Future<void> layout(
+        BoxFit fit, {
+        bool flipX = false,
+        bool flipY = false,
+      }) async {
         await tester.pumpWidget(
           Directionality(
             textDirection: TextDirection.ltr,
@@ -64,6 +68,8 @@ void main() {
                     frameKey: 'A',
                     windowKey: 'page-A',
                     fit: fit,
+                    flipX: flipX,
+                    flipY: flipY,
                   ),
                 ),
               ),
@@ -88,6 +94,23 @@ void main() {
       expect(tester.state(find.byType(PlatformViewLink)), same(state));
       update = calls.lastWhere((c) => c.method == 'frameViewport');
       expect(update.arguments['frameLayout'], [1.0, 1.0, 0.0, 0.0, 1.0]);
+      for (final (x, y) in [
+        (true, false),
+        (true, true),
+        (false, true),
+        (false, false),
+      ]) {
+        await layout(BoxFit.contain, flipX: x, flipY: y);
+        expect(tester.state(find.byType(PlatformViewLink)), same(state));
+        final mirrored = calls.lastWhere((c) => c.method == 'frameViewport');
+        expect(mirrored.arguments['frameLayout'], [
+          x ? -1.0 : 1.0,
+          y ? -1.0 : 1.0,
+          0.0,
+          0.0,
+          1.0,
+        ]);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       debugDefaultTargetPlatformOverride = null;

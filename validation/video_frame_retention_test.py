@@ -47,7 +47,7 @@ public static void request(Surface s,android.graphics.Bitmap b,Listener l,androi
 public class FrameLayout { public static final int VISIBLE=0,GONE=8; public static class LayoutParams {public LayoutParams(int a,int b){}}
 public FrameLayout(android.content.Context c){} public void addView(Object v,LayoutParams p){} public int getWidth(){return 1200;} public int getHeight(){return 675;} }''',
     'android/widget/ImageView.java': '''package android.widget;
-public class ImageView { public enum ScaleType {FIT_CENTER} public int visibility=8; public Object drawable;
+public class ImageView { public enum ScaleType {FIT_CENTER} public int visibility=8; public Object drawable; public float sx=1,sy=1;public void setScaleX(float x){sx=x;}public void setScaleY(float y){sy=y;}
 public ImageView(android.content.Context c){} public void setScaleType(ScaleType s){} public void setBackgroundColor(int c){}
 public void setImageBitmap(android.graphics.Bitmap b){drawable=b;} public void setImageDrawable(Object b){drawable=b;} public void setVisibility(int v){visibility=v;} }''',
     'com/example/piliplus/official/FlutterRootFrameHandoff.java': '''package com.example.piliplus.official;
@@ -61,6 +61,7 @@ w.setCaptureSurface(s,s==null?null:new float[]{1,1,0,0});
 }
 static void check(boolean b,String s){if(!b)throw new AssertionError(s);}
 static android.graphics.Bitmap image(OfficialVideoFrames.Window w)throws Exception {var f=w.getClass().getDeclaredField("still");f.setAccessible(true);return (android.graphics.Bitmap)((ImageView)f.get(w)).drawable;}
+static ImageView view(OfficialVideoFrames.Window w)throws Exception {var f=w.getClass().getDeclaredField("still");f.setAccessible(true);return (ImageView)f.get(w);}
 static int pixel(OfficialVideoFrames.Window w,float x,float y)throws Exception {var b=image(w);return b.pixels[(int)(y*b.height)*b.width+(int)(x*b.width)];}
 static boolean shown(OfficialVideoFrames.Window w)throws Exception {var f=w.getClass().getDeclaredField("still");f.setAccessible(true);var v=(ImageView)f.get(w);return v.visibility==0 && v.drawable!=null;}
 public static void main(String[] args)throws Exception {
@@ -72,6 +73,14 @@ h.advance(2500);check(shown(returning),"slow return must retain image until firs
 returning.firstFrame(true);check(shown(returning),"paused preview must keep stopped image");
 var pausedImage=image(returning);int[] pausedDone={0};PixelCopy.bitmap=null;f.capture(returning,"A",()->true,()->pausedDone[0]++);
 check(PixelCopy.bitmap==null&&image(returning)==pausedImage&&pausedDone[0]==1,"Repeated paused departure captured hidden preview");
+returning.layout(new float[]{-1,1,0,0,1});
+check(image(returning)==pausedImage&&view(returning).sx==-1&&view(returning).sy==1,"Paused mirror must transform same SDR image");
+returning.layout(new float[]{-1,-1,0,0,1});
+check(image(returning)==pausedImage&&view(returning).sy==-1,"Second mirror axis lost");
+f.capture(returning,"A",()->true,()->{});check(PixelCopy.bitmap==null,"Mirrored paused departure captured hidden preview");
+var mirrorReturn=f.new Window(c,23,"A","page-A");mirrorReturn.layout(new float[]{-1,-1,0,0,1});mirrorReturn.firstFrame(true);
+check(image(mirrorReturn)==pausedImage&&view(mirrorReturn).sx==-1&&view(mirrorReturn).sy==-1,"Repeated return lost mirror origin");
+mirrorReturn.layout(new float[]{1,1,0,0,1});check(image(mirrorReturn)==pausedImage&&view(mirrorReturn).sx==1&&view(mirrorReturn).sy==1,"Unmirror changed image");mirrorReturn.dispose();
 returning.advance();check(!shown(returning),"Playback did not release paused image");
 var pausedAgain=f.new Window(c,20,"A","page-A");pausedAgain.firstFrame(true);pausedAgain.retarget("other");pausedAgain.firstFrame(true);
 check(!shown(pausedAgain),"Different paused media retained old image");
@@ -91,6 +100,9 @@ check(shown(trim)&&shown(f.new Window(c,6,"A","rotated-A")),"rotation discarded 
 var beforeRotation=image(trim);PixelCopy.delayed=true;f.capture(trim,"A",()->true,()->{});
 f.onConfigurationChanged(new android.content.res.Configuration());PixelCopy.pending.done(0);
 check(PixelCopy.bitmap.recycled&&image(trim)==beforeRotation,"old-size capture survived rotation");PixelCopy.delayed=false;
+var layoutImage=image(trim);PixelCopy.delayed=true;f.capture(trim,"A",()->true,()->{});
+trim.layout(new float[]{-1,1,0,0,1});PixelCopy.pending.done(0);
+check(PixelCopy.bitmap.recycled&&image(trim)==layoutImage,"Changed mirror accepted stale capture");PixelCopy.delayed=false;
 f.onTrimMemory(10);check(!shown(trim),"memory pressure clears frame");
 PixelCopy.delayed=true;f.capture(trim,"A",()->true,()->done[0]++);h.advance(51);PixelCopy.pending.done(0);
 check(done[0]==2&&PixelCopy.bitmap.recycled&&!shown(trim),"late copy cannot revive expired capture");PixelCopy.delayed=false;
@@ -193,6 +205,9 @@ var oldApi=new OfficialVideoFrames(c,h);var low=oldApi.new Window(c,73,"low","lo
 low.setCaptureSurface(new android.view.Surface(),new float[]{-1,1,1,0,4f/3});
 oldApi.capture(low,"low",()->true,()->{});
 check(shown(low)&&image(low).width==640&&image(low).height==360&&pixel(low,.25f,.25f)==2,"older Android lost its mirrored SDR fallback");
+low.firstFrame(true);var lowImage=image(low);low.layout(new float[]{-1,1,0,0,1});
+check(image(low)==lowImage&&view(low).sx==1,"Already mirrored fallback flipped twice");
+low.layout(new float[]{1,1,0,0,1});check(image(low)==lowImage&&view(low).sx==-1,"Fallback unmirror did not preserve image");
 low.dispose();oldApi.close();android.os.Build.VERSION.SDK_INT=36;
 
 System.out.println("retained frame lifecycle checks passed");
@@ -203,6 +218,7 @@ layout_parser = plugin[plugin.index('    private static float[] frameLayout('):p
 check_key = 'com/example/piliplus/official/Check.java'
 sources[check_key] = sources[check_key].replace('public class Check {', 'public class Check {\n' + layout_parser.replace('List<?>', 'java.util.List<?>'))
 sources[check_key] = sources[check_key].replace('Context c=new Context();', """
+check(frameLayout(java.util.List.of(-1,-2,0,0,1))[1]==-2,"signed mirror layout rejected");
 check(frameLayout(java.util.List.of(1,2,0.1,-0.2,1))[1]==2,"layout parser changed values");
 for(Object bad:new Object[]{null,java.util.List.of(1),java.util.List.of(0,1,0,0,1),java.util.List.of(1,1,Float.NaN,0,1),java.util.List.of(1,1,Float.POSITIVE_INFINITY,0,1),java.util.List.of(1,1,1000001,0,1),java.util.List.of(1,1,0,0,2),java.util.List.of(1,1,0,0,true)}) {
  boolean rejected=false;try{frameLayout(bad);}catch(IllegalArgumentException expected){rejected=true;}

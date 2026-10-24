@@ -13,6 +13,8 @@ class OfficialVideo extends StatelessWidget {
     this.aspectRatio,
     this.fit = BoxFit.contain,
     this.alignment = Alignment.center,
+    this.flipX = false,
+    this.flipY = false,
   });
   final OfficialPlayer player;
   final String? frameKey;
@@ -20,6 +22,8 @@ class OfficialVideo extends StatelessWidget {
   final double? aspectRatio;
   final BoxFit fit;
   final Alignment alignment;
+  final bool flipX;
+  final bool flipY;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<String?>(
@@ -68,8 +72,8 @@ class OfficialVideo extends StatelessWidget {
                 (scaleX - 1).abs() < 1e-6 &&
                 (scaleY - 1).abs() < 1e-6;
             final frameLayout = <double>[
-              scaleX,
-              scaleY,
+              flipX ? -scaleX : scaleX,
+              flipY ? -scaleY : scaleY,
               dx / (fitted.destination.width * pixelRatio),
               dy / (fitted.destination.height * pixelRatio),
               preserveAspect ? 1 : 0,

@@ -48,10 +48,12 @@ v.width=600;v.height=600;f.surfaceChanged(v.holder,0,600,600);check(SurfaceContr
 // A landscape crop cannot constrain the pixels visible after a portrait return.
 f.show(hdr,new float[]{2,1,-.5f,0},new float[]{1,1,0,0,1});
 check(Canvas.dest.left==0&&Canvas.dest.top==131.25f&&Canvas.dest.right==600&&Canvas.dest.bottom==468.75f);
-f.show(hdr,new float[]{-2,1,1.5f,0},new float[]{1,1,0,0,1});
+f.show(hdr,new float[]{-2,1,1.5f,0},new float[]{-1,1,0,0,1});
 check(Canvas.dest.left==600&&Canvas.dest.right==0&&Canvas.dest.top==131.25f);
-f.show(hdr,new float[]{1,-1,0,1},new float[]{2,1,.25f,-.125f,0});
+f.show(hdr,new float[]{1,-1,0,1},new float[]{2,-1,.25f,-.125f,0});
 check(Canvas.dest.left==-150&&Canvas.dest.right==1050&&Canvas.dest.top==525&&Canvas.dest.bottom==-75);
+f.show(hdr,new float[]{-2,-1,1.5f,1},new float[]{1,1,0,0,1});
+check(Canvas.dest.left==0&&Canvas.dest.right==600&&Canvas.dest.top==131.25f&&Canvas.dest.bottom==468.75f);
 f.show(hdr,new float[]{2,1,-.5f,0},null);
 check(Canvas.dest.left==-300&&Canvas.dest.right==900&&Canvas.dest.top==0&&Canvas.dest.bottom==600);
 f.surfaceDestroyed(v.holder);check(SurfaceControl.live==0);f.surfaceCreated(v.holder);check(SurfaceControl.live==1);

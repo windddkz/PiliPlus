@@ -30,7 +30,13 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     private static final class Frame {
         final Bitmap bitmap;
         final float[] transform;
-        Frame(Bitmap bitmap, float[] transform) { this.bitmap = bitmap; this.transform = transform; }
+        final boolean flipX, flipY;
+        Frame(Bitmap bitmap, float[] transform, boolean flipX, boolean flipY) {
+            this.bitmap = bitmap;
+            this.transform = transform;
+            this.flipX = flipX;
+            this.flipY = flipY;
+        }
     }
     private final Set<Window> windows = new HashSet<>();
     private Runnable cancelCapture;
@@ -82,6 +88,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         }
         void layout(float[] next) {
             if (disposed || java.util.Arrays.equals(layout, next)) return;
+            captureGeneration++;
             layout = next.clone();
             if (shown != null) show(shown);
         }
@@ -98,9 +105,14 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             }
             if (hdrStill != null) hdrStill.clear();
             showSdr(bitmap);
+            // SDR pixels already contain the capture-time mirror; apply only the difference.
+            still.setScaleX(layout != null && (layout[0] < 0) != frame.flipX ? -1 : 1);
+            still.setScaleY(layout != null && (layout[1] < 0) != frame.flipY ? -1 : 1);
         }
         private void showSdr(Bitmap bitmap) {
             if (disposed) return;
+            still.setScaleX(1);
+            still.setScaleY(1);
             still.setImageBitmap(bitmap);
             still.setVisibility(VISIBLE);
             // Slow returns retain this image until a first frame or explicit lifecycle cleanup.
@@ -186,6 +198,9 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         // A new foreground window may appear while this outgoing window is still valid.
         int generation = window.captureGeneration;
         float[] transform = window.captureTransform;
+        float[] direction = transform != null ? transform : window.layout;
+        boolean flipX = direction != null && direction[0] < 0;
+        boolean flipY = direction != null && direction[1] < 0;
         boolean[] finished = {false};
         Runnable finish = () -> {
             if (finished[0]) return;
@@ -218,7 +233,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
                         canvas.drawBitmap(bitmap, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
                         bitmap.recycle();
                     }
-                    Frame frame = new Frame(retained, transform);
+                    Frame frame = new Frame(retained, transform, flipX, flipY);
                     frames.put(key, frame);
                     window.show(frame);
                     while (frames.size() > 5) release(frames.keySet().iterator().next());
