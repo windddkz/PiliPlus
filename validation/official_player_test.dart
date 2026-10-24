@@ -124,6 +124,60 @@ void main() {
   }
 
   test(
+    'source replacement clears observed buffer before preparation',
+    () async {
+      final player = await preparedLadder();
+      final buffers = <Duration>[];
+      final subscription = player.stream.buffer.listen(buffers.add);
+      final nativeState = <String, Object?>{
+        'event': 'state',
+        'position': 2000,
+        'duration': 30000,
+        'playing': false,
+        'speed': 1.0,
+        'width': 640,
+        'height': 360,
+        'bufferedPercent': 80,
+      };
+      await emit(nativeState);
+      expect(buffers.last, const Duration(seconds: 24));
+
+      final opening = player.openSource(
+        ladderSource(),
+        position: const Duration(seconds: 10),
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(player.state.buffer, Duration.zero);
+      expect(buffers.last, Duration.zero);
+      await emit(nativeState);
+      expect(buffers.last, Duration.zero);
+
+      await emit({'event': 'prepared', 'load': 2});
+      await emit({
+        'event': 'seek_complete',
+        'load': 2,
+        'target': 10000,
+        'position': 10000,
+        'duration': 30000,
+        'accurate': true,
+        'timedOut': false,
+      });
+      await opening;
+      await emit({...nativeState, 'load': 2, 'bufferedPercent': 50});
+      expect(buffers, [
+        const Duration(seconds: 24),
+        Duration.zero,
+        const Duration(seconds: 15),
+      ]);
+      await subscription.cancel();
+      await player.dispose();
+    },
+  );
+
+  test(
     'source replacement checkpoints the departing native position',
     () async {
       final player = await preparedLadder(source: preloadedSource());

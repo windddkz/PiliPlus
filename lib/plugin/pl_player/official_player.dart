@@ -667,6 +667,7 @@ class OfficialPlayer extends PlatformPlayer {
     state.width = state.height = 0;
     sizeController.add((0, 0));
     state.buffer = Duration.zero;
+    bufferController.add(state.buffer);
     state.playing = false;
     completedController.add(false);
     state.buffering = true;
