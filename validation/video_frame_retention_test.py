@@ -5,6 +5,12 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 sources = {
+    'com/example/piliplus/official/OfficialHdrFrame.java': '''package com.example.piliplus.official;
+import android.graphics.Bitmap;import android.view.SurfaceView;import java.util.function.Consumer;
+final class OfficialHdrFrame {static Bitmap bitmap(int w,int h,boolean hdr){return Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);}
+static boolean enabled;static int visible,closed;boolean showing;
+static boolean isHdr(Bitmap b){return enabled;}OfficialHdrFrame(SurfaceView v,Consumer<Bitmap> f){}void show(Bitmap b){if(!showing){showing=true;visible++;}}void clear(){if(showing){showing=false;visible--;}}void close(){clear();closed++;}}
+''',
     'android/util/Log.java': 'package android.util; public class Log { public static final int DEBUG=3; public static boolean isLoggable(String t,int l){return false;} public static int d(String t,String m){return 0;} }',
     'android/content/ComponentCallbacks2.java': '''package android.content;
 public interface ComponentCallbacks2 { int TRIM_MEMORY_RUNNING_LOW=10;
@@ -148,6 +154,16 @@ PixelCopy.delayed=false;var disposedHdr=new android.view.Surface();setSource(hw,
 check(disposedHdr.released,"disposed window leaked HDR Surface");
 var cw=hdr.new Window(c,61,"hdr2","hdr-page2");var closedHdr=new android.view.Surface();setSource(cw,closedHdr);hdr.close();
 check(closedHdr.released,"closed owner leaked HDR Surface");
+OfficialHdrFrame.enabled=true;
+var colorFrames=new OfficialVideoFrames(c,h);var colorA=colorFrames.new Window(c,70,"pq","pq-page");
+colorFrames.capture(colorA,"pq",()->true,()->{});
+check(OfficialHdrFrame.visible==1&&!shown(colorA),"HDR image must use its layer without SDR overlay");
+var colorB=colorFrames.new Window(c,71,"pq","pq-return");
+check(OfficialHdrFrame.visible==2&&!shown(colorB),"Cached HDR must restore through its layer");
+colorFrames.release("pq");check(OfficialHdrFrame.visible==0,"Cache release leaked HDR layer");
+colorFrames.capture(colorA,"pq",()->true,()->{});colorFrames.onLowMemory();
+check(OfficialHdrFrame.visible==0,"Low memory retained HDR layer");
+colorA.dispose();colorB.dispose();colorFrames.close();check(OfficialHdrFrame.closed==2,"Window disposal did not detach HDR callbacks");
 System.out.println("retained frame lifecycle checks passed");
 } }''',
 }

@@ -47,6 +47,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         private Surface captureSurface;
         private float[] captureTransform;
         private final ImageView still;
+        private OfficialHdrFrame hdrStill;
         private boolean disposed;
         Window(Context context, int id, String key, String windowKey) {
             super(context);
@@ -72,11 +73,24 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         }
         private void show(Bitmap bitmap) {
             if (disposed || bitmap == null) return;
+            if (OfficialHdrFrame.isHdr(bitmap)) {
+                still.setImageDrawable(null);
+                still.setVisibility(GONE);
+                if (hdrStill == null) hdrStill = new OfficialHdrFrame(surface, this::showSdr);
+                hdrStill.show(bitmap);
+                return;
+            }
+            if (hdrStill != null) hdrStill.clear();
+            showSdr(bitmap);
+        }
+        private void showSdr(Bitmap bitmap) {
+            if (disposed) return;
             still.setImageBitmap(bitmap);
             still.setVisibility(VISIBLE);
             // Slow returns retain this image until a first frame or explicit lifecycle cleanup.
         }
         void reveal() {
+            if (hdrStill != null) hdrStill.clear();
             still.setImageDrawable(null);
             still.setVisibility(GONE);
         }
@@ -84,6 +98,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             disposed = true;
             setCaptureSurface(null, null);
             reveal();
+            if (hdrStill != null) { hdrStill.close(); hdrStill = null; }
             windows.remove(this);
         }
         void setCaptureSurface(Surface next, float[] transform) {
@@ -118,8 +133,8 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             return;
         }
         float scale = Math.min(1f, 640f / Math.max(window.getWidth(), window.getHeight()));
-        Bitmap bitmap = Bitmap.createBitmap(Math.max(1, Math.round(window.getWidth() * scale)),
-                Math.max(1, Math.round(window.getHeight() * scale)), Bitmap.Config.ARGB_8888);
+        Bitmap bitmap = OfficialHdrFrame.bitmap(Math.max(1, Math.round(window.getWidth() * scale)),
+                Math.max(1, Math.round(window.getHeight() * scale)), window.captureSurface != null);
         // A new foreground window may appear while this outgoing window is still valid.
         int generation = window.captureGeneration;
         float[] transform = window.captureTransform;
@@ -144,8 +159,8 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
                     trace("captured key=" + key);
                     Bitmap retained = bitmap;
                     if (transform != null) {
-                        retained = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(),
-                                Bitmap.Config.ARGB_8888);
+                        retained = OfficialHdrFrame.bitmap(bitmap.getWidth(), bitmap.getHeight(),
+                                OfficialHdrFrame.isHdr(bitmap));
                         Canvas canvas = new Canvas(retained);
                         canvas.drawColor(android.graphics.Color.BLACK);
                         Matrix matrix = new Matrix();
