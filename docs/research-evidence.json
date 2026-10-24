@@ -6801,6 +6801,16 @@
       "public_text_sha256": "728ca38af85263df0ad7b69d6565ac2185d7623a8248683bf4233bdd0989ae07",
       "redacted": false,
       "text": "# 435 多层详情导航验证\n\n普通 435 在小米 14 上完成五轮 A→B→C→B→A。25 份页面状态均为官方后端，页面与实际播放源一致，十次返回的保存断点与重开参数相差 0ms。20 个转场窗口的全部联系表已审，未见明显比例拉伸、错误页面残留或导航交接造成的整窗空黑。进入仍会等待封面切到视频，返回仍有留帧和加载提示，连续性尚有改善空间。\n\n## 版本与测试条件\n\n安装包 SHA256：89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868；产品提交 149ba9fa86d7dff7259c8e4d0d6ec0c739ee651a。此次只增加验证，产品代码、音频算法和预载策略保持原样。\n\n三条视频分别为 A BV1QU6oB7EKj、B BV1yLBQBmE8q、C BV1ct411W78x。A/B 实际为 3840×2160 AV1 Main 60fps BT709，C 为 1920×1080 AV1 Main 59.94fps BT709；音频为 AAC 双声道，样本覆盖 44.1/48kHz。A 从已有进度进入，随后通过详情推荐真实点击 B/C，系统返回逐级回到 B/A。每轮继续推进媒体进度。\n\n## 状态与画面结果\n\n每个页面核验实际 OfficialPlayer、无回退、播放推进、准确起播未超时、原生选轨策略与控制器一致、页面源所有权正确。十次返回的 CHECKPOINT 与 OPEN 参数完全一致，保留任务标识一致；该结果说明恢复请求使用最新断点，显示帧精度另受媒体帧率和解码行为影响。退出后十个 VideoEntrySnapshot 的图像全部释放，详情 State 为 0；查询没有主动 GC。\n\n录屏时间使用画内时钟和实际 PTS 对齐。每个窗口包含点击前 120ms 至状态读取后的尾段，共 106 张联系表、12021 次录制帧展示，覆盖五轮的 20 个进入和返回窗口。相邻窗口存在少量重叠，此数并非唯一帧数或物理屏幕帧数。每张联系表均已人工审阅，主要检查整体比例、页面身份、旧图残留及空黑间隔。96×214 缩略图适合发现明显异常；可疑画面另查看原录屏尺寸。\n\nr1 进入 B 后有一次短暂黑底字幕，发生在正常播放已恢复之后。独立保持同一视频连续播放，复现“27/233 FPS 对比画面→黑底‘能看到’字幕→帧数条形图”的同样序列，排除了导航操作是该现象的必要条件。控制录像的深色区间为 9.798—10.268 秒；这只是录屏 PTS，不能直接当作媒体时间。两组放大图保留在 r1-dark-transition.jpg 与 scene-control-verified/dark-transition.jpg。依据前后内容及字幕匹配，将此处归为素材转场。\n\nr3 返回 A 时缩略图近似黑屏，原尺寸截图可辨识为离开前的显卡盒与网格背景，返回加载期间叠加进度图标。原图保持正确，恢复播放前的等待仍可感知。这一结果不能写成无缝返回。\n\n## 工具修正与收尾\n\n首次制表因 r1 录像结束时间比“状态读取后加 100ms”的尾段短约 50ms 而中止。实际状态时间仍在录像内；修正仅将额外尾段截到录像结束，并保留状态必须落在录像内的断言。原 review.log 和 review-attempt1-manifest.json 保留，采集无需重跑。\n\n主测试和独立对照的全部设置哈希一致，私有设置快照、VM 端点缓存和设备端临时录像已清理。手机 HOME，录屏结束，无 forward/reverse，实际安装哈希仍为普通 435。根分区可用 121.46GiB，数据盘 152.22GiB。此轮没有构建缓存或云盘上传，原始录屏和有效证据保留。\n\n本轮补齐当前候选普通多层导航的完整视觉检查。旋转、镜像、HDR 交接继续采用各自版本的证据并按当前改动影响补验；物理屏幕 HDR 输出、其他机型及缺账号数据入口仍在未测范围。性能比较使用 E477 的独立无录屏数据，本轮不新增首开或帧率结论。\n\n证据：candidate435/events.json、各 r*-*.json、native.log、checkpoint-verification.json、resources-exit.json、visual-review/manifest.json 和 review-status.json；scene-control-verified/continuous.mp4、continuous-end.json、events.json；cleanup.json。\n"
+    },
+    {
+      "id": "E479",
+      "source_ref": "execution/20261024-geometry435/RESULTS.md",
+      "source_sha256": "da3bb1f39b7947452ade762d014f95adb0a2f93758d146622c52142cf49166a4",
+      "source_bytes": 3378,
+      "title": "435 暂停画面与旋转返回验证",
+      "public_text_sha256": "da3bb1f39b7947452ade762d014f95adb0a2f93758d146622c52142cf49166a4",
+      "redacted": false,
+      "text": "# 435 暂停画面与旋转返回验证\n\n普通435在小米14上完成裁剪、4:3和自动比例各一次HDR暂停返回。三轮均从暂停的番剧A进入全屏，调整比例后打开视频B，再退出全屏并返回A。返回后保持暂停、正确画面和断点；请求位置与原生准确定位结果分别相差1、3、3毫秒，均在25fps的单帧范围内，定位未超时。此次只补验证，产品代码保持149ba9fa86d7dff7259c8e4d0d6ec0c739ee651a。\n\n## 样本与实际输出\n\nA为ep3854819、BV1JLpY6DEWU，三轮均确认OfficialPlayer及HDR125视频轨；原生日志为HEVC、25fps，音频AAC。B为BV1QU6oB7EKj，状态确认正常播放。测试通过真实触屏调整比例、系统返回退出全屏和页面；只读VM采集状态。安装包SHA256为89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868。\n\n|比例|离开前位置/ms|返回原生位置/ms|返回检查帧数|\n|---|---:|---:|---:|\n|裁剪|543599|543600|877|\n|4:3|551317|551320|892|\n|自动|559317|559320|666|\n\n恢复位置来自原生准确seek结果，并与Dart状态交叉核对；画面保持由独立录屏和截图检查。播放位置的毫秒差值与屏幕像素不是同一种测量。\n\n## 返回画面与采集范围\n\n三段录像从退出全屏之前开始检查，覆盖旋转、B在竖屏播放、返回A以及加载提示消失后的暂停画面。25张联系表、2435个录制帧已全部审阅，所检窗口未见明显的非预期拉伸、错页残留或播放器整块空黑。横竖屏旋转时可见系统画面叠化，返回仍可见加载提示，整体仍有等待感。裁剪轮14.6秒附近的深色区域经原尺寸放大，确认是B视频里的测试数据表格。\n\n联系表使用缩略图检查整体画面，异常候选另查原尺寸。录屏按固定横屏画布输出，竖屏内容位于中间；制表时裁去外侧黑边。录制帧数用于交代审查范围，呈现性能继续采用E477独立采集结果。\n\n每段录像末尾编码帧早于最终状态读取时刻；最后编码帧已经显示恢复后的暂停画面，稍后的独立截图再次确认相同内容。静止尾段没有新增编码样本，具体录屏行为没有另做机制验证。因此本轮将视觉范围限定为实际录到的返回全过程及最终编码画面，状态与后续截图单列核验。新B通过深链进入，缺少来源卡片，开片黑色加载仍在，未将该进入过程计作本轮返回检查通过项。\n\n## 工具故障与收尾\n\n第一轮在读取设置前因旧VM端点已清理而失败，尚未开始比例调整。重新启动自有应用取得当前端点后执行成功，原cover.log及空目录保留。每轮通过菜单恢复自动比例，全部持久设置与原值相同；镜像属于下一项独立条件。\n\n手机已返回桌面，采集进程结束，无端口转发，设备临时录像及本轮私有设置文件已清理。实际安装SHA再次一致。根分区121.36GiB、数据盘152.17GiB可用，本轮没有新增构建缓存或云盘上传。物理HDR亮度、其他机型和缺账号数据入口仍按原矩阵保留未测状态。\n\n证据：cover-v2、ratio、contain目录下的before/return-2/source.json、position-proof.json、native.log、transitions.mp4、返回截图与cleanup.json；review-manifest.json、review-status.json、summary.json和最终cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -6843,22 +6853,22 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E463/E465–E478",
+    "evidence": "E463/E465–E479",
     "version": 435,
     "source_commit": "149ba9fa86d7dff7259c8e4d0d6ec0c739ee651a",
     "normal_apk_sha256": "89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868",
     "status": "435 installed; representative paired test complete; full goal active; uploaded stable remains420.",
-    "scope": "E475/E476 paused-image handoff/resource retry; E477 paired357/435 ten enter/return each; E478 ordinary nested five rounds25 states,10 exact checkpoint/open pairs,20 windows106 sheets12021 frame appearances reviewed. Geometry/HDR boundaries retain their tested-version scope.",
+    "scope": "E475/E476 paused-image handoff/resource retry; E477 paired357/435 ten enter/return each; E478 ordinary nested five rounds25 states,10 exact checkpoint/open pairs,20 windows106 sheets12021 frame appearances reviewed. Geometry/HDR boundaries retain their tested-version scope. E479 three fit/rotation paused HDR returns reviewed (25 sheets2435 recorded frames), native resume differences1/3/3ms.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Complete affected rotation/mirror boundaries and candidate coverage audit; retained-frame waiting and real-expiry instrumentation limits remain.",
+    "next": "Complete current mirror increment and final coverage audit; retained-frame waiting, hardware/data gaps and real-expiry instrumentation limits remain.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
-    "installed_code_version": 432,
-    "installed_manifest_version_code": 432,
+    "installed_code_version": 435,
+    "installed_manifest_version_code": 435,
     "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK.",
     "search_preview": "E382:390; 514ded4; three native READY/DETACHED playback rounds,19 sheets600 frames reviewed; vertical/horizontal priority updates; three rapid returns and subsequent playback; 7 image snapshots released. Multi-part resume and A/B return stutter remain pending.",
     "multipart_resume": "E383:9b15378; 391 three same-page P1/P2/default-reentry rounds and explicit P1/time passed. History root reentry uses P2 position96350ms and background task182 READY/DETACHED, actual AV1/AAC44.1k speaker. In-process20min history; restart/server history and nested-return stutter remain pending.",
@@ -8222,6 +8232,19 @@
       "sheets": 106,
       "recordedFrameAppearances": 12021,
       "visual": "All sheets reviewed; source dark interval independently reproduced; retained-frame waiting remains."
+    },
+    "geometry435": {
+      "evidence": "E479",
+      "cases": 3,
+      "sheets": 25,
+      "recordedFrames": 2435,
+      "accurateSeekDifferencesMs": [
+        1,
+        3,
+        3
+      ],
+      "settingsRestored": true,
+      "scope": "Recorded fullscreen exit and paused HDR return windows; later state/screenshots separate; mirror pending."
     }
   }
 }
