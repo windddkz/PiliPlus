@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T12:24:04+08:00",
+  "as_of": "2026-10-24T12:46:26+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6751,6 +6751,16 @@
       "public_text_sha256": "96a4319a4153f8a0358a7035ddb5eee8c7a5c6317dd6f30dacbd7802e949811c",
       "redacted": false,
       "text": "# 断点恢复中的重复预览适配\n\n433 已安装到小米14，产品提交为 `55846737bc3c0834813bcd03c0355889ac5d3a1d`。本轮解决的是暂停视频从推荐页返回时，准备完成和准确定位完成分别请求预览，造成多提交一帧的问题。三个真实 HDR 返回实例各提交一张 493480000μs 的画面，最终三张软件截图逐像素一致。首次手动暂停时保存位置与已显示画面的差异仍需处理，完整转场目标继续保留。\n\n## 原生机制与实现范围\n\nE472 已通过官方9.14的调用指令、独立宿主和MediaCodec记录确认：`PlayerCorePrepared` 在ELF地址 `0x11c768` 调用 `ForceRenderFrame(0x14d3ac)`；暂停状态下，准确定位完成还会请求同一预览。全局删除前一个调用虽然抑制重复出画，却让从零开始的暂停视频没有画面。\n\n433 在 `OfficialRuntime.useItem` 调用 `switchItem` 前，把本次是否从非零位置恢复传给桥接。桥接同时检查调用返回地址 `base+0x11c76c` 和恢复标志，仅略过这次将由准确定位替代的准备预览。准确定位完成、其他调用来源和零位置起播继续执行原消息4的调度。恢复条件按每次选流更新，因此同一个预载对象改从零起播时也能恢复正常预览。安装和释放清零条件，沿用单实例播放器及释放等待回调结束的约束。\n\n私有运行镜像新增三条入口指令及一处ELF段长度调整，总共16处32位字变化。最后一个可写PT_LOAD的 `p_memsz` 从 `0x9ad8` 增至 `0x9ae0`，在原BSS末端 `0x2d8ac8` 增加8字节函数指针槽。入口通过ADRP/LDR/BR转入桥接，运行时只写自有RW槽；原始官方库保持SHA256 `d3971ffa09006581cf612f4d803fc8fd1677fe687f3712ae6d64953e55db5bc2`。镜像指令、调用点及段长度均有守卫，错误槽所有权沿既有安装回滚处理。\n\n首次实验把指针放入RX代码页，Android拒绝恢复执行权限并以exit134终止宿主，尚未进入播放。失败源码和日志保存在 `failed-rx-source/`、`defer-3375-r1/`。最终RW槽方案取消了这项运行时代码页修改。\n\n## 验证结果\n\n|检查|结果及范围|\n|---|---|\n|生产桥接函数检查|调用来源、恢复标志切换、原调度参数/接收者、空looper、槽安装与释放冲突通过|\n|运行镜像检查|精确16字修改、原库不变、只读缓存、损坏拒绝、RW段边界通过；既有demux、network及29档位检查通过|\n|Android Runtime夹具|11项通过，覆盖准备、首帧、输出、恢复、位置、预载、资源更新及新增switchItem调用顺序|\n|独立真机宿主|10次RW槽运行成功，含3375/8875ms、零位置两次、片尾两次、两个断点继续播放及50ms取消；关闭抑制的对照仍提交3383000和3400000两帧|\n|真实应用|433，官方后端，HDR125 HEVC/AAC A与普通AV1 B往返三次；B均正常播放，A均暂停在493480ms|\n|实际提交|三个A解码器各有一条render=1，PTS均493480000μs；无额外暂停帧|\n|视觉检查|11张联系表、996张选定录制帧全部审查，返回A未见整窗空黑或非预期拉伸；后两次留帧到输出内容一致，三张最终截图像素一致|\n\n独立宿主的两次继续播放各记录99次原生视频提交，厂商MediaCodec日志只打印前几帧，故完整数量以原生诊断为准。正式应用的三次暂停返回各只有一张待显示画面，日志足以覆盖该范围。录屏窗口为7—18、23—35、38—51秒，覆盖返回且包含下一次进入B的部分过程；B未准备时的加载黑窗仍存在。B片源中的彩色测试条属于素材内容。\n\n第一轮Android夹具编译默认移除了Java断言，其中资源检查依赖断言执行而失败。已保存旧日志，并使用D8 `--force-enable-assertions` 重编译；运行入口再检查断言确实启用，11项重新通过。旧失败没有计入有效通过数。图像检查首次缺少UI夹具依赖的编译失败也保留原日志。\n\n## 安装与身份\n\nAPK为 `artifacts/piliplus-hdr433-20261024/piliplus-hdr433-arm64.apk`，profile ARM64、2.1.6-hdr433/code433，SHA256 `f5d7da2aea17af1e73dc6a1c331aa6d369409c6e85bfc64c3c6f6088ea0ac94d`。同开发签名覆盖安装，手机实际APK哈希相同，全量设置保持；测试没有修改账号与设置。\n\n14项运行资产中11项与420相同，更新项是图适配库、桥接DEX及其清单。私有player镜像预期SHA256 `936d5147b8732500368850127697f602ddffcd40ab9bd642a1943b646dd67e9a`。构建冻结的9份源码与提交逐一匹配。手机profile包不允许run-as读取进程映射，实际加载文件哈希尚未独立采集；现有身份依据为已安装APK、运行时完整性守卫和实际官方后端输出。\n\n432-for433及357-for433回退包均已生成，SHA256分别为 `7e604815a774442325d58fcc95648bb5f3afe0c1e7a87933575a553606c09429`、`7090506d2c41e54de15d5b2e4d84a0207e15cbc18d6c0d92ea81a718bd5231ae`。仅调整Manifest版本，签名和其他ZIP内容核验通过，沿用已验证覆盖回退机制。本轮没有云盘上传。\n\n## 剩余问题与收尾\n\n手动暂停时原生保存位置领先已显示画面的现象继续保留，E472样本差224ms；本轮首次手动暂停返回的留帧和恢复画面也有内容变化。物理HDR亮度、HLG、其他机型，以及357与最终候选各十进十返的呈现对比仍待完成。已保存的多层、镜像和比例录像也有未审部分。\n\n已停止录屏、日志采集和Gradle，删除本轮两处可重建缓存共2714465912字节及失效链接，手机独立宿主目录已清理。根分区余121.92GiB，数据盘余153.84GiB，交付、回退和有效证据保留。手机位于桌面，无端口转发；最后读取的A为暂停493480ms。\n\n复核入口：`check-device.py`、`check-probes.py`、`device-summary.json`、`runtime-checks.json`、`image-check-final.log`、`source433-committed-verification.json`、`installed433.json`、`final-cleanup.json`。\n"
+    },
+    {
+      "id": "E474",
+      "source_ref": "execution/20261024-pause-position433/RESULTS-PARTIAL.md",
+      "source_sha256": "7d0eaba1c00d29cc27963388c371646f400ff4fdd066698c8afc749a15ebe8ce",
+      "source_bytes": 6368,
+      "title": "暂停后的媒体位置更新与返回重建差异",
+      "public_text_sha256": "7d0eaba1c00d29cc27963388c371646f400ff4fdd066698c8afc749a15ebe8ce",
+      "redacted": false,
+      "text": "# 暂停后的媒体位置更新与返回重建差异\n\nE474复现并解释了暂停画面与恢复位置之间约0.2秒的差异。小米14上，433同一套运行库在暂停后保持Surface图像不变，但 `getCurrentPosition` 在约0.46—0.49秒后又前进182—184ms。时钟诊断记录的音频帧数更新能解释这一增量。保留原播放器后直接继续播放，仍从暂停画面的下一张视频帧开始；销毁重建则按较晚的媒体位置准确定位。这是两个恢复路径的关键差别。\n\n本轮没有修改产品或音频算法，手机仍安装433，产品提交5584673。新增证据用于决定暂停画面的交接策略；原双向转场目标保持进行中。\n\n## 实验条件\n\n复用E473独立宿主，使用433安装包内的原始官方9.14库、桥接DEX和图适配库，私有player镜像仍为16处字修改。提取后的图适配库、DEX和player镜像分别核对E473哈希。设备为已授权小米14，进程使用自有shell UID2000，素材为本地14秒4K60 AV1/AAC，直连Surface输出。该链路用于隔离网络和Flutter页面影响。\n\n从3375ms或8875ms准确定位后连续播放1800ms，再调用pause。记录调用前后位置、10ms状态采样，以及暂停后100/600/1600ms发起的三次PixelCopy。后两个采样是否晚到，以实际事件时间为准。原生视频提交全程记录，后三轮增加时钟诊断及同时采集的 `System.nanoTime`、`elapsedRealtimeNanos` 和设备墙钟。视频日志与Java事件比较使用CLOCK_MONOTONIC，避免把包含休眠时间的elapsedRealtime直接混入。\n\n## 运行结果\n\n|运行|三次截图所读位置（ms）|最后暂停视频提交PTS（ms）|暂停后位置增量（ms）|\n|---|---|---|---|\n|3375ms起点|5023 / 5206 / 5206|5017|183|\n|8875ms起点|10526 / 10710 / 10710|10517|184|\n|3375ms起点，时钟诊断|5024 / 5206 / 5206|5017|182|\n|8875ms起点，时钟诊断|10526 / 10710 / 10710|10517|184|\n|3375ms起点，暂停后继续|5023 / 5206 / 5206|5000|183|\n\n五轮均成功释放，各轮三张PNG的CRC完全相同，暂停后没有额外视频提交。四个只暂停的运行各记录99次有效提交，继续播放轮共207次。厂商MediaCodec日志只输出部分帧，完整计数来自已有原生提交诊断。\n\n3375ms诊断轮在pause前读取4980ms，调用返回后约52ms稳定到5024ms，到457.5ms时跳到5206ms。这一跳变恰好伴随音频时间戳从最后估计73107帧更新为81144帧：`(81144−73107)/44100×1000=182.245ms`。8875ms轮对应值为73071→81144帧、183.061ms，整数毫秒接口显示184ms。第三个诊断轮的对应关系同样成立，`check.py`已校验三轮差值误差小于2ms。\n\n这些记录证明时间戳输入和媒体位置的关联；实际扬声器是否在暂停后继续发出对应时长的声音，需要物理音频采集才能判断。本轮没有把报告帧数当作已听到的音频。\n\n## 官方函数与调用关系\n\n官方 `IJKMediaPlayer.pause()` 向native提交暂停；Java调用返回与原生暂停完成是两个时点。日志显示音频暂停、视频渲染循环暂停和状态切换随后完成。当前 `OfficialRuntime.play(false)` 直接调用这个接口，周期状态和离开页面保存的断点均读取 `getCurrentPosition`。\n\n原始9.14的 `AudioEngineRenderer::GetPositionInternal`（ELF `0x15938c`）将音轨起点与引擎返回的时间相加。引擎函数 `0x186718`继续读取输出计数和时间映射；时钟估计函数 `0x18b4f4`按锚点及先前输出计算位置。现有暂停适配冻结了时间外推，但仍接收后到的有效时间戳；其锚点更新解释了这里的跳变。反编译结果已结合重定位表、相关ARM64指令及三轮运行值复核。第一次按错误vtable起点选中的 `0x1867bc`实际是状态getter，已排除；有效引擎入口使用 `0x186718`。\n\n导出结果为 `engine-position914.c`、`engine-counter914.c`，指令为 `engine-counter.disasm.txt`、`clock-update.disasm.txt`。首次直接执行Ghidra脚本因执行权限失败，改由bash启动，随后以只读项目完成导出；原失败日志保留。\n\n## 保留播放器与重建播放器的区别\n\n最后一轮在暂停图像保持后直接调用start。暂停最后提交的PTS为5000ms，继续播放后的第一张为5017ms，随后提交5050、5067、5100ms等帧；媒体位置最终正常前进，播放器保持playing。可见，保留实例还能使用原有视频队列，恢复显示并不是立即跳到5206ms。\n\n当前A→B→A需要重建A时，保存的是音频主时钟对应的媒体位置。准确定位到5206ms附近会选择较晚视频帧，和停留在5000ms的缓存图片不同。E473已修复准确定位阶段的重复预览，本轮解释的是更早产生的暂停图像与断点差异，两者应分别处理。\n\n同源图像比较中，3375ms两轮的最优匹配为5017ms，相关系数0.9761；相邻帧差别很小。8875ms附近素材连续帧近似重复，匹配结果无法唯一确定帧号。因此准确PTS依据原生提交日志，图像证据只确认暂停缓冲保持不变及内容相符。\n\n## 后续适配范围\n\n优先评估保留暂停画面直到用户继续播放、主动定位或更换媒体的方案，沿用官方保留画面的呈现行为，同时保留现有媒体断点和音频时钟。当前首帧事件会在 `OfficialPlayerPlugin` 调用 `frameWindow.reveal()`，Dart详情页也会释放留帧；这两处生命周期需要共同审查。还须覆盖在暂停状态下seek、切分P、旋转、返回后立即离开、缓存被淘汰和失败释放，避免正确暂停画面变成过期遮挡层。\n\n这仍是待验证方案。若采用保存视频PTS的替代方案，需要先判断回退约0.2秒对音频续播和播放历史的影响。固定偏移补偿没有进入实现。\n\n## 收尾\n\n五个宿主和日志采集均已结束，手机实验目录已删除，清理本轮可重建缓存431108229字节。根分区余121.92GiB，数据盘余153.42GiB。手机原应用和用户设置保持，位于桌面，无端口转发，没有新APK或云盘上传。\n\n复核入口：`check.py`、`summary.json`、五个运行目录的 `events.json/native.log/video.tsv`、`runtime-identity.json`、`source-frame-matches.json` 和 `cleanup.json`。本轮没有代替最终357/候选各十进十返的呈现对比。\n"
     }
   ],
   "current_preload_validation": {
@@ -7779,6 +7789,110 @@
       "settledScreenshotsIdentical": true,
       "runtimeMappingCheck": "Not obtained: profile APK is not debuggable; run-as denied. Installed APK hash and guarded runtime startup are verified, loaded-file hash is not independently measured.",
       "limits": "One Xiaomi14 HDR125 HEVC/AAC sample; software recording, not physical HDR measurement or full final comparison."
+    },
+    "pause_position474": {
+      "evidence": "E474",
+      "installed": 433,
+      "productChanged": false,
+      "runs": [
+        {
+          "run": "manual-3375-r1",
+          "snapshotPositionsMs": [
+            5023,
+            5206,
+            5206
+          ],
+          "frozenPixels": true,
+          "positionDriftMs": 183,
+          "lastPausedSubmittedPTSUs": 5017000,
+          "settledPositionMinusSubmittedMs": 189.0
+        },
+        {
+          "run": "manual-8875-r1",
+          "snapshotPositionsMs": [
+            10526,
+            10710,
+            10710
+          ],
+          "frozenPixels": true,
+          "positionDriftMs": 184,
+          "lastPausedSubmittedPTSUs": 10517000,
+          "settledPositionMinusSubmittedMs": 193.0
+        },
+        {
+          "run": "clock-3375-r1",
+          "snapshotPositionsMs": [
+            5024,
+            5206,
+            5206
+          ],
+          "frozenPixels": true,
+          "positionDriftMs": 182,
+          "lastPausedSubmittedPTSUs": 5017000,
+          "settledPositionMinusSubmittedMs": 189.0,
+          "settledAfterPauseMs": 457.514531,
+          "firstPostPauseTimestamp": {
+            "frames": 81144,
+            "last_out": 73107,
+            "rate": 44100,
+            "now": 479558048301,
+            "stamp": 479558048351
+          },
+          "timestampFrameAdvanceMs": 182.24489795918367
+        },
+        {
+          "run": "clock-8875-r1",
+          "snapshotPositionsMs": [
+            10526,
+            10710,
+            10710
+          ],
+          "frozenPixels": true,
+          "positionDriftMs": 184,
+          "lastPausedSubmittedPTSUs": 10517000,
+          "settledPositionMinusSubmittedMs": 193.0,
+          "settledAfterPauseMs": 485.537656,
+          "firstPostPauseTimestamp": {
+            "frames": 81144,
+            "last_out": 73071,
+            "rate": 44100,
+            "now": 480053341214,
+            "stamp": 480053341276
+          },
+          "timestampFrameAdvanceMs": 183.0612244897959
+        },
+        {
+          "run": "clock-resume-r1",
+          "snapshotPositionsMs": [
+            5023,
+            5206,
+            5206
+          ],
+          "frozenPixels": true,
+          "positionDriftMs": 183,
+          "lastPausedSubmittedPTSUs": 5000000,
+          "settledPositionMinusSubmittedMs": 206.0,
+          "resumePTSUs": [
+            5017000,
+            5050000,
+            5067000,
+            5100000,
+            5117000,
+            5133000
+          ],
+          "resumeFirstFrameDeltaUs": 17000,
+          "settledAfterPauseMs": 461.555937,
+          "firstPostPauseTimestamp": {
+            "frames": 81144,
+            "last_out": 73062,
+            "rate": 44100,
+            "now": 480059892884,
+            "stamp": 480059892958
+          },
+          "timestampFrameAdvanceMs": 183.26530612244898
+        }
+      ],
+      "scope": "Own shell host, Xiaomi14,4K60 AV1/AAC directSurface; no physical audio measurement. Retained paused-image handoff remains to implement and verify."
     }
   }
 }
