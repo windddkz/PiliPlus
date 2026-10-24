@@ -6901,6 +6901,16 @@
       "public_text_sha256": "f72e26f0d9efbd96064e57c100a118d19687c8f0b8461964db379bfba515cd2a",
       "redacted": false,
       "text": "# 返回前暂停与释放的耗时核查\n\n## 结论\n\n本轮排除了直接删除换源前pause的方案。官方9.14的新播放器支持从播放状态直接release，但内部仍会暂停AudioEngine，再停止读取、解码和输出。小米14四次交错宿主实验中，直接release的两次总耗时为214.37、179.89ms；先pause再release为108.90、139.29ms。没有观察到移除前置pause带来的收益，普通438继续使用原流程。\n\n这是针对返回等待的一项排除实验。产品源码保持2227c49，安装438、30项预载池和音频算法保持；没有新APK或云盘上传。下一项调查集中在释放媒体输入的取消传播，已取得调用入口，具体运行等待原因仍待定位。\n\n## 普通APP十次返回的分段\n\n先重放E478普通435的五轮A→B→C→B→A日志，共十次返回，A/B实际4K AV1/AAC。每次按旧、新播放器编号及OPEN记录关联，十次均retained=true。耗时来自同设备epoch日志及原生内部trace，保留行号和原文；输入前标记只用于区分返回，未将其与native时间直接相减。当前438普通路径与435相比有镜像及故障恢复改动，本表保持435样本身份。\n\n|阶段|均值ms|范围ms|\n|---|---:|---:|\n|旧播放器Pause内部|61.91|14.36—131.94|\n|旧播放器Release内部|160.98|103.76—195.38|\n|上述两项合计|222.89|155.58—309.33|\n|Release结束至新OPEN|25.5|20—35|\n|新OPEN至前关键帧包|187.5|143—250|\n|前关键帧包至准确定位完成|613.8|74—1257|\n|准确定位完成至输出窗口交接|356.4|280—437|\n|新OPEN至输出窗口交接|1157.7|687—1826|\n\n准确定位追赶与后续时钟/输出交接仍占主要部分。E418已经单列旧播放器释放约150ms，本轮增量是较新样本的独立Pause统计，以及是否能去掉这一步的实际对照。原日志及SHA、完整事件在stages435.json；分析器analyze.py校验十个唯一返回、两路关闭的时序和预载接管。\n\n## 调用顺序与官方参照\n\n当前PlPlayerController.setDataSource先释放焦点意图，若旧播放器仍playing，再调用pause，然后通过openSource换源。PlaybackFocus.release只清理焦点和duck，不发pause。OfficialPlayer.openSource先等待截图及进度checkpoint，OfficialRuntime.open随后调用release旧媒体，再创建新媒体。因此，简单删掉Dart中的pause，只会改变原生释放时的状态。\n\n官方9.14 IJKMediaPlayer.release先标记已释放，清理监控，再调用native_release；Java这一层没有前置pause。已有PlayerCoreServiceV2的onStop在引用数归零时释放MediaPlayContext。此次以真实原生执行补足关键事实：直接release样本的PlayerCoreStop内部仍执行AudioEngine Pause，第一轮约123ms，第二轮约77ms，随后才完成解码器及音轨释放。可见支持直接调用，与省去内部暂停等待，是两个不同判断。\n\n参照源为execution/20261011-xiaomi14/official914/IJKMediaPlayer.java与execution/20261024-entry-composition436/PlayerCoreService-raw.java；原始方法边界和本轮运行日志相互核对。尚未由本轮推断官方普通页面一定省略上层pause。\n\n## 独立宿主对照\n\n小米14，扬声器路由type2。使用普通438 APK的14份官方运行资产，并按当前OfficialRuntime.playerImage的原始指令守卫生成私有libijk镜像；identity.json保存来源、库和生成DEX的SHA。主体沿用E460的自有shell宿主，UID2000、com.android.shell归属，未注入或修改官方APP，也未替换普通438。\n\n输入为E412已有本地14秒4K60 AV1/AAC片段，四次都从3375ms准确定位，播放超过一秒且AudioTrack时间戳有效后，交错执行pause→release、release、release、pause→release。四次独立进程依次运行，渲染到ImageReader；调用耗时以宿主System.nanoTime计算。pause Java调用可先返回，真正原生暂停仍排在release之前，所以比较从首个命令调用到release返回的总时长。\n\n|顺序|操作|总耗时ms|释放结果|\n|---|---|---:|---|\n|1|pause→release|108.904|AudioTrack state0，graph/DSP还原，进程退出|\n|2|直接release|214.366|同上|\n|3|直接release|179.894|同上|\n|4|pause→release|139.293|同上|\n\n均值分别为124.10和197.13ms。四样本足以否定本轮“删除pause即可消除这段等待”的预期，尚不足以推断所有网络素材中直接释放必然更慢。准备、播放状态、实际AudioTrack和清理断言通过；物理出声、APP页面动画及网络读取未在此宿主样本中测量。\n\n## 媒体输入关闭的下一调查入口\n\n十次APP返回中，旧播放器的音视频输入依次关闭。每一路从ijknetwork_close日志到close_avformat_and_clean结束的包围区间合计平均49.5ms，范围3—87ms；该区间属于Release内部，不能再加到Release耗时上。它是日志包围测量，包含网络关闭之后的少量清理，尚非Bilinet函数的独占采样。\n\n原始ARM64指令确认：libijkffext.so的ijknetwork_close（0x1c2fcc）调用Bilinet_ReleaseHandle；libijksdl.so入口0x1a387c调用0x1a6668。后者先设置一个取消字节，再在对象+0x58仍为-1时以usleep(1000)轮询，完成后析构请求对象。指令及库SHA保存在network-close.disasm.txt。当前只确认释放存在等待协议，尚未测出APP这49.5ms具体花在轮询、请求析构还是其他路径，不能直接缩短轮询或省略析构。\n\n后续若做取消改造，应先测实际句柄、状态写回和两条流的取消传播，再决定能否提前发出终止信号。E294已经证明连接池并非全局关闭，本轮也没有恢复“强制复用连接”这一旧假设。\n\n## 收尾\n\n四个宿主全部退出，graph errors/filter_error均0、适配槽还原，AudioTrack全部释放；日志采集终止，无端口转发。临时设备目录及431106435字节主机缓存已清。普通438安装整包SHA保持a34c9781bd8e399c374d3da48b6c3b2f17e0ff6d85449ec4ade919c6af626026，手机在桌面，本轮未修改应用设置。根分区约120.7GiB、数据盘149.3GiB可用，原素材、实验源码、日志和既有交付/回退产物保留。\n"
+    },
+    {
+      "id": "E489",
+      "source_ref": "execution/20261024-network-close438/RESULTS.md",
+      "source_sha256": "8fe31a0fd8c0994149b1cf70ba361762d9d8160d18b4c947762af3eab9130377",
+      "source_bytes": 5931,
+      "title": "网络请求释放与缓存收尾的耗时归因",
+      "public_text_sha256": "8fe31a0fd8c0994149b1cf70ba361762d9d8160d18b4c947762af3eab9130377",
+      "redacted": false,
+      "text": "# 网络请求释放与缓存收尾的耗时归因\n\n本轮没有产品修改，普通 438（产品提交 `2227c49`）保持安装。四次自有程序的 HTTP/HTTPS 播放表明，请求析构的状态轮询没有产生等待；真实 APP 关闭阶段的约 50 ms 仍需结合缓存收尾测量。目前的证据将调查入口收敛到实际 DASH 缓存路径，尚不能给出新的提速数字。\n\n## 实验范围\n\n设备为小米 14，Android 16，序列号 `7a2fba65`。测试程序由 shell UID 2000 启动，使用普通 438 APK 提取的官方 9.14 运行资产、相同的私有播放器镜像与图形/音频适配器。素材为已有 14 秒 3840×2160、60 fps AV1/AAC 文件，音频实际输出 44100 Hz，路由编号 2。程序从 3375 ms 准确定位，开始播放，等媒体位置超过 4375 ms、AudioTrack 时间戳有效且有真实 ImageReader 帧后执行暂停和释放。\n\n媒体由本机限速 256 KiB/s 的 Range HTTP 服务提供，经过 adb reverse 转发。两次 HTTP、两次 HTTPS 均采用 `MediaAsset.Normal` 的 VOD scheme，实际日志确认 `ijknetwork_close` 与 Bilinet 请求析构。HTTPS 使用临时自签名证书，原库在未修改校验配置的情况下完成播放；系统证书、官方 APP 和 PiliPlus 设置均未修改。该现象的范围仅为此独立播放分支。\n\n该程序未安装生产媒体缓存和 TLS 成功读取等待适配器，也未使用真实 CDN 或两条分离的 DASH 音视频流。它用于测量请求析构的内部等待；APP 切页耗时仍以真实页面测量为准。\n\n## 探针与工具校验\n\n探针只允许 UID 2000 且进程名精确为 `NetworkCloseProbe` 的程序加载。安装前检查 libijksdl.so 的原始入口 16 字节、SDL 的 usleep 导入地址。对请求析构入口 `0x1a6668` 及同线程 usleep 做透传计时，使用 CLOCK_MONOTONIC，保留参数、返回值、errno 和线程局部嵌套上下文。所有内存改动随独立进程退出消失。\n\n真机自检验证 ARM64 跳板、错误指令拒绝、作用域拒绝、参数和 errno 透传、休眠计数及嵌套上下文。原始 Bilinet_ReleaseHandle 和析构指令已在 E488 记录，SDL SHA-256 为 `2da376f9875d9bc7e375769a42481ab0a5af738acd6bf3a4d19d4aad954f427c`。\n\nr0 因进程名没有设置而被拒绝。r1 增加诊断后确认实际名称为 app_process，随后启动命令显式设置 nice-name。r2 的 NORMAL scheme 可以播放，但没有进入所需 Bilinet 分支，因此其脚本 PASS 仅表示播放和释放成功，归因样本已排除。改用生产网络普通资源采用的 VOD scheme 后，r3–r6 才满足实验条件。全部失败目录保留。\n\n## 四次网络播放结果\n\n|试次|传输|请求析构总耗时|析构内 usleep 次数|进入析构时状态|暂停至释放返回|\n|---|---|---:|---:|---:|---:|\n|r3-vod|HTTP|8.334 μs|0|-1004|226.202 ms|\n|r4-vod|HTTP|7.500 μs|0|-1004|228.431 ms|\n|r5-tls|HTTPS|9.114 μs|0|-1004|226.838 ms|\n|r6-tls|HTTPS|7.708 μs|0|-1004|186.351 ms|\n\n四次析构均未遇到需要轮询的 -1 状态。这里保留 -1004 的原始数值，其业务错误名未进一步确认。析构在工作线程执行，和读循环记录的协议关闭入口有交错，不能将两者简单当成同一线程上的嵌套区间。四个真实 AudioTrack 最终 state=0，图形适配器 errors/filter_error=0 且还原，DSP 槽位还原，进程全部退出。\n\n结果说明这个局部宿主没有复现 APP 的关闭等待，也不支持直接删掉析构轮询。暂停至释放的总耗时包含原生队列、音频、解码器和图形清理，不能用于估计网络析构成本。\n\n## 真实 APP 中的缓存收尾线索\n\n复核 E478 普通 435 十次 4K 返回的原始日志，E488 所统计的 20 个关闭区间，全部在结束前出现 `PiliMediaCache: index_saved=1`。最后一次索引保存日志到区间结束为 0–5 ms。第一个返回中，两路区间约 38 ms、49 ms，保存完成日志分别与结束日志处于同一毫秒。\n\n这些日志只有保存完成时间，没有开始时间。它们证明 E488 的约 49.5 ms 合计是包含缓存收尾的外层区间，仍不能划为网络取消、写盘或索引校验的确定耗时。`cache-correlation.json` 保留 20 段原文行号及原始日志哈希。\n\n代码中 `cached_destroy` 会调用官方 `ijkio_manager_destroy`，再校验临时索引并 rename 为正式索引。原始 9.14 ARM64 指令确认 manager 销毁包含索引遍历写入、fclose、树释放，以及条件性的线程池销毁；项目的索引校验只读取最多 32 KiB 索引及文件元数据。这里存在多个独立阶段，`index_saved` 不能代表它们各自的开始时间。指令保存在 `cache-destroy.disasm.txt`，产品代码位于 `android/official_audio/media_cache.c` 和 `media_cache.h`。\n\n下一项应在自有 APP 的实际 DASH 路径分别计时请求释放、官方 manager 销毁、索引校验/rename，并关联线程等待，区分网络等待与缓存收尾。继续保留缓存、索引原子替换和释放顺序，待真实归因后再选改法。\n\n## 收尾与证据\n\n普通 438 安装 APK SHA-256 仍为 `a34c9781bd8e399c374d3da48b6c3b2f17e0ff6d85449ec4ade919c6af626026`。设备回桌面；测试进程、日志采集、HTTP 服务和端口转发结束。设备临时目录及主机 431146596 字节可重建缓存已清理，临时 TLS 私钥删除。根分区余量 120.696 GiB，数据盘 149.235 GiB。本轮没有 APK 构建或云盘上传。\n\n原始证据包括各 r0–r6 目录的日志与退出记录、`comparison.json`、`cache-correlation.json`、`final-self-check.log`、`final-identity.json` 和 `cleanup.json`。`analyze.py` 验证四次真实播放、目标分支、音轨释放、适配器还原和日志哈希。438 的错误重试修复仍沿用 E487 结果；4K 返回等待、进入显示迟呈、其他手机与物理输出的既有缺口保持原范围。\n"
     }
   ],
   "current_preload_validation": {
@@ -6944,21 +6954,21 @@
   },
   "current_transition_validation": {
     "evidence": "E463/E465–E483",
-    "version": 436,
-    "source_commit": "ad6e1b8a25a0569a27e846643eadaea39ec2b95c",
-    "normal_apk_sha256": "e23208cad1264a0f897d6a5be0bee28aad7165dd0dc9f3ab3596250189b9d72f",
-    "status": "436 installed, paused mirror checks passed; full goal active; user-requested435 upload verified.",
+    "version": 438,
+    "source_commit": "2227c49",
+    "normal_apk_sha256": "a34c9781bd8e399c374d3da48b6c3b2f17e0ff6d85449ec4ade919c6af626026",
+    "status": "Ordinary438 installed; E487 resource retry fixed within tested sample. Full goal active; E489 network teardown isolation adds no product change. Last requested upload435 only.",
     "scope": "E475/E476 paused-image handoff/resource retry; E477 paired357/435 ten enter/return each; E478 ordinary nested five rounds25 states,10 exact checkpoint/open pairs,20 windows106 sheets12021 frame appearances reviewed. Geometry/HDR boundaries retain their tested-version scope. E479 three fit/rotation paused HDR returns reviewed (25 sheets2435 recorded frames), native resume differences1/3/3ms. E482 closes SDR mirror recording review (860 frames), rapid436 thirty rounds (2149 frames), and paired357/436 ten enter/return; entry display late7→11 counterexample retained.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Trace actual official detail player container and shutdown callback; discriminate same-media sharing vs different-media restoration before selecting retained-runtime architecture. Entry mean sampling stopped without a proven isolated fix.",
+    "next": "Measure actual APP DASH request release, cache manager destruction, index validation/rename and thread waiting separately; E489 loopback HTTP/TLS did not reproduce enclosing50ms.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
-    "installed_code_version": 435,
-    "installed_manifest_version_code": 435,
+    "installed_code_version": 438,
+    "installed_manifest_version_code": 438,
     "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK.",
     "search_preview": "E382:390; 514ded4; three native READY/DETACHED playback rounds,19 sheets600 frames reviewed; vertical/horizontal priority updates; three rapid returns and subsequent playback; 7 image snapshots released. Multi-part resume and A/B return stutter remain pending.",
     "multipart_resume": "E383:9b15378; 391 three same-page P1/P2/default-reentry rounds and explicit P1/time passed. History root reentry uses P2 position96350ms and background task182 READY/DETACHED, actual AV1/AAC44.1k speaker. In-process20min history; restart/server history and nested-return stutter remain pending.",
@@ -8485,6 +8495,29 @@
       "directReleaseMeanMs": 197.129844,
       "audioTracksReleased": 4,
       "scope": "Existing APP log reanalysis and four local4K shell hosts; direct release still pauses AudioEngine, no removal benefit. Network closing attribution unresolved."
+    },
+    "networkClose438": {
+      "evidence": "E489",
+      "productionChanged": false,
+      "httpTrials": 2,
+      "httpsTrials": 2,
+      "destructorTotalNs": [
+        8334,
+        7500,
+        9114,
+        7708
+      ],
+      "usleepCalls": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "existingAPPIntervalsWithIndexSave": [
+        20,
+        20
+      ],
+      "scope": "Shell localVOD Normal differs from actual DASH/cache/CDN; index completion correlation needs timed stage attribution."
     }
   }
 }
