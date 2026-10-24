@@ -2058,6 +2058,20 @@
       "validation": "E499",
       "uiRouterIntegrated": true,
       "stableDelivery": false
+    },
+    {
+      "commit": "e872aa3c98830735aabcf8616a42ce20c343fe75",
+      "title": "fix(player): share guarded runtime images with canonical worker paths",
+      "source_candidate": 438,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackService.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackWorker.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntimeCache.java",
+        "android/validation/OfficialRuntimeSharedCheck.java"
+      ],
+      "validation": "E500/E501/E502",
+      "stableDelivery": false
     }
   ]
 }
