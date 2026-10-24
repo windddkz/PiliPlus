@@ -1919,6 +1919,16 @@
         "android/validation/OfficialRuntimeImageCheck.java"
       ],
       "validation": "E454/E458"
+    },
+    {
+      "commit": "78ca34d12e7054ab29c372f46d1eb8de80b900b7",
+      "title": "fix(player): reset observed buffer when replacing a source",
+      "source_candidate": 430,
+      "files": [
+        "lib/plugin/pl_player/official_player.dart",
+        "validation/official_player_test.dart"
+      ],
+      "validation": "E469"
     }
   ]
 }
