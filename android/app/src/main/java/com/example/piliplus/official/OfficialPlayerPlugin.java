@@ -31,6 +31,7 @@ public final class OfficialPlayerPlugin
     private String sourceWindowKey;
     private long frameLoad;
     private boolean frameRendered;
+    private boolean allowPausedFrame;
     private int frameReadySurfaceGeneration = -1;
     private boolean matchingFrameWindow(String key) {
         return key == null || (frameWindow != null && key.equals(frameWindow.key));
@@ -499,6 +500,7 @@ public final class OfficialPlayerPlugin
                 frameKey = nextFrameKey;
                 frameLoad = number(call, "load", 1).longValue();
                 frameRendered = false;
+                allowPausedFrame = true;
                 if (Boolean.TRUE.equals(call.argument("audioOnly"))) videoFrames.release(frameKey);
                 data.putString("frameKey", frameKey);
                 data.putBoolean("audioOnly", Boolean.TRUE.equals(call.argument("audioOnly")));
@@ -569,6 +571,7 @@ public final class OfficialPlayerPlugin
                 data.putLong("load", number(call, "load", -1).longValue());
                 break;
             case "seek":
+                allowPausedFrame = false;
                 data.putLong("position", number(call, "position", -1).longValue());
                 break;
             case "speed":
@@ -597,10 +600,13 @@ public final class OfficialPlayerPlugin
                     return;
                 }
                 data.putLong("load", number(call, "load", -1).longValue());
+                allowPausedFrame = false;
                 data.putBoolean("flipX", (Boolean) call.argument("flipX"));
                 data.putBoolean("flipY", (Boolean) call.argument("flipY"));
                 break;
             case "play":
+                allowPausedFrame = false;
+                break;
             case "pause":
             case "warmUp":
                 break;
@@ -817,12 +823,20 @@ public final class OfficialPlayerPlugin
                     if (frameWindow != null) {
                         frameWindow.setCaptureSurface(frameSurface, frameTransform);
                         frameSurface = null;
-                        if (!transformChanged) frameWindow.reveal();
+                        if (!transformChanged)
+                            frameWindow.firstFrame(allowPausedFrame && data.getBoolean("pausedPreview"));
+                        else if (frameRendered && !allowPausedFrame) frameWindow.advance();
                     }
                     if (transformChanged) return true;
                     frameRendered = true;
                     frameReadySurfaceGeneration = surfaceGeneration;
                 }
+                if (data.getLong("load") == frameLoad && frameRendered
+                        && matchingFrameWindow(frameKey) && frameWindow != null
+                        && (("state".equals(data.getString("event")) && data.getBoolean("playing"))
+                                || "seek_complete".equals(data.getString("event"))
+                                || ("video_control".equals(data.getString("event"))
+                                        && data.getBoolean("success")))) frameWindow.advance();
                 if ("preparation_stage".equals(data.getString("event")))
                     lastStage = data.getString("stage", "unknown");
                 Map<String, Object> event = new HashMap<>();

@@ -69,6 +69,14 @@ var departing=f.new Window(c,1,"A","page-A");int[] done={0};f.capture(departing,
 check(done[0]==1&&shown(departing),"capture visible");departing.dispose();
 var returning=f.new Window(c,2,"A","page-A");check(shown(returning),"return restores last frame");
 h.advance(2500);check(shown(returning),"slow return must retain image until first frame");
+returning.firstFrame(true);check(shown(returning),"paused preview must keep stopped image");
+var pausedImage=image(returning);int[] pausedDone={0};PixelCopy.bitmap=null;f.capture(returning,"A",()->true,()->pausedDone[0]++);
+check(PixelCopy.bitmap==null&&image(returning)==pausedImage&&pausedDone[0]==1,"Repeated paused departure captured hidden preview");
+returning.advance();check(!shown(returning),"Playback did not release paused image");
+var pausedAgain=f.new Window(c,20,"A","page-A");pausedAgain.firstFrame(true);pausedAgain.retarget("other");pausedAgain.firstFrame(true);
+check(!shown(pausedAgain),"Different paused media retained old image");
+var noCache=f.new Window(c,21,"missing","page-missing");noCache.firstFrame(true);check(!shown(noCache),"Missing cache blocked native preview");
+var resumed=f.new Window(c,22,"A","page-A");resumed.firstFrame(false);check(!shown(resumed),"Playing return kept old image");
 returning.reveal();check(!shown(returning),"first frame reveals output");
 var failed=f.new Window(c,3,"A","page-A");f.release("A");check(!shown(failed),"failure clears visible frame");
 check(!shown(f.new Window(c,4,"A","page-A")),"failure evicts cached frame");

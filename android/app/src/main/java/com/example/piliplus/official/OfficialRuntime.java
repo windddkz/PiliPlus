@@ -555,6 +555,7 @@ final class OfficialRuntime {
         if ("first_video_frame".equals(data.getString("event"))
                 || "frame_transform".equals(data.getString("event"))) {
             data.putInt("surfaceGeneration", outputWindowGeneration);
+            data.putBoolean("pausedPreview", !wantedPlaying);
             // HDR bypasses the ordinary UI Surface; retain pixels from its decoder target.
             if (hdrSurface != null) {
                 data.putParcelable("frameSurface", hdrSurface.surface);

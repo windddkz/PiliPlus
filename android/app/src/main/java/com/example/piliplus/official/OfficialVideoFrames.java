@@ -55,6 +55,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         private OfficialHdrFrame hdrStill;
         private float[] layout;
         private Frame shown;
+        private boolean pausedFrame;
         private boolean disposed;
         Window(Context context, int id, String key, String windowKey) {
             super(context);
@@ -75,6 +76,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         void retarget(String key) {
             setCaptureSurface(null, null);
             if (java.util.Objects.equals(this.key, key)) return;
+            pausedFrame = false;
             this.key = key;
             // Same-page ownership changes before the replacement's first decoded frame.
         }
@@ -103,7 +105,16 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             still.setVisibility(VISIBLE);
             // Slow returns retain this image until a first frame or explicit lifecycle cleanup.
         }
+        void firstFrame(boolean paused) {
+            // A rebuilt paused decoder can preview later than the frame the user stopped on.
+            pausedFrame = paused && shown != null && shown == frames.get(key);
+            if (!pausedFrame) reveal();
+        }
+        void advance() {
+            if (pausedFrame) reveal();
+        }
         void reveal() {
+            pausedFrame = false;
             shown = null;
             if (hdrStill != null) hdrStill.clear();
             still.setImageDrawable(null);
@@ -143,6 +154,12 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
 
     void capture(Window window, String key, BooleanSupplier ready, Runnable done) {
         trace("capture key=" + key + " busy=" + (cancelCapture != null));
+        if (!closed && window != null && !window.disposed && key != null
+                && key.equals(window.key) && window.pausedFrame && window.shown != null
+                && frames.get(key) == window.shown && ready.getAsBoolean()) {
+            done.run();
+            return;
+        }
         Surface source = window == null ? null : window.captureSurface != null
                 ? window.captureSurface : window.surface.getHolder().getSurface();
         if (closed || window == null || key == null || !key.equals(window.key)

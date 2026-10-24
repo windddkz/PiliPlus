@@ -17,6 +17,7 @@ public class Check {
  static class OfficialVideoFrames {static void trace(String ignored){}}
  static class Bundle extends HashMap<String,Object> {
   Bundle(){} Bundle(Bundle b){super(b);}
+  void putBoolean(String k,boolean v){put(k,v);} boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}
   void putFloatArray(String k,float[] v){put(k,v);} float[] getFloatArray(String k){return (float[])get(k);}
   void putParcelable(String k,Object v){put(k,v);} <T>T getParcelable(String k){return (T)get(k);}
   void putInt(String k,int v){put(k,v);} int getInt(String k){return getInt(k,0);} int getInt(String k,int fallback){return containsKey(k)?(Integer)get(k):fallback;}
@@ -27,7 +28,7 @@ public class Check {
  static class Surface {boolean valid=true;boolean isValid(){return valid;}void release(){valid=false;}}
  static class SurfaceControl {boolean isValid(){return true;}void release(){}}
  static class HostView {SurfaceControl getSurfaceControl(){return new SurfaceControl();}int getWidth(){return 100;}int getHeight(){return 100;}}
- static class Window {String key="A";int reveals;Surface captured;float[] transform;void reveal(){reveals++;}void setCaptureSurface(Surface s,float[] t){transform=t;if(captured!=null)captured.release();captured=s;}}
+ static class Window {String key="A";int reveals;Surface captured;float[] transform;boolean held;void firstFrame(boolean paused){held=paused;if(!paused)reveal();}void advance(){if(held)reveal();}void reveal(){held=false;reveals++;}void setCaptureSurface(Surface s,float[] t){transform=t;if(captured!=null)captured.release();captured=s;}}
  static class Frames {
   int releases;java.util.function.BooleanSupplier captureGuard;
   void release(String key){releases++;}
@@ -39,7 +40,7 @@ public class Check {
  }
  static class Result {void success(Object value){}}
  static class Plugin {
-  int surfaceGeneration=1,frameReadySurfaceGeneration=-1;boolean frameRendered;
+  int surfaceGeneration=1,frameReadySurfaceGeneration=-1;boolean frameRendered;boolean allowPausedFrame=true;
   long frameLoad=7,session=1;boolean closing;String frameKey="A",lastStage;
   Number number(Call call,String key,int fallback){return call.argument(key);}
   Surface surface=new Surface();HostView hostView=new HostView();Window frameWindow=new Window();Frames videoFrames=new Frames();
@@ -58,7 +59,7 @@ public class Check {
  interface Events {void send(Bundle event);}
  static class Hdr {Surface surface=new Surface();float[] frameTransform={-1,1,1,0};}
  static class Native {
-  Hdr hdrSurface;
+  Hdr hdrSurface;boolean wantedPlaying=true;
   int outputWindowGeneration=-1,windowWidth,windowHeight;long load=7;SurfaceControl outputParent;
   Bundle event;Events events=value->event=new Bundle(value);
   void releaseRetainedHdrSurface(){}void updateHdrSurface(){}
@@ -112,6 +113,15 @@ public class Check {
   p.receiveEvent(late);check(!stale.valid,"Rejected HDR event leaked Surface");
   n.hdrSurface=null;n.outputWindow(p.windowData(p.surface));n.emit("first_video_frame");p.receiveEvent(new Bundle(n.event));
   check(p.frameWindow.captured==null,"SDR first frame retained old HDR capture source");
+  Plugin paused=new Plugin();Native pausedNative=new Native();pausedNative.wantedPlaying=false;
+  pausedNative.outputWindow(paused.windowData(paused.surface));pausedNative.emit("first_video_frame");
+  paused.receiveEvent(new Bundle(pausedNative.event));check(paused.frameWindow.held&&paused.frameWindow.reveals==0,"Paused preview replaced retained pixels");
+  Bundle state=new Bundle();state.putString("event","state");state.putLong("load",6);state.putBoolean("playing",true);
+  paused.receiveEvent(state);check(paused.frameWindow.held,"Old playing state released current paused frame");
+  state.putLong("load",7);paused.receiveEvent(state);check(!paused.frameWindow.held&&paused.frameWindow.reveals==1,"Real playback left stale paused overlay");
+  paused.receiveEvent(new Bundle(pausedNative.event));Bundle seek=new Bundle();seek.putLong("load",7);seek.putString("event","seek_complete");
+  paused.receiveEvent(seek);check(!paused.frameWindow.held,"Paused seek left stale overlay");
+  paused.allowPausedFrame=false;paused.receiveEvent(new Bundle(pausedNative.event));check(!paused.frameWindow.held,"First frame ignored an earlier user seek/play");
   System.out.println("PASS: three API levels, current/late/missing/detached/invalid/mismatched windows and ordinary events");
  }
 }
