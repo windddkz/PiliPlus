@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T13:19:09+08:00",
+  "as_of": "2026-10-24T13:59:24+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6771,6 +6771,16 @@
       "public_text_sha256": "ec6d020dab804a8696acac7b361220ad7c0384978e05304a150e9c96957c6a21",
       "redacted": false,
       "text": "# 暂停返回的画面交接\n\n434 已在小米 14 安装并完成本轮验证：暂停 A，进入播放 B，再返回 A，三次返回都保持离开前的画面；加载结束后也保持该图像。继续播放或主动拖动进度条后，留帧退出，由播放器显示当前输出。本轮解决的是暂停返回时画面突然向前跳的问题，完整双向转场目标仍在进行。\n\n## 原因与实现\n\nE474 已确认，同一官方运行库暂停后，视频图像冻结，而后到的音频时间戳会继续更新媒体位置。重建实例按保存位置定位，预览因此可能晚于用户看到的暂停图像。沿用官方保留画面的思路，434 在应用窗口层延后这次交接，音频时钟、准确定位和媒体断点保持原逻辑。\n\n`OfficialRuntime` 为实际首帧事件附带暂停意图。`OfficialPlayerPlugin` 在当前会话、媒体加载和输出窗口匹配时，将它交给 `OfficialVideoFrames.Window`。窗口只有在缓存确实属于当前媒体时才继续显示暂停图像；没有缓存或正在播放时正常揭示输出。播放、定位完成和成功的视频变换会结束保留，先到的用户操作也会阻止后来的首帧重新遮盖画面。错误、换源、回收及窗口释放沿用已有清理路径。\n\n重复从暂停 A 离开时，截图缓存复用用户当前看到的图片，避免误采底下播放器已经定位到的较晚预览。这次没有调整 Dart 首帧语义：现有 Dart 回调负责入口卡片交接，原生暂停留帧由窗口生命周期管理。\n\n产品提交 `62b84a8`，修改三个生产 Java 文件和两个夹具，共 54 行增加、4 行删除。构建冻结的五个文件哈希与提交前一致。14 个运行库资产与 433 逐字节相同。\n\n## 验证范围\n\n设备为小米 14，使用自有开发包、官方后端。A 是 `BV1JLpY6DEWU`／ep3854819，HDR125、3840×2160 HEVC/AAC；B 是 `BV1QU6oB7EKj`，普通 AV1。测试采用实际触屏、普通链接进入、系统返回及只读状态采集。\n\n|检查|结果|\n|---|---|\n|生产窗口与事件夹具、HDR 留帧/几何、根交接、换源交接六组检查|通过，含错误媒体、迟到事件、缺缓存、播放、定位和回收|\n|暂停 A→播放 B→返回 A，三轮|B 均播放，返回 A 均暂停，媒体位置均为 503840ms|\n|三张返回稳定截图|视频区域逐像素相同|\n|加载与完成阶段，六张截图|无遮挡 ROI 完全相同；相对离开前图像绿色通道相关 0.99714，RGB 平均绝对差 0.561/255|\n|三轮后点击继续播放|状态推进，录屏中的图像恢复运动，旧留帧撤下|\n|再次暂停并返回后拖动|516720ms→623920ms，保持暂停，显示新位置；系统图层列表中留帧层消失|\n|安装身份、签名和设置|434 实际安装 APK 哈希一致，全量设置与安装前一致|\n\n主录屏的 7—15、23—31、39—47、52—56 秒窗口共 929 个录制帧、10 张联系表已审，覆盖三次返回和恢复播放。未发现整窗空黑或非预期比例变化；反向滑动中两页画面会同时出现，这组检查只确认正确画面的保留与揭示。暂停拖动录屏的 4—10 秒共 88 帧已审，旧图保留到新位置输出，所录帧中没有空黑间隔。录屏在静止段的更新稀疏，不能用其帧数计算物理屏幕帧率。\n\n像素比较有两次方法修正。最初整图包含离开前弹幕，相关系数偏低；随后比较下半部分时仍含加载文字，整幅相等断言失败。两份原结果均保留，最终采用右下无遮挡区域，并单独验证三张稳定截图的完整视频区域相等。该结果只说明软件截图内容一致，物理 HDR 亮度和色彩仍待测。\n\n## 产物与回退\n\n- 434：`artifacts/piliplus-hdr434-20261024/piliplus-hdr434-arm64.apk`，profile ARM64，SHA256 `2ffb5b4923e77b4caabd3ef18e2a4036cd1d1ec12ca0d917092b7fb67f6749ad`。\n- 433-for434：SHA256 `5185c01b8cfdc1397f2304c81c58382b2c72e22148a56b9a878bbb9f5a790c15`。\n- 357-for434：SHA256 `c4a911f87893ac9bc614e247aef4d54b955102b5a65d6c5a377e85117e7d5ed5`。\n\n回退包仅调整 Manifest 版本，内容和相同签名已经核验，沿用既有回退机制。本轮没有上传云盘。包制作时的 `apk434-identity.json` 记录安装前状态，实际安装结果见 `installed434.json`。\n\n本地夹具初次失败来自新断言复用旧计数器；隔离计数器后六组全部重跑通过。回退打包脚本初次引用已清理的旧构建路径，修正后两个产物成功核验。两项均按工具问题记录，没有算作产品回归。\n\n## 收尾和剩余工作\n\n构建与采集均已结束，Gradle 已停止。删除明确列出的 build475 缓存及四个软链接，共 2282609872 字节；434 和两份回退包再次校验通过。根分区余量约 121.9 GiB，数据盘约 153.1 GiB。手机停在桌面，最后读取 A 暂停 623920ms，无录屏或端口转发，安装时的私有设置快照已删除。\n\n当前改动仍需纳入最终候选与 357 的同条件各十进十返对比。完整多层录像、未准备新视频的加载衔接、资源失效后的重取流和恢复仍在原目标中。本轮没有重测全部旋转/镜像组合、其他机型、HLG 或物理音频输出；相应旧证据保留原版本归属。\n\n原始证据：`local-checks.json`、`source434.json`、`summary.json`、`device434/`、`seek434/`、安装及回退身份 JSON、`cleanup.json`。联系表 manifest 保存逐帧索引和录制 PTS。\n"
+    },
+    {
+      "id": "E476",
+      "source_ref": "execution/20261024-resource-retry434/RESULTS-PARTIAL.md",
+      "source_sha256": "11d7e311a95eebe86511b56ee67b7062db868cbd05695416c9e4cd762c0ec830",
+      "source_bytes": 6694,
+      "title": "资源失效后的播放恢复",
+      "public_text_sha256": "11d7e311a95eebe86511b56ee67b7062db868cbd05695416c9e4cd762c0ec830",
+      "redacted": false,
+      "text": "# 资源失效后的播放恢复\n\n435 补齐了视频页的一条恢复路径：资源更新失败、底层播放器已经释放后，再次请求播放会重新打开当前资源，并恢复原进度、倍速和音量。小米 14 的受控网络故障已验证到实际点击、重新请求媒体和画面推进。普通候选包已恢复安装，原双向转场目标继续进行。\n\n## 问题与参照\n\n434 的 `OfficialRuntime.failResource` 先释放底层实例，再发送 `resource_error`。Dart 将 `resourceUnavailable` 置为 true，但这类错误并非系统回收进程，`processReclaimed` 为 false。视频页的播放入口只处理后者，随后仍向原对象发送 play；native 在 prepared=false 时只记下播放意图。UI 控制器却可能把状态标成 playing。于是点击操作已经返回，实际没有可播放实例。\n\n已有音频页在 `onPlay` 中处理了 resourceUnavailable。官方 9.14 普通视频的资源更新则沿当前媒体、清晰度和语言重新解析资源；其旧 SDK 监听及新 SDK facade 分支已由 `execution/20261013-resource-refresh/RESULTS.md` 的 Java/smali 核查确认。435 继续使用此前接入的 open/资源更新协议，复用已有实例恢复队列，补齐用户再次播放的入口。\n\n## 改动与边界\n\n`restoreReclaimedPlayer` 更名为 `restoreOfficialPlayer`，同步修改播放入口、错误监听和页面可见性调用者。只有播放请求传入 retryResource 时，才允许终止的资源重新打开；单纯回到前台保留原有进程回收恢复上限。并发恢复共用同一个 Future，进入加载状态后按原释放屏障重建，保留断点、速度、音量及音频焦点意图。\n\n恢复中暂停会阻止开始播放；换源或退出会使旧代任务失效。当前资源恢复失败将错误交回焦点处理，避免虚报播放中；用户可以再次尝试。加入正在进行的自动恢复后，也重新检查资源可用性。源已切换时的迟到错误不作用于新播放器。\n\n产品提交 `149ba9f`。两个生产 Dart 文件共 27 行增加、10 行删除，新增 94 行生产方法夹具；435 冻结源码与提交逐哈希一致。14 个运行库资产与 434 相同，音频算法和预载容量保持。\n\n## 本地与真机验证\n\n旧生产方法在“资源失败后请求播放”的反例中明确失败：没有重新打开后端。新夹具运行实际恢复、串行队列和播放方法，只替换外部后端与焦点边界，覆盖正常播放、断点与设置、同时重试、恢复中暂停、换源、关闭、失败后再试、迟到失败、加入失败恢复，以及自动恢复次数限制。修复后通过。真实文件静态检查无问题；根仓库的播放器及音频焦点测试共 100 项通过。\n\n手机故障测试使用临时诊断入口：普通视频页挂载后，通过生产 `setDataSource` 打开自生成的 30 秒 H.264 视频及 AAC 音频。播放到 3016ms 后，自有回环 HTTP 服务切换为 503，已有响应也停止供给，再请求定位到 25 秒。资源更新回调一次返回无替代资源，native 日志确认 `kCmdRelease`，应用进入 resourceUnavailable；最后有效媒体位置仍为 3016ms。\n\n服务恢复 206 后，测试通过正常触屏点击播放按钮。新的音视频请求出现，播放器仍为 OfficialPlayer，位置从 3236ms 推进到 5287ms；前后截图分别显示自生成素材的约 3.13 秒和 5.47 秒画面。诊断代码没有直接调用恢复或播放方法，也没有使用 VM 修改对象。受控 503 和无替代资源是实验条件，不能外推为真实 CDN 签名过期已经全部验收。\n\n录屏中 9—23 秒范围实际包含 158 帧，两个联系表已审。恢复期间先显示旧图，再进入黑色加载窗口，然后重新出画并连续推进。空黑加载约在录制 PTS 11.15—11.35 秒，约 0.2 秒。本次确认恢复功能有效，无缝错误恢复仍有改进空间。\n\n随后恢复普通 435 包，实际安装 SHA 与产物相同，全量设置与测试前一致。普通包又完成三轮 HDR125 HEVC/AAC A→AV1 B→A：B 均播放，A 均暂停525880ms；去除底部进度条覆盖后，三张稳定视频图像逐像素一致。继续播放后进度和画面推进，再次暂停正常。六张截图已审，普通包整段录像保留，尚未完成本轮全帧审查。\n\n首次完整图像相等断言包含底部 UI，差异仅在视频裁剪坐标 x565—580、y669—674 的进度条区域；失败保留，视频内容比较明确排除这 6 像素高度的覆盖层。\n\n## 构建、回退与收尾\n\n普通包：`artifacts/piliplus-retry435-20261024/piliplus-retry435-arm64.apk`，profile ARM64、同包名同签名，SHA256 `89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868`。构建约185秒。\n\n434-for435 回退 SHA256 `5bd0cbf8485cd106b2d63620af920f79d6d71a0455bc2c73c11aec40cc1195f9`；357-for435 回退 SHA256 `e8b931a25c85fb79605923990f558d50251c0f28a2350a69e98b7e1ea49b60c8`。两包仅调整 Manifest 版本，签名与其余内容核验通过。普通435的14个运行库资产与434完全相同。临时诊断包独立标识，测试后已删除；手机最终运行普通435。\n\n开发中保留了三类工具失败：catchError 回调中的 rethrow 不能编译；改用 Error.throwWithStackTrace 后又遇到导入的同名类型；最终显式使用 void 队列与保留堆栈的 Future.error，通过实际静态检查。诊断入口首次缺少包配置，补齐绝对包路径后通过。回退包初次沿用旧 versionCode 断言，修正检查后签名、版本和内容通过。均未使用失败构建产物安装。\n\n自有 HTTP 服务、Gradle、录屏和日志采集已停止，adb forward/reverse 为空，手机回桌面。删除 build476 缓存、诊断 APK 和四个软链接，共2798173766字节；普通候选与两份回退再验哈希通过。根分区约121.8GiB、数据盘约152.3GiB可用。安装前后私有设置快照已删除，日志中的媒体 URL 已脱敏。没有云盘上传。\n\n## 剩余验收\n\n旧426那次资源更新终止的具体网络原因仍缺完整日志。E464准备阶段真实过期复测的授权/应用UID工具限制继续保留。最终候选与357的同条件各十进十返、完整普通多层录像和其余入口矩阵仍未收齐；物理HDR、其他设备和全部故障恢复连续性尚未验收。\n\n证据入口：`baseline-test.log`、`candidate-test3.log`、`local-validation3.log`、`flutter-tests.log`、`device-fault/`、`http-events.jsonl`、`device435/`、`summary.json`、身份/回退JSON、`source435-committed-verification.json`、`cleanup.json`。测试方案见 PLAN.md。\n"
     }
   ],
   "current_preload_validation": {
@@ -8038,6 +8048,59 @@
         "sourceFrozenHashesMatch": true
       },
       "fullGoalComplete": false
+    },
+    "resource_retry435": {
+      "candidate": 435,
+      "commit": "149ba9fa86d7dff7259c8e4d0d6ec0c739ee651a",
+      "evidence": "E476",
+      "summary": {
+        "localProductionMethodTest": "pass",
+        "flutterTests": 100,
+        "analyze": "no issues",
+        "normalReturns": [
+          {
+            "round": 0,
+            "positionUs": 525880000,
+            "backend": "OfficialPlayer",
+            "paused": true,
+            "BPlaying": true
+          },
+          {
+            "round": 1,
+            "positionUs": 525880000,
+            "backend": "OfficialPlayer",
+            "paused": true,
+            "BPlaying": true
+          },
+          {
+            "round": 2,
+            "positionUs": 525880000,
+            "backend": "OfficialPlayer",
+            "paused": true,
+            "BPlaying": true
+          }
+        ],
+        "normalVideoPixelsEqualExcludingProgressBar": true,
+        "imageCorrection": "Original crop includes progress-bar bottom6px: two differences restricted x565..580,y669..674. Preserve initial equality failure; video crop excludes UI overlay.",
+        "faultResult": {
+          "nativeResourceFailure": true,
+          "realPlayTap": true,
+          "recoveredOfficialPlaybackAdvances": true,
+          "scope": "Self-generated HTTP503 fixture; diagnostic entrypoint with unchanged production recovery; not real CDN expiry"
+        },
+        "ordinaryPackageRestored": {
+          "ordinary435Restored": true,
+          "sha256": "89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868",
+          "settingsEqual": true
+        },
+        "faultFramesReviewed": 158,
+        "faultBlackLoadingIntervalPTS": [
+          11.153178,
+          11.352489
+        ],
+        "scope": "Fault retry reopens with ~0.2s loading black; not seamless recovery. Normal three-return recording retained, six screenshots reviewed; full final paired presentation pending."
+      },
+      "goalComplete": false
     }
   }
 }

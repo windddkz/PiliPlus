@@ -1989,6 +1989,17 @@
         "validation/window_event_generation_test.py"
       ],
       "validation": "E475"
+    },
+    {
+      "commit": "149ba9fa86d7dff7259c8e4d0d6ec0c739ee651a",
+      "title": "fix(player): reopen failed resources on explicit playback retry",
+      "source_candidate": 435,
+      "files": [
+        "lib/pages/video/view.dart",
+        "lib/plugin/pl_player/controller.dart",
+        "validation/resource_recovery_test.py"
+      ],
+      "validation": "E476"
     }
   ]
 }
