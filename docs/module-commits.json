@@ -1959,6 +1959,23 @@
         "validation/video_frame_retention_test.py"
       ],
       "validation": "E471"
+    },
+    {
+      "commit": "55846737bc3c0834813bcd03c0355889ac5d3a1d",
+      "title": "fix(player): defer prepare preview until accurate resume completes",
+      "source_candidate": 433,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/official_audio/clock_adapter.h",
+        "android/official_audio/graph_adapter.c",
+        "android/official_audio/helper/dev/piliplus/dspbridge/DspBridge.java",
+        "android/validation/OfficialRuntimeImageCheck.java",
+        "android/validation/fixtures/dev/piliplus/dspbridge/DspBridge.java",
+        "android/official_audio/initial_preview.h",
+        "android/validation/OfficialInitialPreviewCheck.java",
+        "validation/initial_preview_test.py"
+      ],
+      "validation": "E473"
     }
   ]
 }

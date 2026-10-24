@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T11:45:02+08:00",
+  "as_of": "2026-10-24T12:24:04+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6741,6 +6741,16 @@
       "public_text_sha256": "f5da3042369854e954665d9195e282d51606ad2ec21e4ee23dd25c7bbd45b8a1",
       "redacted": false,
       "text": "# 暂停恢复的实际帧位置与重复预览\n\n## 当前结论\n\n432的裁剪与色彩留帧修复之后，部分返回仍会换成另一幅画面。本轮将现象拆成两个问题：手动暂停时保存的媒体位置可能领先于屏幕停住的画面；重新创建播放器后，准备预览与准确定位预览又可能先后提交两帧。后者已在独立宿主中复现，并通过单处指令干预获得支持。前者的224毫秒差值已由源帧匹配确认，发生原因继续追查。\n\n产品源码保持feaea59，手机仍安装432。实验改动只作用于独立shell宿主的私有运行镜像，没有生成或上传新APK。当前结果用于确定修复范围，正式应用中的HDR返回、连续播放及完整转场目标仍待验证。\n\n## 432截图与源视频的匹配\n\n素材沿用E471的小米14官方后端实际选中音轨与视频：BV1JLpY6DEWU，第195集，HDR125、4K HEVC/PQ、AAC。通过自有开发包只读诊断取得当前媒体来源，以FFmpeg解码482.4秒附近4秒，输出100张320×180源帧；原授权地址仅存私有临时文件，使用后已删除。\n\n`match.py`沿用E469的绿色强度排序相关方法，根据实际窗口几何裁剪，并避开弹幕、加载提示和诊断文字。`source-frame-matches.json`保留各截图最接近的四个候选，`reference-frames.json`保存帧PTS及哈希。主要结果如下。\n\n|E471样本|等待图片对应源PTS|恢复视频对应源PTS|原生报告位置|\n|---|---:|---:|---:|\n|首次竖屏返回|483.520秒|483.800秒|离开483.744秒，返回483.760秒|\n|裁剪旋转返回|483.800秒|483.800秒|483.760秒|\n|4:3旋转返回|483.800秒|483.760秒|483.760秒|\n|自动比例旋转返回|483.760秒|483.800秒|483.760秒|\n\n上述等待/恢复图片最佳相关系数为0.9989—0.9996。首次离开前截图受弹幕影响，最佳相关只有0.7433；483.520秒的可靠判定来自随后保留的同一视频图片，相关0.99963。483.760与483.800秒恰好跨过镜头切换，40毫秒的位置差因此表现为明显的整幅内容变化。各次查询到相同媒体位置，并不足以确定最终显示的是哪一帧。\n\nE471自动比例日志进一步记录了483760000和483800000微秒两次MediaCodec `render:1`提交，间隔约2毫秒。4:3样本只提交483760000，截图也匹配这一帧。这里比较的是同一媒体的PTS；日志发生时间只用于事件顺序，没有与媒体时间直接相减。\n\n## 重复尺寸设置的对照\n\n独立宿主使用432 APK内的14项官方运行资产，并按当前生产`OfficialRuntime.playerImage`的12条守卫补丁生成私有镜像。生产镜像SHA256为`a2efbb1915ce3b879b3282a10e85e747393d3936ac16875ca761edc8714e402e`。输出使用生产`OfficialHdrSurface`及Direct路径；测试素材为已有完整14秒4K60 AV1/AAC本地MP4。本地素材排除了CDN与网络等待，输出范围是离屏Surface及其像素。\n\n首先只改变video_size回调是否再次调用setSurfaceSize。两组初始化时均设置3840×2160，准备后准确定位，保持暂停；定位完成后100、600、1600毫秒各采集一张图。3375毫秒每组两次，8875毫秒每组一次，共六次，都正常释放。两种策略均出现过仅提交目标帧和继续提交下一帧，因此重复尺寸设置并非必要原因。\n\n随后开启既有生产视频提交诊断，两次均记录3383000、3400000微秒的顺序提交。诊断层调用的实际子渲染器是0x1ca0a8，记录与MediaCodec逐项一致，排除了只由截图或Flutter合成造成的假象。\n\n## 官方内核的预览调度\n\n输入为官方9.14.0原始libijk.so，SHA256 `d3971ffa09006581cf612f4d803fc8fd1677fe687f3712ae6d64953e55db5bc2`。Ghidra沿用已有项目、只读导出，地址换算为ELF偏移。\n\n准备函数0x11bb10在未要求自动播放且存在视频时启动解码，并在0x11c768调用0x14d3ac。后者向视频渲染循环发送消息4，即ForceRenderFrame。准确定位完成函数0x11e450在暂停路径也调用0x14d3ac。渲染循环0x149974将消息4转换为待强制显示标志，并安排帧输出；消费一次之后清除标志。两次请求的处理次序和准确帧进入队列的时机不同，会产生不同的最终停帧。\n\n`prepared914.disasm.txt`确认0x11c768指令为`0x9400c311`，目标0x14d3ac；`scheduler914.disasm.txt`用于交叉核对调度控制流。`render914.c`和真实视频提交诊断确认Direct路径最终释放对应MediaCodec缓冲。`seeked914.c`保留准确定位回调与暂停预览调用关系。反编译中的类型名称仍按推测处理，关键调用由指令及运行输出共同支持。\n\n## 单处干预与反例\n\n实验镜像只把准备阶段0x11c768的调用替换为NOP `0xd503201f`，其余与生产12条补丁镜像一致，SHA256为`d528df5d430276f0f8cf488e08ee5c71321484993abd1499088836833a70b35d`。按实验、生产、实验交错执行3375和8875毫秒两个断点。四次实验全部只提交3383000或8883000微秒准确帧，各自三次PixelCopy内容稳定，保持暂停，成功释放。\n\n连同前述尺寸与诊断样本，生产镜像的十次非零断点中六次出现多次提交：五次为目标帧后继续提交下一帧，一次为5000000微秒关键帧先出现，再提交8883000微秒准确帧。该计数用于说明本组实验的复现情况，不能作为用户环境中的发生概率。四次实验的结果支持抑制重复准备预览这一方向，样本仍限于一台手机和一条AV1素材。\n\n全局删除这次调用有明确回归。另做从零开始、保持暂停且不发seek的对照：生产镜像提交0微秒帧并连续三次采集成功；实验镜像无任何render=1提交，准备后1.6秒PixelCopy返回3（SOURCE_NO_DATA）。这项失败作为有效边界反例保留。后续修复应限定于已有断点且必定执行准确定位的恢复路径，保留从头暂停预览、普通起播、音频单轨、取消及EOF行为。\n\n## 复现、失败与资源\n\n运行目录包含17次调用：15次成功、一次宿主初始化失败、一次上述从零预览回归。`python3 execution/20261024-presented-frame432/check.py`核对所有释放、暂停状态、图片稳定性、准确目标、提交诊断与MediaCodec一致性，以及两个失败的范围。\n\n首次宿主沿用了较早实验镜像清单，缺少当前缓冲补丁，触发`Prepared player image unavailable`守卫；修正为生产12条原值校验后通过，原始notify-r1保留。指令导出初次使用系统Python时缺capstone，随后改用既有NDK llvm-objdump；该工具故障未用于判断播放器行为。\n\n重新准备通过`bash execution/scripts/build-apk.sh --android-validation python3 execution/20261024-presented-frame432/prepare.py`进入，临时产物集中在/data/fast。`select-image.py`每次从校验过的原库重建对应镜像，推送后核对远端SHA。初始、诊断和零位置边界三个宿主源码快照与身份记录保留；`run.py`每次使用独立输出目录。\n\n全部采集和宿主已退出，手机私有目录及本机可重建运行库/编译产物已清理，共431102214字节；有效截图、日志、源码及原始素材保留。根分区约122.0GiB、数据盘约154.6GiB可用。手机停在桌面，432安装身份复核，未改动应用设置，无端口转发或新增云盘副本。下一步在已确认的恢复条件内设计最小修复，并回到HDR真实导航路径检查输出内容与暂停断点。\n"
+    },
+    {
+      "id": "E473",
+      "source_ref": "execution/20261024-initial-preview432/RESULTS-PARTIAL.md",
+      "source_sha256": "96a4319a4153f8a0358a7035ddb5eee8c7a5c6317dd6f30dacbd7802e949811c",
+      "source_bytes": 5987,
+      "title": "断点恢复中的重复预览适配",
+      "public_text_sha256": "96a4319a4153f8a0358a7035ddb5eee8c7a5c6317dd6f30dacbd7802e949811c",
+      "redacted": false,
+      "text": "# 断点恢复中的重复预览适配\n\n433 已安装到小米14，产品提交为 `55846737bc3c0834813bcd03c0355889ac5d3a1d`。本轮解决的是暂停视频从推荐页返回时，准备完成和准确定位完成分别请求预览，造成多提交一帧的问题。三个真实 HDR 返回实例各提交一张 493480000μs 的画面，最终三张软件截图逐像素一致。首次手动暂停时保存位置与已显示画面的差异仍需处理，完整转场目标继续保留。\n\n## 原生机制与实现范围\n\nE472 已通过官方9.14的调用指令、独立宿主和MediaCodec记录确认：`PlayerCorePrepared` 在ELF地址 `0x11c768` 调用 `ForceRenderFrame(0x14d3ac)`；暂停状态下，准确定位完成还会请求同一预览。全局删除前一个调用虽然抑制重复出画，却让从零开始的暂停视频没有画面。\n\n433 在 `OfficialRuntime.useItem` 调用 `switchItem` 前，把本次是否从非零位置恢复传给桥接。桥接同时检查调用返回地址 `base+0x11c76c` 和恢复标志，仅略过这次将由准确定位替代的准备预览。准确定位完成、其他调用来源和零位置起播继续执行原消息4的调度。恢复条件按每次选流更新，因此同一个预载对象改从零起播时也能恢复正常预览。安装和释放清零条件，沿用单实例播放器及释放等待回调结束的约束。\n\n私有运行镜像新增三条入口指令及一处ELF段长度调整，总共16处32位字变化。最后一个可写PT_LOAD的 `p_memsz` 从 `0x9ad8` 增至 `0x9ae0`，在原BSS末端 `0x2d8ac8` 增加8字节函数指针槽。入口通过ADRP/LDR/BR转入桥接，运行时只写自有RW槽；原始官方库保持SHA256 `d3971ffa09006581cf612f4d803fc8fd1677fe687f3712ae6d64953e55db5bc2`。镜像指令、调用点及段长度均有守卫，错误槽所有权沿既有安装回滚处理。\n\n首次实验把指针放入RX代码页，Android拒绝恢复执行权限并以exit134终止宿主，尚未进入播放。失败源码和日志保存在 `failed-rx-source/`、`defer-3375-r1/`。最终RW槽方案取消了这项运行时代码页修改。\n\n## 验证结果\n\n|检查|结果及范围|\n|---|---|\n|生产桥接函数检查|调用来源、恢复标志切换、原调度参数/接收者、空looper、槽安装与释放冲突通过|\n|运行镜像检查|精确16字修改、原库不变、只读缓存、损坏拒绝、RW段边界通过；既有demux、network及29档位检查通过|\n|Android Runtime夹具|11项通过，覆盖准备、首帧、输出、恢复、位置、预载、资源更新及新增switchItem调用顺序|\n|独立真机宿主|10次RW槽运行成功，含3375/8875ms、零位置两次、片尾两次、两个断点继续播放及50ms取消；关闭抑制的对照仍提交3383000和3400000两帧|\n|真实应用|433，官方后端，HDR125 HEVC/AAC A与普通AV1 B往返三次；B均正常播放，A均暂停在493480ms|\n|实际提交|三个A解码器各有一条render=1，PTS均493480000μs；无额外暂停帧|\n|视觉检查|11张联系表、996张选定录制帧全部审查，返回A未见整窗空黑或非预期拉伸；后两次留帧到输出内容一致，三张最终截图像素一致|\n\n独立宿主的两次继续播放各记录99次原生视频提交，厂商MediaCodec日志只打印前几帧，故完整数量以原生诊断为准。正式应用的三次暂停返回各只有一张待显示画面，日志足以覆盖该范围。录屏窗口为7—18、23—35、38—51秒，覆盖返回且包含下一次进入B的部分过程；B未准备时的加载黑窗仍存在。B片源中的彩色测试条属于素材内容。\n\n第一轮Android夹具编译默认移除了Java断言，其中资源检查依赖断言执行而失败。已保存旧日志，并使用D8 `--force-enable-assertions` 重编译；运行入口再检查断言确实启用，11项重新通过。旧失败没有计入有效通过数。图像检查首次缺少UI夹具依赖的编译失败也保留原日志。\n\n## 安装与身份\n\nAPK为 `artifacts/piliplus-hdr433-20261024/piliplus-hdr433-arm64.apk`，profile ARM64、2.1.6-hdr433/code433，SHA256 `f5d7da2aea17af1e73dc6a1c331aa6d369409c6e85bfc64c3c6f6088ea0ac94d`。同开发签名覆盖安装，手机实际APK哈希相同，全量设置保持；测试没有修改账号与设置。\n\n14项运行资产中11项与420相同，更新项是图适配库、桥接DEX及其清单。私有player镜像预期SHA256 `936d5147b8732500368850127697f602ddffcd40ab9bd642a1943b646dd67e9a`。构建冻结的9份源码与提交逐一匹配。手机profile包不允许run-as读取进程映射，实际加载文件哈希尚未独立采集；现有身份依据为已安装APK、运行时完整性守卫和实际官方后端输出。\n\n432-for433及357-for433回退包均已生成，SHA256分别为 `7e604815a774442325d58fcc95648bb5f3afe0c1e7a87933575a553606c09429`、`7090506d2c41e54de15d5b2e4d84a0207e15cbc18d6c0d92ea81a718bd5231ae`。仅调整Manifest版本，签名和其他ZIP内容核验通过，沿用已验证覆盖回退机制。本轮没有云盘上传。\n\n## 剩余问题与收尾\n\n手动暂停时原生保存位置领先已显示画面的现象继续保留，E472样本差224ms；本轮首次手动暂停返回的留帧和恢复画面也有内容变化。物理HDR亮度、HLG、其他机型，以及357与最终候选各十进十返的呈现对比仍待完成。已保存的多层、镜像和比例录像也有未审部分。\n\n已停止录屏、日志采集和Gradle，删除本轮两处可重建缓存共2714465912字节及失效链接，手机独立宿主目录已清理。根分区余121.92GiB，数据盘余153.84GiB，交付、回退和有效证据保留。手机位于桌面，无端口转发；最后读取的A为暂停493480ms。\n\n复核入口：`check-device.py`、`check-probes.py`、`device-summary.json`、`runtime-checks.json`、`image-check-final.log`、`source433-committed-verification.json`、`installed433.json`、`final-cleanup.json`。\n"
     }
   ],
   "current_preload_validation": {
@@ -6783,12 +6793,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E463/E465/E466/E467/E468/E469/E470/E471",
-    "version": 432,
-    "source_commit": "feaea59",
-    "normal_apk_sha256": "06099c7ebb1ab1d4241226fe8fe2ed2280702414af3819617d822d87c929435a",
-    "status": "432 experimental candidate installed; full goal active; uploaded stable remains420.",
-    "scope": "E471: uncropped PQ source pixels with page-owned UI layout before preparation. Four real returns;3 rotated returns at483760ms;680 recorded return frames reviewed. Crop/color geometry improved; output content switches at scene cut remain.",
+    "evidence": "E463/E465/E466/E467/E468/E469/E470/E471/E472/E473",
+    "version": 433,
+    "source_commit": "55846737bc3c0834813bcd03c0355889ac5d3a1d",
+    "normal_apk_sha256": "f5d7da2aea17af1e73dc6a1c331aa6d369409c6e85bfc64c3c6f6088ea0ac94d",
+    "status": "433 experimental candidate installed; full goal active; uploaded stable remains420.",
+    "scope": "Scoped nonzero prepare-preview suppression, 10 native host runs and11 assertion-enabled Android checks. Three real HDR returns each submit493480000us once;996 recorded frames reviewed. Manual-pause retained position gap and final paired comparison remain.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
@@ -7715,6 +7725,60 @@
       "suppressedExactSingleFrameRuns": 4,
       "zeroPreviewRegression": true,
       "scope": "Own shell host, Xiaomi14, local 4K60 AV1/AAC; no product change or upload; real HDR integration pending"
+    },
+    "scoped_preview433": {
+      "rounds": [
+        {
+          "round": 0,
+          "pausedAUs": 493480000,
+          "codecRenderedPTS": [
+            493480000
+          ],
+          "BPlaying": true,
+          "backend": "OfficialPlayer",
+          "qualityA": 125
+        },
+        {
+          "round": 1,
+          "pausedAUs": 493480000,
+          "codecRenderedPTS": [
+            493480000
+          ],
+          "BPlaying": true,
+          "backend": "OfficialPlayer",
+          "qualityA": 125
+        },
+        {
+          "round": 2,
+          "pausedAUs": 493480000,
+          "codecRenderedPTS": [
+            493480000
+          ],
+          "BPlaying": true,
+          "backend": "OfficialPlayer",
+          "qualityA": 125
+        }
+      ],
+      "reviewedRecordedFrames": 996,
+      "reviewedSheets": 11,
+      "windowsSeconds": [
+        [
+          7,
+          18
+        ],
+        [
+          23,
+          35
+        ],
+        [
+          38,
+          51
+        ]
+      ],
+      "visualReview": "All sheets reviewed. A returns retain correct content without an empty black window or unexpected stretch. First manual-pause return still changes content. Opening unprepared B includes a black loading area.",
+      "settledScreenshotsIdentical": true,
+      "runtimeMappingCheck": "Not obtained: profile APK is not debuggable; run-as denied. Installed APK hash and guarded runtime startup are verified, loaded-file hash is not independently measured.",
+      "limits": "One Xiaomi14 HDR125 HEVC/AAC sample; software recording, not physical HDR measurement or full final comparison."
     }
   }
 }
