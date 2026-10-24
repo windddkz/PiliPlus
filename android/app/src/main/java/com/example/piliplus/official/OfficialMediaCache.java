@@ -23,6 +23,19 @@ final class OfficialMediaCache {
     private final long ttl;
     private final ToIntFunction<String> priority;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
+    private final Map<String, Incoming> incoming = new LinkedHashMap<>();
+
+    static final class Incoming {
+        final String key;
+        final File directory;
+        final long reservedBytes, created;
+        private Incoming(String key, Path directory, long reservedBytes, long created) {
+            this.key = key;
+            this.directory = directory.toFile();
+            this.reservedBytes = reservedBytes;
+            this.created = created;
+        }
+    }
 
     private static final class Entry {
         final Path directory;
@@ -75,6 +88,10 @@ final class OfficialMediaCache {
         try (DirectoryStream<Path> paths = Files.newDirectoryStream(this.root)) {
             for (Path path : paths) {
                 String key = path.getFileName().toString();
+                if (key.matches("\\.incoming-[0-9a-f]{32}")) {
+                    delete(path);
+                    continue;
+                }
                 if (!key.matches("[0-9a-f]{64}"))
                     continue;
                 Path complete = path.resolve(".complete");
@@ -103,6 +120,8 @@ final class OfficialMediaCache {
         if (key == null)
             key = (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
         prune();
+        if (incoming.containsKey(key))
+            return null;
         Entry entry = entries.get(key);
         if (entry != null && entry.lease != null)
             return null;
@@ -110,7 +129,7 @@ final class OfficialMediaCache {
         long budget = Math.min(TOTAL_BYTES, Math.max(0, usableBytes / 2));
         if (usableBytes < MIN_FREE_BYTES || budget < reservation)
             return null;
-        while (entries.size() + (entry == null ? 1 : 0) > capacity
+        while (entries.size() + incoming.size() + (entry == null ? 1 : 0) > capacity
                 || reservedBytes(entry) > budget - reservation) {
             if (!evictOldest(entry))
                 return null;
@@ -167,6 +186,8 @@ final class OfficialMediaCache {
     }
 
     void clear() throws IOException {
+        for (Incoming transfer : new ArrayList<>(incoming.values()))
+            cancelIncoming(transfer);
         for (Entry entry : new ArrayList<>(entries.values())) {
             if (entry.lease != null)
                 entry.discard = true;
@@ -175,15 +196,23 @@ final class OfficialMediaCache {
         }
     }
     void prune() throws IOException {
+        for (Incoming transfer : new ArrayList<>(incoming.values())) {
+            long age = now.getAsLong() - transfer.created;
+            if (age < 0 || age >= ttl)
+                cancelIncoming(transfer);
+        }
         for (Entry entry : new ArrayList<>(entries.values()))
             if (entry.lease == null && (entry.discard || !fresh(entry)))
                 remove(entry);
     }
     int retained() {
-        return entries.size();
+        return entries.size() + incoming.size();
     }
     boolean contains(String key) {
         Entry entry = entries.get(key);
+        return readable(entry);
+    }
+    private boolean readable(Entry entry) {
         if (entry == null || entry.lease != null || entry.discard || !fresh(entry)
                 || !Files.isRegularFile(
                         entry.directory.resolve(".complete"), LinkOption.NOFOLLOW_LINKS))
@@ -205,6 +234,8 @@ final class OfficialMediaCache {
     }
     private long reservedBytes(Entry exclude) throws IOException {
         long bytes = 0;
+        for (Incoming transfer : incoming.values())
+            bytes += transfer.reservedBytes;
         for (Entry entry : entries.values()) {
             if (entry == exclude)
                 continue;
@@ -220,6 +251,119 @@ final class OfficialMediaCache {
             }
         }
         return bytes;
+    }
+
+    Incoming reserveIncoming(String key, int tracks, long usableBytes) throws IOException {
+        if (key == null || !key.matches("[0-9a-f]{64}") || tracks < 1 || tracks > 21)
+            throw new IllegalArgumentException("Invalid incoming cache identity");
+        prune();
+        if (entries.containsKey(key) || incoming.containsKey(key)
+                || Files.exists(root.resolve(key), LinkOption.NOFOLLOW_LINKS))
+            return null;
+        long reservation = tracks * TRACK_BYTES + 1024 * 1024;
+        long budget = Math.min(TOTAL_BYTES, Math.max(0, usableBytes / 2));
+        if (usableBytes < MIN_FREE_BYTES || budget < reservation)
+            return null;
+        while (entries.size() + incoming.size() >= capacity
+                || reservedBytes(null) > budget - reservation)
+            if (!evictOldest(null))
+                return null;
+        Path directory = root.resolve(".incoming-" + UUID.randomUUID().toString().replace("-", ""));
+        Files.createDirectory(directory);
+        Incoming transfer = new Incoming(key, directory, reservation, now.getAsLong());
+        incoming.put(key, transfer);
+        return transfer;
+    }
+
+    // The receiving worker owns this reservation until acknowledgement, cancellation or expiry.
+    boolean exportTo(String key, File destination) throws IOException {
+        if (key == null || !key.matches("[0-9a-f]{64}"))
+            throw new IllegalArgumentException("Invalid outgoing cache identity");
+        Entry entry = entries.get(key);
+        if (!readable(entry))
+            return false;
+        Path directory = destination.toPath();
+        if (!directory.getFileName().toString().matches("\\.incoming-[0-9a-f]{32}")
+                || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
+                || !directory.toAbsolutePath().normalize().equals(directory.toRealPath()))
+            throw new IOException("Invalid cache destination");
+        Path claim = directory.resolve("claim");
+        try {
+            Files.createDirectory(claim);
+        } catch (FileAlreadyExistsException claimed) {
+            return false;
+        }
+        try {
+            Files.move(entry.directory, claim.resolve(key), StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException | SecurityException error) {
+            try {
+                Files.deleteIfExists(claim);
+            } catch (IOException | SecurityException cleanup) {
+                error.addSuppressed(cleanup);
+            }
+            throw error;
+        }
+        entries.remove(key);
+        return true;
+    }
+
+    boolean acceptIncoming(Incoming transfer) throws IOException {
+        prune();
+        if (incoming.get(transfer.key) != transfer)
+            return false;
+        Path staging = transfer.directory.toPath();
+        if (!Files.isDirectory(staging, LinkOption.NOFOLLOW_LINKS)
+                || !staging.toAbsolutePath().normalize().equals(staging.toRealPath())
+                || !Files.isDirectory(staging.resolve("claim"), LinkOption.NOFOLLOW_LINKS))
+            return false;
+        Path directory = staging.resolve("claim").resolve(transfer.key);
+        Path complete = directory.resolve(".complete");
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(complete, LinkOption.NOFOLLOW_LINKS))
+            return false;
+        Entry received = new Entry(directory, Files.getLastModifiedTime(complete).toMillis());
+        if (!readable(received) || !bounded(directory))
+            return false;
+        long bytes = 0;
+        try (DirectoryStream<Path> paths = Files.newDirectoryStream(directory)) {
+            for (Path path : paths)
+                bytes += Files.size(path);
+        }
+        if (bytes > transfer.reservedBytes)
+            return false;
+        Path target = root.resolve(transfer.key);
+        if (entries.containsKey(transfer.key) || Files.exists(target, LinkOption.NOFOLLOW_LINKS))
+            return false;
+        received = new Entry(target, received.touched);
+        received.played = Files.isRegularFile(directory.resolve(".played"), LinkOption.NOFOLLOW_LINKS);
+        Files.move(directory, target, StandardCopyOption.ATOMIC_MOVE);
+        entries.put(transfer.key, received);
+        // Keep the empty reservation registered if cleanup fails, so prune can retry it.
+        cancelIncoming(transfer);
+        return true;
+    }
+
+    void cancelIncoming(Incoming transfer) throws IOException {
+        if (incoming.get(transfer.key) != transfer)
+            return;
+        Path directory = transfer.directory.toPath();
+        try {
+            delete(directory);
+        } catch (NoSuchFileException missing) {
+            if (!Files.notExists(directory, LinkOption.NOFOLLOW_LINKS))
+                throw missing;
+        }
+        incoming.remove(transfer.key);
+    }
+
+    boolean finishIncoming(String key, File directory, boolean accept) throws IOException {
+        Incoming transfer = incoming.get(key);
+        if (transfer == null || !transfer.directory.equals(directory))
+            return false;
+        if (accept)
+            return acceptIncoming(transfer);
+        cancelIncoming(transfer);
+        return true;
     }
     private boolean fresh(Entry entry) {
         long age = now.getAsLong() - entry.touched;

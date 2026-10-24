@@ -101,6 +101,8 @@ public final class OfficialPlaybackService extends Service {
                 throw new SecurityException("Stale session");
             }
             String preloadState = null;
+            String cacheTransfer = null;
+            Boolean cacheTransferred = null;
             Long position = null;
             switch (op) {
                 case "create":
@@ -114,6 +116,17 @@ public final class OfficialPlaybackService extends Service {
                 case "preloadControl":
                     runtime.enablePreloads(data.getBoolean("enabled"),
                             data.getStringArrayList("candidates"), data.getInt("priorityCount", 6));
+                    break;
+                case "cacheReserve":
+                    cacheTransfer = runtime.reserveCacheTransfer(data);
+                    break;
+                case "cacheExport":
+                    cacheTransferred = runtime.exportCacheTransfer(data, data.getString("cacheTransfer"));
+                    break;
+                case "cacheAccept":
+                case "cacheCancel":
+                    cacheTransferred = runtime.finishCacheTransfer(
+                            data, data.getString("cacheTransfer"), op.equals("cacheAccept"));
                     break;
                 case "open":
                     runtime.open(data, data.getBoolean("awaitOutput") ? null : surface);
@@ -183,6 +196,8 @@ public final class OfficialPlaybackService extends Service {
             Bundle reply = new Bundle();
             reply.putBoolean("ok", true);
             reply.putInt("pid", android.os.Process.myPid());
+            if (op.equals("cacheReserve")) reply.putString("cacheTransfer", cacheTransfer);
+            if (cacheTransferred != null) reply.putBoolean("cacheTransferred", cacheTransferred);
             if (position != null) reply.putLong("position", position);
             if (preloadState != null)
                 reply.putString("preloadState", preloadState);

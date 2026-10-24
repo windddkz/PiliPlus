@@ -1038,13 +1038,7 @@ final class OfficialRuntime {
                 && "VOD".equals(invoke(asset, "getScheme").toString())
                 && invoke(asset, "getDrm") == null) {
             try {
-                if (!mediaCacheAttempted) {
-                    mediaCacheAttempted = true;
-                    mediaCache = new OfficialMediaCache(
-                            new File(context.getCacheDir(), "official-media").getCanonicalFile(),
-                            key -> preloadPriority(mediaCandidates.get(key)));
-                    scheduleMediaCachePrune();
-                }
+                ensureMediaCache();
                 if (mediaCache != null) {
                     List<?> videos = (List<?>) invoke(asset, "getVideoStreamList");
                     List<?> audios = (List<?>) invoke(asset, "getAudioStreamList");
@@ -1134,6 +1128,83 @@ final class OfficialRuntime {
             }
             scheduleMediaCachePrune();
         }, 60000);
+    }
+    private void ensureMediaCache() throws IOException {
+        if (mediaCacheAttempted)
+            return;
+        mediaCacheAttempted = true;
+        mediaCache = new OfficialMediaCache(
+                new File(context.getCacheDir(), "official-media").getCanonicalFile(),
+                key -> preloadPriority(mediaCandidates.get(key)));
+        scheduleMediaCachePrune();
+    }
+
+    String reserveCacheTransfer(Bundle request) throws Exception {
+        String key = transferKey(request);
+        OfficialVideoTracks policy = videoPolicy(request);
+        syncPreloadScope(request);
+        ensureMediaCache();
+        if (mediaCache == null)
+            return null;
+        OfficialMediaCache.Incoming incoming = mediaCache.reserveIncoming(
+                key, (policy == null ? 1 : policy.tracks.size()) + 1,
+                context.getCacheDir().getUsableSpace());
+        return incoming == null ? null : incoming.directory.getPath();
+    }
+
+    private String transferKey(Bundle request) throws Exception {
+        if (request.getString("cacheScope") == null || request.getBoolean("isLive")
+                || !canPrepareWithoutSurface(request))
+            throw new IllegalArgumentException("Cache transfer requires identified network DASH");
+        String key = preloadKey(request, false);
+        if (key == null)
+            throw new IllegalArgumentException("Missing cache transfer identity");
+        return key;
+    }
+
+    private File transferDirectory(String path) throws IOException {
+        if (path == null)
+            throw new IllegalArgumentException("Missing cache transfer reservation");
+        File directory = new File(path);
+        File cacheRoot = new File(context.getApplicationInfo().dataDir, "cache").getCanonicalFile();
+        if (!directory.equals(directory.getCanonicalFile())
+                || !directory.toPath().startsWith(cacheRoot.toPath()))
+            throw new IOException("Cache transfer outside application cache");
+        return directory;
+    }
+
+    boolean exportCacheTransfer(Bundle request, String path) throws Exception {
+        String key = transferKey(request);
+        File destination = transferDirectory(path);
+        if (mediaCache == null)
+            return false;
+        OfficialMediaCache.Lease playing = itemCaches.get(item);
+        if (playing != null && playing.directory.getName().equals(key))
+            return false;
+        for (Iterator<Bundle> values = pendingPreloads.values().iterator(); values.hasNext();)
+            if (key.equals(preloadKey(values.next(), false)))
+                values.remove();
+        for (Iterator<PreloadProbe> values = preloadProbes.values().iterator(); values.hasNext();) {
+            PreloadProbe probe = values.next();
+            if (key.equals(preloadKey(probe.request, false))) {
+                values.remove();
+                probe.future.cancel(true);
+                preloadProbeWorker.remove((Runnable) probe.future);
+            }
+        }
+        if (preloads != null && preloads.discardMatching(media -> key.equals(media.mediaKey)))
+            return false;
+        if (!mediaCache.exportTo(key, destination))
+            return false;
+        storedPreloads.values().removeIf(key::equals);
+        mediaCandidates.remove(key);
+        return true;
+    }
+
+    boolean finishCacheTransfer(Bundle request, String path, boolean accept) throws Exception {
+        String key = transferKey(request);
+        File directory = transferDirectory(path);
+        return mediaCache != null && mediaCache.finishIncoming(key, directory, accept);
     }
     private OfficialMediaCache.Lease acquireMediaCache(String key, int tracks, long usableBytes)
             throws IOException {
