@@ -2039,6 +2039,25 @@
       ],
       "validation": "E498",
       "uiRouterIntegrated": false
+    },
+    {
+      "commit": "13a9546db88f0838db87a37ea4c7e92ab6836116",
+      "title": "feat(player): route retained playback through bounded worker slots",
+      "source_candidate": 438,
+      "files": [
+        "android/app/src/main/AndroidManifest.xml",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialMediaCache.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackCoordinator.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackService.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackWorker.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/validation/OfficialMediaBudgetCheck.java",
+        "validation/coordinator_lifecycle_test.py"
+      ],
+      "validation": "E499",
+      "uiRouterIntegrated": true,
+      "stableDelivery": false
     }
   ]
 }

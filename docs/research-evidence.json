@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T23:25:29+08:00",
+  "as_of": "2026-10-25T03:52:59+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -7001,6 +7001,16 @@
       "public_text_sha256": "1ad635c73717ee75a5cf9dd0d5a55ec2c016c0b6d6a53b07692908e7be2028d7",
       "redacted": false,
       "text": "# 驻留播放的页面事件与断点归属\n\n## 调用链与修改\n\n代码 b926d57 接通了 Dart 对驻留恢复结果的处理，并补齐发送给原生调度层的导航信息。现有详情页通常共用一个 OfficialPlayer，A/B 换片进入 openSource，退出才调用 dispose；仅修改退出路径会漏掉主要的推荐视频导航场景。当前仍由原 OfficialPlaybackService 执行打开和释放，多进程调度尚未启用。\n\nopenSource 在替换状态前保存原 load、是否符合驻留条件，以及通过原生 position 命令取得的断点；平台消息新增 retainPrevious、previousLoad、previousPosition 和 resumeFromCheckpoint。dispose 在进入释放状态前保存驻留资格，取得最终位置后发送 retain、load 和 position。准备中、定位不确定、播放完成或无法取得可靠位置的源保持普通释放请求。\n\nretained_prepared 表示已有播放器完成会话恢复。Dart 核对当前 session/load、仍在等待的准备请求、原目标位置及有效位置和时长，再同步进度、时长和播放记录。它不制造 seek_complete，也不触发首帧回调，页面仍等真实 first_video_frame 才交接画面。关闭、错误身份、无效数据、已经完成的准备和正在进行的新 seek 均不能被迟到事件覆盖。\n\n## 最终断点与迟到事件\n\n原生暂停后的最终位置可能晚于页面离开时的 position 回执。新的 retained_checkpoint 事件允许为已离开的源回写播放记录，但不能修改当前视频的显示进度。消息的外层 session 属于当前前端；originSession、originLoad、preloadScope 和 preloadToken 必须与已登记的来源完全一致。有效结果只消费一次。\n\n同一视频再次进入时，会移除上一轮登记，避免上一轮的迟到断点覆盖新进度。账号或配置范围失效会清空登记及恢复位置；原生 position 请求发出前、返回后均检查范围，覆盖请求中途切账号的情况。播放完成清除复用标记，继续沿用现有从头播放和历史保存规则。两张小型身份/断点表各最多 30 项，独立于既有原生预载池，不新增媒体缓存槽位。\n\nSurface 和 resize 消息现在带上 frameLoad。新页面窗口可以先于 open 到达，后续服务调度必须据此暂存目标窗口，防止把 B 的窗口先接到 A 的播放器。当前服务仍忽略该新增字段，真实调度与 Surface 转移有待实现。\n\n## 验证结果\n\n在 PiliPlus-fork 的真实 package_config 下运行三个 Flutter 测试文件，最终 128 项全部通过。新增 12 个测试覆盖正常/零位置恢复、错误 session/load/目标/时长、真实首帧屏障、A/B/返回、再次进入后旧断点拒绝、跨前端会话、账号失效及请求途中切换、完成与释放、释放后回调、30 项登记上限。此前 125 项初版结果单独保留，最终结论以 flutter-final.log 为准。\n\nDart 对修改源码和新测试的静态分析无问题。window_event_generation_test.py 提取生产窗口及事件方法，在三个 API 条件下验证新旧窗口归属、迟到/失效 Surface、HDR 捕图引用释放、暂停画面交接和驻留时普通事件抑制；通过。该夹具补上了 E497 新增 parked 字段，原样夹具此前缺少这个字段，不能据此认定旧测试覆盖了新分支。\n\n完整 Java 插件、APK 和 Binder 驻留调度本轮没有重新构建或实测。MethodChannel 测试使用可控平台回复，没有在手机上触发新的页面行为。手机普通 438 整包 SHA256 只读复核一致，未操作界面、安装或改设置，无云盘上传。\n\n## 下一步与收尾\n\n后续服务协调器要覆盖 open 和 close 两条路径：先确认旧播放器已静音，再让新源开始输出；600 毫秒稳定断点观察可在后台继续，随后发送带原始身份的 checkpoint。恢复成功时，将原始请求目标与实际稳定位置分别交给 retained_prepared。账号、媒体和声音配置仍需由 Runtime 再次校验。\n\n预载计划保持一个全局 30 项的原生所有者。空闲时直接接管它的 NativeMedia；该进程保留另一个播放器时，使用 E496 的独占缓存移交给可用播放槽。所有进程的准备并发、空间预算和资源回收要统一控制，不能随进程数量倍增。真实 A/B/C、快速返回、HDR 与资源异常继续沿完整目标验收。\n\n已删除本轮 112,320,152 字节 Flutter 测试缓存及三个构建软链接，根盘约 120.6 GiB、数据盘约 149.3 GiB 可用。源码提交和四文件哈希见 source.json，测试及静态分析日志、原生窗口夹具输出、普通 438 身份和清理结果均保留。\n"
+    },
+    {
+      "id": "E499",
+      "source_ref": "execution/20261025-playback-pool438/RESULTS.md",
+      "source_sha256": "1da27fd4259d38508b79dfdb31a5c76b3679bafacb7a6bfa77ddb10380e77eec",
+      "source_bytes": 6467,
+      "title": "有限播放槽的服务调度与页面接入",
+      "public_text_sha256": "1da27fd4259d38508b79dfdb31a5c76b3679bafacb7a6bfa77ddb10380e77eec",
+      "redacted": false,
+      "text": "# 有限播放槽的服务调度与页面接入\n\n## 实现与适用范围\n\n代码 13a9546 接通了 E496 的媒体缓存交接、E497 的播放器驻留和 E498 的页面协议。PiliPlus 的插件现在绑定一个独立协调服务，由它管理最多三个播放工作进程；每个进程持有自己的官方运行库环境、播放器、解码器和音频时钟。普通 438 仍作为已验证交付版本，本轮 APK 是已安装测试的诊断候选。\n\n协调器在换片和关闭页面时先确认旧播放器实际停止出声，再允许新播放器运行。600 毫秒稳定断点检查在后台继续，完成后按原 session/load、账号范围和媒体 token 回写。返回时由 Runtime 校验音视频资源、输出配置、准确位置及 AudioTrack，再重新绑定页面 load 和窗口。恢复失败走普通开片，并重新接好当前窗口。当前驻留资格沿用 E497，主要覆盖已准备的 SDR 外部渲染路径；HDR 等路径仍完整释放、重新打开。\n\n全局后台预载仍只有一个所有者，保留原 30 项池。主播放准备或缓冲不足时暂停新增后台准备，缓冲足够后允许一路，页面空闲时允许四路。其他工作进程可以接受前台媒体准备与已完成缓存的独占移交。移交回复区分已完成、等待原生移除和缺失：缺失立即普通加载，等待移除才做有期限的重试。工作进程各自的媒体缓存预算为 24、4、4 GiB，接收预留也计入预算。第一个进程沿用旧媒体缓存目录，其余使用独占目录；运行库副本及页面截图另计。\n\n驻留实例按最近使用时间淘汰，20 分钟过期回收，内存压力下释放非当前进程。调用者死亡、工作进程死亡和超时有明确的停止路径。工作进程死亡后，必须先清空槽位、失效状态及资源归属，再通知等待方；CompletableFuture 的同步回调可能立即开始下一次分配。\n\n## 实际服务验证\n\n小米 14、Android 16、应用 UID 10309，使用本地 4K60 AV1/AAC 分离音视频。测试入口经真实 Messenger/Binder、生产协调器和工作服务控制播放，图像由 640×360 ImageReader 接收。\n\nA→B→A→B→A 中三次原播放器恢复均成功；从服务收到 open 命令到窗口通知分别为 439.33、353.24、412.48 毫秒，随后一秒收到 60、61、60 张图像，最大间隔分别为 26.90、23.98、21.73 毫秒。这些区间包括旧播放器的离开处理，尚未包含 Flutter 导航和物理显示。\n\nC 在第三槽播放，D 淘汰一个暂停槽后播放。D 关闭页面、创建新前端会话后，以旧书签 4027 毫秒恢复到稳定断点 4475 毫秒，保持暂停；之后播放推进到 5518 毫秒。该暂停恢复的约 29 毫秒出画通知属于静态恢复，与前面的连续播放指标分开记录。原生日志中 A 创建一次 AV1 解码器，B/D 共两次，C 一次；B、C 的目标缓存各恢复两路索引。\n\n三个工作进程与协调器的 TOTAL PSS 合计 1819.29 MiB，约 1.78 GiB。第三槽第一次初始化明显较慢，属于实际成本。三槽在这台手机可以运行，是否适合作为最终默认策略还需结合冷启动、系统内存压力和页面体验判断。详细结果见 binder-analysis.json、device2/result.json 和原生日志。\n\n## 普通页面回归与发现的回归\n\n首次普通页面测试中，A 返回准确保持 191672 毫秒，成功复用原播放器。第二次打开 B 时，测试链接明确指定 t=30，而 B 的保留断点已经向前推进。调度器拒绝直接续播后选了第三个冷进程，3 秒读取时仍在准备；原生日志随后显示继续开片。该结果属于新调度造成的延迟回归，原记录保存在 ui/。\n\n修复后，同源但起点改变时重新使用该媒体原来的工作进程，通过普通开片准确定位。另一个边界是页面 frameKey：新页面会创建新窗口标识，媒体是否可复用应由媒体及配置身份决定，窗口标识只用于输出交接。两项生产方法反例均在修复前有效失败、修复后通过。\n\n最终候选在正常 PiliPlus 页面完成三轮 A→B→A，A 为 BV1QU6oB7EKj，4K AV1/AAC；B 为 BV1yLBQBmE8q，每次明确从 30 秒开始。三次 A 返回都保持暂停且位置为 191792 毫秒，随后继续播放到 196373 毫秒，再暂停于 204072 毫秒。A 进程全程只分配一次 AV1 解码器，B 因三次显式重新定位分配三次；没有再次创建第三个进程。检查了返回中和继续播放的关键截图，完整录像已保存，尚未逐帧审完。结果见 ui-analysis.json 与 ui-final/。\n\n## 检查、失败记录与交付状态\n\n最终 Java/Android 编译及同包 APK 构建通过；媒体预算、原缓存、原子移交、驻留时间戳、协调器生命周期和窗口代际共六组本地检查通过。上一轮 128 项 Flutter 测试的 Dart 实现未变，本轮没有重复计数。APK 的 14 项官方运行资产与普通 438 一致，最终测试 APK 为 artifacts/piliplus-retained-pool-test438-20261025/piliplus-retained-pool-test438-arm64.apk，SHA256 为 f5dae0a6ac8aa07b302ed23324839f79b2e5ab573174f45184024565de52acf0。\n\n初始泛型编译错误、Manifest 夹具节点约定、生命周期夹具变量错误、诊断宿主使用 Android 缺少的 Files.readString，以及重建清单误把 build 链接当文件的失败均保留。宿主 API 错误发生在准备命令读取阶段，未计作媒体播放失败。有效测试后恢复普通 438、全量设置及日志属性，删除独占手机目录，回到桌面并核对无端口转发。最后两轮手机独占目录清理分别约 1.327 GB、0.897 GB。\n\n新方案仍需覆盖快速进入返回、更多入口、HDR 完整释放路径、内存压力、服务死亡、长期停留和后台切换。第三槽冷初始化与约 1.78 GiB 的三槽 PSS 是当前明确代价。原 E483 的显示迟呈差距、其他设备和物理音画同步边界继续保留。完整转场目标保持进行中，本轮没有上传云盘。\n\n主机收尾删除五个明确列出的可重建目录及构建链接，文件逻辑大小合计 3,835,678,456 字节，实际可用空间增加约 3.39 GB；Gradle daemon 已停止。根分区余量约 120.6 GiB，数据盘约 148.7 GiB。最终普通页面候选、已通过 Binder 测试的专用包、普通 438 及 437/357 回退均保留并复核哈希，具体路径见 cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -8780,6 +8790,34 @@
       "newAPK": false,
       "uiRouterIntegrated": false,
       "scope": "Dart/MethodChannel mocked events and extracted production window methods. Actual Broker/Binder integration and device navigation remain pending."
+    },
+    "retainedPlaybackPool438": {
+      "evidence": "E499",
+      "codeCommit": "13a9546db88f0838db87a37ea4c7e92ab6836116",
+      "uiRouterIntegrated": true,
+      "stableDelivery": false,
+      "binderContinuousRestores": 3,
+      "binderRequestToOutputMs": [
+        439.329739,
+        353.237031,
+        412.478073
+      ],
+      "threeSlotPssMiB": 1819.291015625,
+      "normalPageReturns": 3,
+      "normalPagePositionDeltaMs": [
+        0,
+        0,
+        0
+      ],
+      "ordinary438Restored": true,
+      "fullFrameAudit": false,
+      "remaining": [
+        "third-slot cold initialization",
+        "memory pressure and process death",
+        "rapid and full entrance/HDR regression",
+        "display-late counterexample",
+        "physical output and additional devices"
+      ]
     }
   }
 }
