@@ -1331,6 +1331,8 @@ E433进一步把逐帧输入、时钟推进和窗口提交结合起来：保存�
 |E467|`execution/20261024-hdr-transform426/RESULTS-PARTIAL.md`|HDR图层变换与留帧、427/428镜像返回及裁剪测试边界|
 |E468|`execution/20261024-hdr-boundaries428/RESULTS-PARTIAL.md`|429旋转保留HDR画面、三比例九次返回与帧边界定位|
 |E469|`execution/20261024-hdr-pixels429/RESULTS-PARTIAL.md`|HDR相邻帧匹配、430换源缓冲显示修复与三轮真机返回|
+|E470|`execution/20261024-hdr-retention430/RESULTS-PARTIAL.md`|431浮点PQ留帧、三轮返回颜色对照与旋转增量验证|
+|E471|`execution/20261024-hdr-crop431/RESULTS-PARTIAL.md`|432完整HDR源缓存、窗口布局独立更新与四次返回验证|
 
 ## 推荐接口与预载候选的一致性
 
@@ -1357,5 +1359,3 @@ APP 推荐卡片适配为既有 `HotVideoItemModel`，保留 CID、画面尺寸�
 当前对齐的是两处推荐请求、分页及真实点击来源。完整的官方曝光时长、推荐负反馈扩展字段、服务端实验配置和翻译等特殊场景参数仍有差距。后台预载继续保持为资源准备操作。推荐兴趣命中率需要结合用户后续使用评价；短期请求成功率和无重复条数用于判断协议接入是否有效。
 
 原始 APK 调用关系和差异分析见 `execution/20261023-home-recommend413/RESULTS.txt`；实现、同账号请求重放、失败记录、真机验证和包身份见 `execution/20261023-recommend415/`。二次复核见 `execution/20261023-recommend-static419/RESULTS.md`，420 实现和最终报文见 `execution/20261024-recommend420/RESULTS.md`。这些目录位于分析工作区，公开仓库只保留方法与脱敏结论。
-|E470|`execution/20261024-hdr-retention430/RESULTS-PARTIAL.md`|431浮点PQ留帧、三轮返回颜色对照与旋转增量验证|
-|E471|`execution/20261024-hdr-crop431/RESULTS-PARTIAL.md`|432完整HDR源缓存、窗口布局独立更新与四次返回验证|
