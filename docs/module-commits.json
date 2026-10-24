@@ -1976,6 +1976,19 @@
         "validation/initial_preview_test.py"
       ],
       "validation": "E473"
+    },
+    {
+      "commit": "62b84a88a2b88b9a38bd2d3349f9dff0058f4c88",
+      "title": "fix(player): retain paused picture until playback or seek advances",
+      "source_candidate": 434,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialVideoFrames.java",
+        "validation/video_frame_retention_test.py",
+        "validation/window_event_generation_test.py"
+      ],
+      "validation": "E475"
     }
   ]
 }

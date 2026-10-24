@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T12:46:26+08:00",
+  "as_of": "2026-10-24T13:19:09+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6761,6 +6761,16 @@
       "public_text_sha256": "7d0eaba1c00d29cc27963388c371646f400ff4fdd066698c8afc749a15ebe8ce",
       "redacted": false,
       "text": "# 暂停后的媒体位置更新与返回重建差异\n\nE474复现并解释了暂停画面与恢复位置之间约0.2秒的差异。小米14上，433同一套运行库在暂停后保持Surface图像不变，但 `getCurrentPosition` 在约0.46—0.49秒后又前进182—184ms。时钟诊断记录的音频帧数更新能解释这一增量。保留原播放器后直接继续播放，仍从暂停画面的下一张视频帧开始；销毁重建则按较晚的媒体位置准确定位。这是两个恢复路径的关键差别。\n\n本轮没有修改产品或音频算法，手机仍安装433，产品提交5584673。新增证据用于决定暂停画面的交接策略；原双向转场目标保持进行中。\n\n## 实验条件\n\n复用E473独立宿主，使用433安装包内的原始官方9.14库、桥接DEX和图适配库，私有player镜像仍为16处字修改。提取后的图适配库、DEX和player镜像分别核对E473哈希。设备为已授权小米14，进程使用自有shell UID2000，素材为本地14秒4K60 AV1/AAC，直连Surface输出。该链路用于隔离网络和Flutter页面影响。\n\n从3375ms或8875ms准确定位后连续播放1800ms，再调用pause。记录调用前后位置、10ms状态采样，以及暂停后100/600/1600ms发起的三次PixelCopy。后两个采样是否晚到，以实际事件时间为准。原生视频提交全程记录，后三轮增加时钟诊断及同时采集的 `System.nanoTime`、`elapsedRealtimeNanos` 和设备墙钟。视频日志与Java事件比较使用CLOCK_MONOTONIC，避免把包含休眠时间的elapsedRealtime直接混入。\n\n## 运行结果\n\n|运行|三次截图所读位置（ms）|最后暂停视频提交PTS（ms）|暂停后位置增量（ms）|\n|---|---|---|---|\n|3375ms起点|5023 / 5206 / 5206|5017|183|\n|8875ms起点|10526 / 10710 / 10710|10517|184|\n|3375ms起点，时钟诊断|5024 / 5206 / 5206|5017|182|\n|8875ms起点，时钟诊断|10526 / 10710 / 10710|10517|184|\n|3375ms起点，暂停后继续|5023 / 5206 / 5206|5000|183|\n\n五轮均成功释放，各轮三张PNG的CRC完全相同，暂停后没有额外视频提交。四个只暂停的运行各记录99次有效提交，继续播放轮共207次。厂商MediaCodec日志只输出部分帧，完整计数来自已有原生提交诊断。\n\n3375ms诊断轮在pause前读取4980ms，调用返回后约52ms稳定到5024ms，到457.5ms时跳到5206ms。这一跳变恰好伴随音频时间戳从最后估计73107帧更新为81144帧：`(81144−73107)/44100×1000=182.245ms`。8875ms轮对应值为73071→81144帧、183.061ms，整数毫秒接口显示184ms。第三个诊断轮的对应关系同样成立，`check.py`已校验三轮差值误差小于2ms。\n\n这些记录证明时间戳输入和媒体位置的关联；实际扬声器是否在暂停后继续发出对应时长的声音，需要物理音频采集才能判断。本轮没有把报告帧数当作已听到的音频。\n\n## 官方函数与调用关系\n\n官方 `IJKMediaPlayer.pause()` 向native提交暂停；Java调用返回与原生暂停完成是两个时点。日志显示音频暂停、视频渲染循环暂停和状态切换随后完成。当前 `OfficialRuntime.play(false)` 直接调用这个接口，周期状态和离开页面保存的断点均读取 `getCurrentPosition`。\n\n原始9.14的 `AudioEngineRenderer::GetPositionInternal`（ELF `0x15938c`）将音轨起点与引擎返回的时间相加。引擎函数 `0x186718`继续读取输出计数和时间映射；时钟估计函数 `0x18b4f4`按锚点及先前输出计算位置。现有暂停适配冻结了时间外推，但仍接收后到的有效时间戳；其锚点更新解释了这里的跳变。反编译结果已结合重定位表、相关ARM64指令及三轮运行值复核。第一次按错误vtable起点选中的 `0x1867bc`实际是状态getter，已排除；有效引擎入口使用 `0x186718`。\n\n导出结果为 `engine-position914.c`、`engine-counter914.c`，指令为 `engine-counter.disasm.txt`、`clock-update.disasm.txt`。首次直接执行Ghidra脚本因执行权限失败，改由bash启动，随后以只读项目完成导出；原失败日志保留。\n\n## 保留播放器与重建播放器的区别\n\n最后一轮在暂停图像保持后直接调用start。暂停最后提交的PTS为5000ms，继续播放后的第一张为5017ms，随后提交5050、5067、5100ms等帧；媒体位置最终正常前进，播放器保持playing。可见，保留实例还能使用原有视频队列，恢复显示并不是立即跳到5206ms。\n\n当前A→B→A需要重建A时，保存的是音频主时钟对应的媒体位置。准确定位到5206ms附近会选择较晚视频帧，和停留在5000ms的缓存图片不同。E473已修复准确定位阶段的重复预览，本轮解释的是更早产生的暂停图像与断点差异，两者应分别处理。\n\n同源图像比较中，3375ms两轮的最优匹配为5017ms，相关系数0.9761；相邻帧差别很小。8875ms附近素材连续帧近似重复，匹配结果无法唯一确定帧号。因此准确PTS依据原生提交日志，图像证据只确认暂停缓冲保持不变及内容相符。\n\n## 后续适配范围\n\n优先评估保留暂停画面直到用户继续播放、主动定位或更换媒体的方案，沿用官方保留画面的呈现行为，同时保留现有媒体断点和音频时钟。当前首帧事件会在 `OfficialPlayerPlugin` 调用 `frameWindow.reveal()`，Dart详情页也会释放留帧；这两处生命周期需要共同审查。还须覆盖在暂停状态下seek、切分P、旋转、返回后立即离开、缓存被淘汰和失败释放，避免正确暂停画面变成过期遮挡层。\n\n这仍是待验证方案。若采用保存视频PTS的替代方案，需要先判断回退约0.2秒对音频续播和播放历史的影响。固定偏移补偿没有进入实现。\n\n## 收尾\n\n五个宿主和日志采集均已结束，手机实验目录已删除，清理本轮可重建缓存431108229字节。根分区余121.92GiB，数据盘余153.42GiB。手机原应用和用户设置保持，位于桌面，无端口转发，没有新APK或云盘上传。\n\n复核入口：`check.py`、`summary.json`、五个运行目录的 `events.json/native.log/video.tsv`、`runtime-identity.json`、`source-frame-matches.json` 和 `cleanup.json`。本轮没有代替最终357/候选各十进十返的呈现对比。\n"
+    },
+    {
+      "id": "E475",
+      "source_ref": "execution/20261024-paused-handoff433/RESULTS-PARTIAL.md",
+      "source_sha256": "ec6d020dab804a8696acac7b361220ad7c0384978e05304a150e9c96957c6a21",
+      "source_bytes": 5502,
+      "title": "暂停返回的画面交接",
+      "public_text_sha256": "ec6d020dab804a8696acac7b361220ad7c0384978e05304a150e9c96957c6a21",
+      "redacted": false,
+      "text": "# 暂停返回的画面交接\n\n434 已在小米 14 安装并完成本轮验证：暂停 A，进入播放 B，再返回 A，三次返回都保持离开前的画面；加载结束后也保持该图像。继续播放或主动拖动进度条后，留帧退出，由播放器显示当前输出。本轮解决的是暂停返回时画面突然向前跳的问题，完整双向转场目标仍在进行。\n\n## 原因与实现\n\nE474 已确认，同一官方运行库暂停后，视频图像冻结，而后到的音频时间戳会继续更新媒体位置。重建实例按保存位置定位，预览因此可能晚于用户看到的暂停图像。沿用官方保留画面的思路，434 在应用窗口层延后这次交接，音频时钟、准确定位和媒体断点保持原逻辑。\n\n`OfficialRuntime` 为实际首帧事件附带暂停意图。`OfficialPlayerPlugin` 在当前会话、媒体加载和输出窗口匹配时，将它交给 `OfficialVideoFrames.Window`。窗口只有在缓存确实属于当前媒体时才继续显示暂停图像；没有缓存或正在播放时正常揭示输出。播放、定位完成和成功的视频变换会结束保留，先到的用户操作也会阻止后来的首帧重新遮盖画面。错误、换源、回收及窗口释放沿用已有清理路径。\n\n重复从暂停 A 离开时，截图缓存复用用户当前看到的图片，避免误采底下播放器已经定位到的较晚预览。这次没有调整 Dart 首帧语义：现有 Dart 回调负责入口卡片交接，原生暂停留帧由窗口生命周期管理。\n\n产品提交 `62b84a8`，修改三个生产 Java 文件和两个夹具，共 54 行增加、4 行删除。构建冻结的五个文件哈希与提交前一致。14 个运行库资产与 433 逐字节相同。\n\n## 验证范围\n\n设备为小米 14，使用自有开发包、官方后端。A 是 `BV1JLpY6DEWU`／ep3854819，HDR125、3840×2160 HEVC/AAC；B 是 `BV1QU6oB7EKj`，普通 AV1。测试采用实际触屏、普通链接进入、系统返回及只读状态采集。\n\n|检查|结果|\n|---|---|\n|生产窗口与事件夹具、HDR 留帧/几何、根交接、换源交接六组检查|通过，含错误媒体、迟到事件、缺缓存、播放、定位和回收|\n|暂停 A→播放 B→返回 A，三轮|B 均播放，返回 A 均暂停，媒体位置均为 503840ms|\n|三张返回稳定截图|视频区域逐像素相同|\n|加载与完成阶段，六张截图|无遮挡 ROI 完全相同；相对离开前图像绿色通道相关 0.99714，RGB 平均绝对差 0.561/255|\n|三轮后点击继续播放|状态推进，录屏中的图像恢复运动，旧留帧撤下|\n|再次暂停并返回后拖动|516720ms→623920ms，保持暂停，显示新位置；系统图层列表中留帧层消失|\n|安装身份、签名和设置|434 实际安装 APK 哈希一致，全量设置与安装前一致|\n\n主录屏的 7—15、23—31、39—47、52—56 秒窗口共 929 个录制帧、10 张联系表已审，覆盖三次返回和恢复播放。未发现整窗空黑或非预期比例变化；反向滑动中两页画面会同时出现，这组检查只确认正确画面的保留与揭示。暂停拖动录屏的 4—10 秒共 88 帧已审，旧图保留到新位置输出，所录帧中没有空黑间隔。录屏在静止段的更新稀疏，不能用其帧数计算物理屏幕帧率。\n\n像素比较有两次方法修正。最初整图包含离开前弹幕，相关系数偏低；随后比较下半部分时仍含加载文字，整幅相等断言失败。两份原结果均保留，最终采用右下无遮挡区域，并单独验证三张稳定截图的完整视频区域相等。该结果只说明软件截图内容一致，物理 HDR 亮度和色彩仍待测。\n\n## 产物与回退\n\n- 434：`artifacts/piliplus-hdr434-20261024/piliplus-hdr434-arm64.apk`，profile ARM64，SHA256 `2ffb5b4923e77b4caabd3ef18e2a4036cd1d1ec12ca0d917092b7fb67f6749ad`。\n- 433-for434：SHA256 `5185c01b8cfdc1397f2304c81c58382b2c72e22148a56b9a878bbb9f5a790c15`。\n- 357-for434：SHA256 `c4a911f87893ac9bc614e247aef4d54b955102b5a65d6c5a377e85117e7d5ed5`。\n\n回退包仅调整 Manifest 版本，内容和相同签名已经核验，沿用既有回退机制。本轮没有上传云盘。包制作时的 `apk434-identity.json` 记录安装前状态，实际安装结果见 `installed434.json`。\n\n本地夹具初次失败来自新断言复用旧计数器；隔离计数器后六组全部重跑通过。回退打包脚本初次引用已清理的旧构建路径，修正后两个产物成功核验。两项均按工具问题记录，没有算作产品回归。\n\n## 收尾和剩余工作\n\n构建与采集均已结束，Gradle 已停止。删除明确列出的 build475 缓存及四个软链接，共 2282609872 字节；434 和两份回退包再次校验通过。根分区余量约 121.9 GiB，数据盘约 153.1 GiB。手机停在桌面，最后读取 A 暂停 623920ms，无录屏或端口转发，安装时的私有设置快照已删除。\n\n当前改动仍需纳入最终候选与 357 的同条件各十进十返对比。完整多层录像、未准备新视频的加载衔接、资源失效后的重取流和恢复仍在原目标中。本轮没有重测全部旋转/镜像组合、其他机型、HLG 或物理音频输出；相应旧证据保留原版本归属。\n\n原始证据：`local-checks.json`、`source434.json`、`summary.json`、`device434/`、`seek434/`、安装及回退身份 JSON、`cleanup.json`。联系表 manifest 保存逐帧索引和录制 PTS。\n"
     }
   ],
   "current_preload_validation": {
@@ -7893,6 +7903,141 @@
         }
       ],
       "scope": "Own shell host, Xiaomi14,4K60 AV1/AAC directSurface; no physical audio measurement. Retained paused-image handoff remains to implement and verify."
+    },
+    "paused_handoff434": {
+      "evidence": "E475",
+      "candidate": 434,
+      "commit": "62b84a88a2b88b9a38bd2d3349f9dff0058f4c88",
+      "summary": {
+        "mainFramesReviewed": 929,
+        "mainSheetsReviewed": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "mainWindowsPTSSeconds": [
+          [
+            7,
+            15
+          ],
+          [
+            23,
+            31
+          ],
+          [
+            39,
+            47
+          ],
+          [
+            52,
+            56
+          ]
+        ],
+        "mainConclusion": "Three B-to-paused-A returns keep picture through prepare; play advances picture. No full-window blank or unrequested aspect change in reviewed windows. B/A overlap during reverse slide; full transition continuity/new B entries remain separate checks.",
+        "seekFramesReviewed": 88,
+        "seekWindowPTSSeconds": [
+          4,
+          10
+        ],
+        "seekConclusion": "Held picture through gesture; new position revealed after completion, no blank interval in captured frames. Sparse recorder updates at rest, not physical display/FPS proof.",
+        "pixelComparison": [
+          {
+            "name": "A-loading-0",
+            "ROI": [
+              200,
+              100,
+              310,
+              155
+            ],
+            "greenCorrelationVsBefore": 0.9971379264148976,
+            "MAE": 0.5610468319559229,
+            "ROIEqualToFirstReturned": true,
+            "fullCropEqualToFirstReturned": false
+          },
+          {
+            "name": "A-settled-0",
+            "ROI": [
+              200,
+              100,
+              310,
+              155
+            ],
+            "greenCorrelationVsBefore": 0.9971379264148976,
+            "MAE": 0.5610468319559229,
+            "ROIEqualToFirstReturned": true,
+            "fullCropEqualToFirstReturned": true
+          },
+          {
+            "name": "A-loading-1",
+            "ROI": [
+              200,
+              100,
+              310,
+              155
+            ],
+            "greenCorrelationVsBefore": 0.9971379264148976,
+            "MAE": 0.5610468319559229,
+            "ROIEqualToFirstReturned": true,
+            "fullCropEqualToFirstReturned": false
+          },
+          {
+            "name": "A-settled-1",
+            "ROI": [
+              200,
+              100,
+              310,
+              155
+            ],
+            "greenCorrelationVsBefore": 0.9971379264148976,
+            "MAE": 0.5610468319559229,
+            "ROIEqualToFirstReturned": true,
+            "fullCropEqualToFirstReturned": true
+          },
+          {
+            "name": "A-loading-2",
+            "ROI": [
+              200,
+              100,
+              310,
+              155
+            ],
+            "greenCorrelationVsBefore": 0.9971379264148976,
+            "MAE": 0.5610468319559229,
+            "ROIEqualToFirstReturned": true,
+            "fullCropEqualToFirstReturned": false
+          },
+          {
+            "name": "A-settled-2",
+            "ROI": [
+              200,
+              100,
+              310,
+              155
+            ],
+            "greenCorrelationVsBefore": 0.9971379264148976,
+            "MAE": 0.5610468319559229,
+            "ROIEqualToFirstReturned": true,
+            "fullCropEqualToFirstReturned": true
+          }
+        ],
+        "seek": {
+          "heldLayerBefore": true,
+          "heldLayerAfter": false,
+          "pausedAfterSeek": true,
+          "oldPositionUs": 516720000,
+          "newPositionUs": 623920000,
+          "backend": "OfficialPlayer"
+        },
+        "sourceFrozenHashesMatch": true
+      },
+      "fullGoalComplete": false
     }
   }
 }
