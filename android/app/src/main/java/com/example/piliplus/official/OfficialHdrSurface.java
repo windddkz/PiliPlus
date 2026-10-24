@@ -52,7 +52,7 @@ final class OfficialHdrSurface implements AutoCloseable {
                 // PixelCopy reads decoder pixels before this layer's geometry is applied.
                 frameTransform = new float[] {Math.copySign((float) width / windowWidth, x),
                         Math.copySign((float) height / windowHeight, y),
-                        left / windowWidth, top / windowHeight};
+                        left / windowWidth, top / windowHeight, (float) videoWidth / videoHeight};
             }
             transaction.apply();
         }

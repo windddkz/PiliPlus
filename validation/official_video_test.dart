@@ -47,6 +47,54 @@ void main() {
       ..setMockMethodCallHandler(SystemChannels.platform_views, null);
   });
   testWidgets(
+    'retained layout is available before decode and follows window fit',
+    (tester) async {
+      Future<void> layout(BoxFit fit) async {
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: MediaQuery(
+              data: const MediaQueryData(devicePixelRatio: 2),
+              child: Center(
+                child: SizedBox(
+                  width: 300,
+                  height: 300,
+                  child: OfficialVideo(
+                    player: player,
+                    frameKey: 'A',
+                    windowKey: 'page-A',
+                    fit: fit,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      }
+
+      await layout(BoxFit.cover);
+      final state = tester.state(find.byType(PlatformViewLink));
+      var update = calls.lastWhere((c) => c.method == 'frameViewport');
+      expect(update.arguments, {
+        'session': 7,
+        'windowKey': 'page-A',
+        'frameKey': 'A',
+        'frameLayout': [2.0, 1.0, 0.0, 0.0, 0.0],
+      });
+      expect(calls.where((c) => c.method == 'viewport'), isEmpty);
+      await layout(BoxFit.contain);
+      expect(tester.state(find.byType(PlatformViewLink)), same(state));
+      update = calls.lastWhere((c) => c.method == 'frameViewport');
+      expect(update.arguments['frameLayout'], [1.0, 1.0, 0.0, 0.0, 1.0]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  testWidgets(
     'native surface fit uses display geometry and preserves its identity',
     (tester) async {
       await messenger.handlePlatformMessage(

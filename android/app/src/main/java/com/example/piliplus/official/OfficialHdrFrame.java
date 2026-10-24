@@ -7,7 +7,7 @@ import android.graphics.Color;
 import android.graphics.ColorSpace;
 import android.graphics.Paint;
 import android.graphics.Rect;
-import android.graphics.RectF;
+import android.graphics.Matrix;
 import android.hardware.DataSpace;
 import android.hardware.HardwareBuffer;
 import android.os.Build;
@@ -35,6 +35,7 @@ final class OfficialHdrFrame implements SurfaceHolder.Callback {
     private final Consumer<Bitmap> fallback;
     private SurfaceControl layer;
     private Bitmap frame;
+    private float[] captured, layout;
 
     OfficialHdrFrame(SurfaceView view, Consumer<Bitmap> fallback) {
         this.view = view;
@@ -42,8 +43,10 @@ final class OfficialHdrFrame implements SurfaceHolder.Callback {
         view.getHolder().addCallback(this);
     }
 
-    void show(Bitmap bitmap) {
+    void show(Bitmap bitmap, float[] captured, float[] layout) {
         frame = bitmap;
+        this.captured = captured;
+        this.layout = layout;
         update();
     }
 
@@ -60,10 +63,28 @@ final class OfficialHdrFrame implements SurfaceHolder.Callback {
             canvasBitmap = bitmap(width, height, true);
             Canvas canvas = new Canvas(canvasBitmap);
             canvas.drawColor(Color.BLACK);
-            float scale = Math.min((float) width / frame.getWidth(), (float) height / frame.getHeight());
-            float w = frame.getWidth() * scale, h = frame.getHeight() * scale;
-            canvas.drawBitmap(frame, null, new RectF((width - w) / 2, (height - h) / 2,
-                    (width + w) / 2, (height + h) / 2), new Paint(Paint.FILTER_BITMAP_FLAG));
+            float x = 1, y = 1, left = 0, top = 0;
+            if (layout != null) {
+                if (layout[4] != 0) {
+                    float scale = Math.min((float) width / frame.getWidth(), (float) height / frame.getHeight());
+                    x = frame.getWidth() * scale / width;
+                    y = frame.getHeight() * scale / height;
+                }
+                x *= layout[0] * (captured != null && captured[0] < 0 ? -1 : 1);
+                y *= layout[1] * (captured != null && captured[1] < 0 ? -1 : 1);
+                left = (1 - x) / 2 + layout[2];
+                top = (1 - y) / 2 + layout[3];
+            } else if (captured != null) {
+                x = captured[0]; y = captured[1]; left = captured[2]; top = captured[3];
+            } else {
+                float scale = Math.min((float) width / frame.getWidth(), (float) height / frame.getHeight());
+                x = frame.getWidth() * scale / width; y = frame.getHeight() * scale / height;
+                left = (1 - x) / 2; top = (1 - y) / 2;
+            }
+            Matrix matrix = new Matrix();
+            matrix.setScale(x * width / frame.getWidth(), y * height / frame.getHeight());
+            matrix.postTranslate(left * width, top * height);
+            canvas.drawBitmap(frame, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
             hardware = canvasBitmap.copy(Bitmap.Config.HARDWARE, false);
             if (hardware == null) throw new IllegalStateException("HDR hardware copy unavailable");
             if (layer == null)
@@ -76,7 +97,8 @@ final class OfficialHdrFrame implements SurfaceHolder.Callback {
                                 new Rect(0, 0, view.getWidth(), view.getHeight()), 0).apply();
             }
         } catch (RuntimeException error) {
-            Bitmap failed = frame;
+            Bitmap failed = canvasBitmap == null ? frame : canvasBitmap.copy(Bitmap.Config.ARGB_8888, false);
+            if (failed == null) failed = frame;
             clear();
             OfficialVideoFrames.trace("HDR retained layer unavailable: " + error.getClass().getSimpleName());
             if (failed != null) fallback.accept(failed);
@@ -96,7 +118,7 @@ final class OfficialHdrFrame implements SurfaceHolder.Callback {
         }
     }
 
-    void clear() { frame = null; releaseLayer(); }
+    void clear() { frame = null; captured = null; layout = null; releaseLayer(); }
     void close() { clear(); view.getHolder().removeCallback(this); }
     @Override public void surfaceCreated(SurfaceHolder holder) { update(); }
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { update(); }

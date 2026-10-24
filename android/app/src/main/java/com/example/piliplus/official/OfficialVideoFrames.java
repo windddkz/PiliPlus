@@ -26,7 +26,12 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     }
     private final Context context;
     private final Handler ui;
-    private final LinkedHashMap<String, Bitmap> frames = new LinkedHashMap<>(8, .75f, true);
+    private final LinkedHashMap<String, Frame> frames = new LinkedHashMap<>(8, .75f, true);
+    private static final class Frame {
+        final Bitmap bitmap;
+        final float[] transform;
+        Frame(Bitmap bitmap, float[] transform) { this.bitmap = bitmap; this.transform = transform; }
+    }
     private final Set<Window> windows = new HashSet<>();
     private Runnable cancelCapture;
     private String capturingKey;
@@ -48,6 +53,8 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         private float[] captureTransform;
         private final ImageView still;
         private OfficialHdrFrame hdrStill;
+        private float[] layout;
+        private Frame shown;
         private boolean disposed;
         Window(Context context, int id, String key, String windowKey) {
             super(context);
@@ -71,13 +78,20 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             this.key = key;
             // Same-page ownership changes before the replacement's first decoded frame.
         }
-        private void show(Bitmap bitmap) {
-            if (disposed || bitmap == null) return;
+        void layout(float[] next) {
+            if (disposed || java.util.Arrays.equals(layout, next)) return;
+            layout = next.clone();
+            if (shown != null) show(shown);
+        }
+        private void show(Frame frame) {
+            if (disposed || frame == null) return;
+            shown = frame;
+            Bitmap bitmap = frame.bitmap;
             if (OfficialHdrFrame.isHdr(bitmap)) {
                 still.setImageDrawable(null);
                 still.setVisibility(GONE);
                 if (hdrStill == null) hdrStill = new OfficialHdrFrame(surface, this::showSdr);
-                hdrStill.show(bitmap);
+                hdrStill.show(bitmap, frame.transform, layout);
                 return;
             }
             if (hdrStill != null) hdrStill.clear();
@@ -90,6 +104,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             // Slow returns retain this image until a first frame or explicit lifecycle cleanup.
         }
         void reveal() {
+            shown = null;
             if (hdrStill != null) hdrStill.clear();
             still.setImageDrawable(null);
             still.setVisibility(GONE);
@@ -106,6 +121,13 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             if (captureSurface != null) captureSurface.release();
             captureSurface = next;
             captureTransform = transform == null ? null : transform.clone();
+        }
+    }
+
+    void layout(String windowKey, String key, float[] layout) {
+        for (Window window : windows) {
+            if (java.util.Objects.equals(windowKey, window.windowKey)
+                    && key != null && key.equals(window.key)) window.layout(layout);
         }
     }
 
@@ -132,9 +154,18 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             done.run();
             return;
         }
-        float scale = Math.min(1f, 640f / Math.max(window.getWidth(), window.getHeight()));
-        Bitmap bitmap = OfficialHdrFrame.bitmap(Math.max(1, Math.round(window.getWidth() * scale)),
-                Math.max(1, Math.round(window.getHeight() * scale)), window.captureSurface != null);
+        float width = window.getWidth(), height = window.getHeight();
+        if (android.os.Build.VERSION.SDK_INT >= 34
+                && window.captureTransform != null && window.captureTransform.length >= 5) {
+            width = window.captureTransform[4];
+            height = 1;
+            float size = 640f / Math.max(width, height);
+            width *= size;
+            height *= size;
+        }
+        float scale = Math.min(1f, 640f / Math.max(width, height));
+        Bitmap bitmap = OfficialHdrFrame.bitmap(Math.max(1, Math.round(width * scale)),
+                Math.max(1, Math.round(height * scale)), window.captureSurface != null);
         // A new foreground window may appear while this outgoing window is still valid.
         int generation = window.captureGeneration;
         float[] transform = window.captureTransform;
@@ -158,7 +189,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
                         && result == PixelCopy.SUCCESS) {
                     trace("captured key=" + key);
                     Bitmap retained = bitmap;
-                    if (transform != null) {
+                    if (transform != null && !OfficialHdrFrame.isHdr(bitmap)) {
                         retained = OfficialHdrFrame.bitmap(bitmap.getWidth(), bitmap.getHeight(),
                                 OfficialHdrFrame.isHdr(bitmap));
                         Canvas canvas = new Canvas(retained);
@@ -170,8 +201,9 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
                         canvas.drawBitmap(bitmap, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
                         bitmap.recycle();
                     }
-                    frames.put(key, retained);
-                    window.show(retained);
+                    Frame frame = new Frame(retained, transform);
+                    frames.put(key, frame);
+                    window.show(frame);
                     while (frames.size() > 5) release(frames.keySet().iterator().next());
                 } else {
                     bitmap.recycle();
@@ -198,7 +230,7 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         for (Window window : windows) {
             if (key != null && key.equals(window.key) && !window.disposed) {
                 if (key.equals(capturingKey) && cancelCapture != null) cancelCapture.run();
-                Bitmap frame = frames.get(key);
+                Frame frame = frames.get(key);
                 FlutterRootFrameHandoff.afterPendingFrame(window, () -> {
                     // A retry may have captured a newer frame while the root handoff was pending.
                     if (frames.get(key) == frame && !key.equals(capturingKey)) release(key);

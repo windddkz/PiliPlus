@@ -35,6 +35,8 @@ static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
 static void near(float actual,float expected){check(Math.abs(actual-expected)<.00001,"expected "+expected+" got "+actual);}
 static void verify(OfficialHdrSurface h,Bundle b,int vw,int vh,float...expected){
 h.update(new SurfaceControl(),1200,675,vw,vh,b);float[] t=h.frameTransform;
+check(t.length==5,"Retained pixels need the uncropped source aspect");
+near(t[4],(float)vw/vh);
 for(int i=0;i<4;i++)near(t[i],expected[i]);
 near(Math.abs(t[0])*1200,SurfaceControl.Transaction.destination.right);
 near(Math.abs(t[1])*675,SurfaceControl.Transaction.destination.bottom);

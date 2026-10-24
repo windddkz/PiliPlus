@@ -48,28 +48,46 @@ class OfficialVideo extends StatelessWidget {
             final scaleX = source.width / fitted.source.width;
             final scaleY = source.height / fitted.source.height;
             final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!context.mounted) return;
-              player.updateVideoTransform(
-                scaleX,
-                scaleY,
+            final dx =
                 ((1 - scaleX) *
                         fitted.destination.width *
                         alignment.x *
                         pixelRatio /
                         2)
-                    .round(),
+                    .round();
+            final dy =
                 ((1 - scaleY) *
                         fitted.destination.height *
                         alignment.y *
                         pixelRatio /
                         2)
-                    .round(),
-                preserveAspect:
-                    aspectRatio == null &&
-                    fit != BoxFit.fill &&
-                    (scaleX - 1).abs() < 1e-6 &&
-                    (scaleY - 1).abs() < 1e-6,
+                    .round();
+            final preserveAspect =
+                aspectRatio == null &&
+                fit != BoxFit.fill &&
+                (scaleX - 1).abs() < 1e-6 &&
+                (scaleY - 1).abs() < 1e-6;
+            final frameLayout = <double>[
+              scaleX,
+              scaleY,
+              dx / (fitted.destination.width * pixelRatio),
+              dy / (fitted.destination.height * pixelRatio),
+              preserveAspect ? 1 : 0,
+            ];
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              OfficialViewController.updateRetainedLayout(
+                session: player.session,
+                windowKey: windowKey,
+                frameKey: frameKey,
+                layout: frameLayout,
+              );
+              player.updateVideoTransform(
+                scaleX,
+                scaleY,
+                dx,
+                dy,
+                preserveAspect: preserveAspect,
               );
             });
             // Keep the native window bounded; the renderer crops the source inside it.
@@ -96,6 +114,7 @@ class OfficialVideo extends StatelessWidget {
                               'session': player.session,
                               'frameKey': frameKey,
                               'windowKey': windowKey,
+                              'frameLayout': frameLayout,
                             },
                             creationParamsCodec: const StandardMessageCodec(),
                           )

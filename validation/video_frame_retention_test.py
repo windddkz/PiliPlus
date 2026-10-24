@@ -8,9 +8,10 @@ sources = {
     'com/example/piliplus/official/OfficialHdrFrame.java': '''package com.example.piliplus.official;
 import android.graphics.Bitmap;import android.view.SurfaceView;import java.util.function.Consumer;
 final class OfficialHdrFrame {static Bitmap bitmap(int w,int h,boolean hdr){return Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);}
-static boolean enabled;static int visible,closed;boolean showing;
-static boolean isHdr(Bitmap b){return enabled;}OfficialHdrFrame(SurfaceView v,Consumer<Bitmap> f){}void show(Bitmap b){if(!showing){showing=true;visible++;}}void clear(){if(showing){showing=false;visible--;}}void close(){clear();closed++;}}
+static boolean enabled;static int visible,closed;static Bitmap last;static float[] lastLayout;static int draws;boolean showing;
+static boolean isHdr(Bitmap b){return enabled&&android.os.Build.VERSION.SDK_INT>=34;}OfficialHdrFrame(SurfaceView v,Consumer<Bitmap> f){}void show(Bitmap b,float[] t,float[] l){last=b;lastLayout=l;draws++;if(!showing){showing=true;visible++;}}void clear(){if(showing){showing=false;visible--;}}void close(){clear();closed++;}}
 ''',
+    'android/os/Build.java': 'package android.os;public class Build {public static class VERSION {public static int SDK_INT=36;}}',
     'android/util/Log.java': 'package android.util; public class Log { public static final int DEBUG=3; public static boolean isLoggable(String t,int l){return false;} public static int d(String t,String m){return 0;} }',
     'android/content/ComponentCallbacks2.java': '''package android.content;
 public interface ComponentCallbacks2 { int TRIM_MEMORY_RUNNING_LOW=10;
@@ -40,8 +41,8 @@ public void advance(long ms){now+=ms; for(var e:new ArrayList<>(tasks.entrySet()
 public class SurfaceView { public SurfaceView(android.content.Context c){} public SurfaceView getHolder(){return this;} public Surface getSurface(){return new Surface();} }''',
     'android/view/PixelCopy.java': '''package android.view;
 public class PixelCopy { public static final int SUCCESS=0; public interface Listener{void done(int r);}
-public static Surface source; public static boolean delayed; public static Listener pending; public static android.graphics.Bitmap bitmap;
-public static void request(Surface s,android.graphics.Bitmap b,Listener l,android.os.Handler h){source=s;bitmap=b;for(int y=0;y<b.height;y++)for(int x=0;x<b.width;x++)b.pixels[y*b.width+x]=1+(x>=b.width/2?1:0)+(y>=b.height/2?2:0);if(delayed)pending=l;else l.done(SUCCESS);} }''',
+public static Surface source; public static boolean edgePattern; public static boolean delayed; public static Listener pending; public static android.graphics.Bitmap bitmap;
+public static void request(Surface s,android.graphics.Bitmap b,Listener l,android.os.Handler h){source=s;bitmap=b;for(int y=0;y<b.height;y++)for(int x=0;x<b.width;x++)b.pixels[y*b.width+x]=edgePattern?(x<b.width/5||x>=b.width*4/5?9:5):1+(x>=b.width/2?1:0)+(y>=b.height/2?2:0);if(delayed)pending=l;else l.done(SUCCESS);} }''',
     'android/widget/FrameLayout.java': '''package android.widget;
 public class FrameLayout { public static final int VISIBLE=0,GONE=8; public static class LayoutParams {public LayoutParams(int a,int b){}}
 public FrameLayout(android.content.Context c){} public void addView(Object v,LayoutParams p){} public int getWidth(){return 1200;} public int getHeight(){return 675;} }''',
@@ -164,9 +165,42 @@ colorFrames.release("pq");check(OfficialHdrFrame.visible==0,"Cache release leake
 colorFrames.capture(colorA,"pq",()->true,()->{});colorFrames.onLowMemory();
 check(OfficialHdrFrame.visible==0,"Low memory retained HDR layer");
 colorA.dispose();colorB.dispose();colorFrames.close();check(OfficialHdrFrame.closed==2,"Window disposal did not detach HDR callbacks");
+var uncropped=new OfficialVideoFrames(c,h);var crop=uncropped.new Window(c,72,"crop","crop-page");
+crop.setCaptureSurface(new android.view.Surface(),new float[]{2,1,-.5f,0,16f/9});
+PixelCopy.edgePattern=true;uncropped.capture(crop,"crop",()->true,()->{});
+var raw=OfficialHdrFrame.last;check(raw.pixels[0]==9&&raw.pixels[raw.width/2]==5&&raw.pixels[raw.width-1]==9,"HDR cache discarded source edges needed by a returning window");
+PixelCopy.edgePattern=false;
+int draws=OfficialHdrFrame.draws;float[] contain={1,1,0,0,1};
+uncropped.layout("other-page","crop",contain);uncropped.layout("crop-page","other-video",contain);
+check(OfficialHdrFrame.draws==draws,"layout crossed page or media identity");
+uncropped.layout("crop-page","crop",contain);
+check(OfficialHdrFrame.draws==draws+1&&OfficialHdrFrame.lastLayout[4]==1,"current layout did not reach retained source");
+uncropped.layout("crop-page","crop",contain);check(OfficialHdrFrame.draws==draws+1,"duplicate layout redrew hardware buffer");
+contain[4]=0;check(OfficialHdrFrame.lastLayout[4]==1,"caller mutated retained layout");
+crop.reveal();uncropped.layout("crop-page","crop",new float[]{2,1,0,0,0});
+check(OfficialHdrFrame.draws==draws+1,"late layout revived released image");
+crop.dispose();uncropped.close();
+android.os.Build.VERSION.SDK_INT=33;
+var oldApi=new OfficialVideoFrames(c,h);var low=oldApi.new Window(c,73,"low","low-page");
+low.setCaptureSurface(new android.view.Surface(),new float[]{-1,1,1,0,4f/3});
+oldApi.capture(low,"low",()->true,()->{});
+check(shown(low)&&image(low).width==640&&image(low).height==360&&pixel(low,.25f,.25f)==2,"older Android lost its mirrored SDR fallback");
+low.dispose();oldApi.close();android.os.Build.VERSION.SDK_INT=36;
+
 System.out.println("retained frame lifecycle checks passed");
 } }''',
 }
+plugin = (root / 'android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java').read_text()
+layout_parser = plugin[plugin.index('    private static float[] frameLayout('):plugin.index('    private Surface surface;')]
+check_key = 'com/example/piliplus/official/Check.java'
+sources[check_key] = sources[check_key].replace('public class Check {', 'public class Check {\n' + layout_parser.replace('List<?>', 'java.util.List<?>'))
+sources[check_key] = sources[check_key].replace('Context c=new Context();', """
+check(frameLayout(java.util.List.of(1,2,0.1,-0.2,1))[1]==2,"layout parser changed values");
+for(Object bad:new Object[]{null,java.util.List.of(1),java.util.List.of(0,1,0,0,1),java.util.List.of(1,1,Float.NaN,0,1),java.util.List.of(1,1,Float.POSITIVE_INFINITY,0,1),java.util.List.of(1,1,1000001,0,1),java.util.List.of(1,1,0,0,2),java.util.List.of(1,1,0,0,true)}) {
+ boolean rejected=false;try{frameLayout(bad);}catch(IllegalArgumentException expected){rejected=true;}
+ check(rejected,"invalid layout crossed channel boundary");
+}
+Context c=new Context();""")
 with tempfile.TemporaryDirectory(prefix='pili-frame-check-') as tmp:
     work = Path(tmp)
     files = []

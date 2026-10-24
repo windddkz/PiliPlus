@@ -15,10 +15,11 @@ public enum Config{ARGB_8888,RGBA_F16,HARDWARE} public static boolean fail; int 
 public static Bitmap createBitmap(int w,int h,Config c){return createBitmap(w,h,c,false,null);}
 public static Bitmap createBitmap(int w,int h,Config c,boolean alpha,ColorSpace cs){Bitmap b=new Bitmap();b.w=w;b.h=h;b.config=c;b.cs=cs;return b;}
 public int getWidth(){return w;}public int getHeight(){return h;}public Config getConfig(){return config;}public ColorSpace getColorSpace(){return cs;}
-public Bitmap copy(Config c,boolean mutable){if(fail)return null;return createBitmap(w,h,c,false,cs);}
+public Bitmap copy(Config c,boolean mutable){if(fail&&c==Config.HARDWARE)return null;return createBitmap(w,h,c,false,cs);}
 public android.hardware.HardwareBuffer getHardwareBuffer(){return new android.hardware.HardwareBuffer();}public void recycle(){recycled=true;}}
 ''',
-'android/graphics/Canvas.java':'''package android.graphics;public class Canvas{public static RectF dest;public Canvas(Bitmap b){}public void drawColor(int c){}public void drawBitmap(Bitmap b,Rect r,RectF d,Paint p){dest=d;}}''',
+'android/graphics/Matrix.java':'''package android.graphics;public class Matrix{public float x,y,dx,dy;public void setScale(float x,float y){this.x=x;this.y=y;}public void postTranslate(float x,float y){dx=x;dy=y;}}''',
+'android/graphics/Canvas.java':'''package android.graphics;public class Canvas{public static RectF dest;public Canvas(Bitmap b){}public void drawColor(int c){}public void drawBitmap(Bitmap b,Matrix m,Paint p){dest=new RectF(m.dx,m.dy,m.dx+b.getWidth()*m.x,m.dy+b.getHeight()*m.y);}}''',
 'android/hardware/HardwareBuffer.java':'package android.hardware;public class HardwareBuffer implements AutoCloseable{public static int live;public HardwareBuffer(){live++;}public void close(){live--;}}',
 'android/hardware/DataSpace.java':'package android.hardware;public class DataSpace{public static final int DATASPACE_BT2020_PQ=42;}',
 'android/view/Surface.java':'package android.view;public class Surface{public boolean valid=true;public boolean isValid(){return valid;}}',
@@ -40,14 +41,23 @@ static void check(boolean b){if(!b)throw new AssertionError();}static int fallba
 public static void main(String[] args){
 android.os.Build.VERSION.SDK_INT=33;check(!OfficialHdrFrame.isHdr(OfficialHdrFrame.bitmap(640,360,true)));
 android.os.Build.VERSION.SDK_INT=36;Bitmap hdr=OfficialHdrFrame.bitmap(640,360,true);check(OfficialHdrFrame.isHdr(hdr));check(!OfficialHdrFrame.isHdr(OfficialHdrFrame.bitmap(640,360,false)));
-SurfaceView v=new SurfaceView();v.holder.surface.valid=false;OfficialHdrFrame f=new OfficialHdrFrame(v,b->{check(b==hdr);fallback++;});
-f.show(hdr);check(SurfaceControl.live==0);v.holder.surface.valid=true;f.surfaceCreated(v.holder);check(SurfaceControl.live==1&&SurfaceControl.dataSpace==42&&SurfaceControl.z==2&&HardwareBuffer.live==0);
+SurfaceView v=new SurfaceView();v.holder.surface.valid=false;OfficialHdrFrame f=new OfficialHdrFrame(v,b->{check(b.getConfig()==Bitmap.Config.ARGB_8888&&!b.recycled);fallback++;});
+f.show(hdr,null,null);check(SurfaceControl.live==0);v.holder.surface.valid=true;f.surfaceCreated(v.holder);check(SurfaceControl.live==1&&SurfaceControl.dataSpace==42&&SurfaceControl.z==2&&HardwareBuffer.live==0);
 check(Canvas.dest.left==0&&Canvas.dest.top==0&&Canvas.dest.right==640&&Canvas.dest.bottom==360);
 v.width=600;v.height=600;f.surfaceChanged(v.holder,0,600,600);check(SurfaceControl.live==1&&Canvas.dest.top==131.25f&&Canvas.dest.bottom==468.75f);
+// A landscape crop cannot constrain the pixels visible after a portrait return.
+f.show(hdr,new float[]{2,1,-.5f,0},new float[]{1,1,0,0,1});
+check(Canvas.dest.left==0&&Canvas.dest.top==131.25f&&Canvas.dest.right==600&&Canvas.dest.bottom==468.75f);
+f.show(hdr,new float[]{-2,1,1.5f,0},new float[]{1,1,0,0,1});
+check(Canvas.dest.left==600&&Canvas.dest.right==0&&Canvas.dest.top==131.25f);
+f.show(hdr,new float[]{1,-1,0,1},new float[]{2,1,.25f,-.125f,0});
+check(Canvas.dest.left==-150&&Canvas.dest.right==1050&&Canvas.dest.top==525&&Canvas.dest.bottom==-75);
+f.show(hdr,new float[]{2,1,-.5f,0},null);
+check(Canvas.dest.left==-300&&Canvas.dest.right==900&&Canvas.dest.top==0&&Canvas.dest.bottom==600);
 f.surfaceDestroyed(v.holder);check(SurfaceControl.live==0);f.surfaceCreated(v.holder);check(SurfaceControl.live==1);
 f.clear();check(SurfaceControl.live==0);int shown=SurfaceControl.shown;f.surfaceChanged(v.holder,0,600,600);check(SurfaceControl.shown==shown);
-Bitmap.fail=true;f.show(hdr);check(fallback==1&&SurfaceControl.live==0&&HardwareBuffer.live==0);Bitmap.fail=false;
-f.show(hdr);check(SurfaceControl.live==1);f.close();check(SurfaceControl.live==0&&v.holder.callback==null);f.close();check(!hdr.recycled);
+Bitmap.fail=true;f.show(hdr,null,null);check(fallback==1&&SurfaceControl.live==0&&HardwareBuffer.live==0);Bitmap.fail=false;
+f.show(hdr,null,null);check(SurfaceControl.live==1);f.close();check(SurfaceControl.live==0&&v.holder.callback==null);f.close();check(!hdr.recycled);
 System.out.println("HDR snapshot: API guard, PQ format, delayed surface, aspect, replacement, destruction, clear, fallback and release passed");}}
 '''}
 with tempfile.TemporaryDirectory(prefix='pili-hdr-frame-') as temp:

@@ -42,6 +42,21 @@ public final class OfficialPlayerPlugin
             throw new IllegalArgumentException("Invalid frame owner");
         return (String) value;
     }
+    private static float[] frameLayout(Object value) {
+        if (!(value instanceof List<?>) || ((List<?>) value).size() != 5)
+            throw new IllegalArgumentException("Invalid retained layout");
+        float[] layout = new float[5];
+        for (int i = 0; i < layout.length; i++) {
+            Object entry = ((List<?>) value).get(i);
+            if (!(entry instanceof Number)) throw new IllegalArgumentException("Invalid retained layout");
+            layout[i] = ((Number) entry).floatValue();
+            if (!Float.isFinite(layout[i]) || Math.abs(layout[i]) > 1000000
+                    || (i < 2 && layout[i] <= 0)
+                    || (i == 4 && layout[i] != 0 && layout[i] != 1))
+                throw new IllegalArgumentException("Invalid retained layout");
+        }
+        return layout;
+    }
     private Surface surface;
     private Bundle windowData(Surface output) {
         Bundle data = new Bundle();
@@ -223,6 +238,8 @@ public final class OfficialPlayerPlugin
                         String windowKey = frameKey(((Map<?, ?>) args).get("windowKey"));
                         OfficialVideoFrames.Window window =
                                 videoFrames.new Window(viewContext, id, owner, windowKey);
+                        Object frameLayout = ((Map<?, ?>) args).get("frameLayout");
+                        if (frameLayout != null) window.layout(frameLayout(frameLayout));
                         SurfaceView view = window.surface;
                         // A delayed Flutter mount must never attach to a newer playback session.
                         boolean current = token != 0 && token == session && !closing;
@@ -380,6 +397,19 @@ public final class OfficialPlayerPlugin
         }
         if (call.method.equals("releaseVideoFrame")) {
             videoFrames.releaseAfterHandoff(frameKey(call.argument("frameKey")));
+            result.success(null);
+            return;
+        }
+        if (call.method.equals("frameViewport")) {
+            if (session != 0 && number(call, "session", -1).longValue() == session) {
+                try {
+                    videoFrames.layout(frameKey(call.argument("windowKey")),
+                            frameKey(call.argument("frameKey")), frameLayout(call.argument("frameLayout")));
+                } catch (IllegalArgumentException error) {
+                    result.error("invalid_viewport", error.getMessage(), null);
+                    return;
+                }
+            }
             result.success(null);
             return;
         }

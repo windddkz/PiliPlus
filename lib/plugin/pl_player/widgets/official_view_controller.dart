@@ -8,6 +8,26 @@ class OfficialViewController extends PlatformViewController {
   Future<void>? _disposal;
   static const _channel = MethodChannel('piliplus/official_player');
 
+  static Future<void> updateRetainedLayout({
+    required int session,
+    required String? windowKey,
+    required String? frameKey,
+    required List<double> layout,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('frameViewport', {
+        'session': session,
+        'windowKey': windowKey,
+        'frameKey': frameKey,
+        'frameLayout': layout,
+      });
+    } on PlatformException {
+      // A detached engine may finish this window's pending layout callback.
+    } on MissingPluginException {
+      // Platform views can outlive their channel during engine teardown.
+    }
+  }
+
   @override
   int get viewId => view.viewId;
   @override
