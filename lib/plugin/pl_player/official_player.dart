@@ -974,6 +974,13 @@ class OfficialPlayer extends PlatformPlayer {
       // Signed URLs and request exceptions must not be exposed in playback errors.
     }
     if (!current()) return;
+    if (replacement == null && _nativePrepared && !_audioOnly) {
+      if (_frameKey case final key?) {
+        // An unavailable resource reply releases the native output buffer.
+        await retainVideoFrame(key);
+        if (!current()) return;
+      }
+    }
     try {
       if (source != null && replacement != null) {
         _pendingResource = (request, source, replacement);

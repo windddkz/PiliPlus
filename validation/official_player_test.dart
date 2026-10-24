@@ -1930,6 +1930,65 @@ void main() {
     await p.dispose();
   });
 
+  for (final cancel in ['none', 'replace', 'dispose']) {
+    test('failed refresh retains output before release: $cancel', () async {
+      final p = await create();
+      final opening = p.openSource(
+        NetworkSource(
+          videoSource: 'https://example.invalid/old',
+          audioSource: null,
+          refresh: (_) async => null,
+        ),
+        userAgent: 'test',
+        referer: '',
+        audioOnly: false,
+        frameKey: 'frame-A',
+        windowKey: 'window-A',
+      );
+      await Future<void>.delayed(Duration.zero);
+      await emit({'event': 'prepared'});
+      await opening;
+      calls.clear();
+      final capture = Completer<void>();
+      messenger.setMockMethodCallHandler(commands, (call) async {
+        calls.add(call);
+        if (call.method == 'retainVideoFrame') await capture.future;
+        return null;
+      });
+      await emit({'event': 'resource_refresh', 'requestId': 61});
+      expect(calls.where((c) => c.method == 'retainVideoFrame'), hasLength(1));
+      expect(calls.where((c) => c.method == 'resourceUpdate'), isEmpty);
+      final next = cancel == 'replace'
+          ? open(p)
+          : cancel == 'dispose'
+          ? p.dispose()
+          : null;
+      await Future<void>.delayed(Duration.zero);
+      capture.complete();
+      for (var i = 0; i < 6; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      if (cancel == 'replace') await emit({'event': 'prepared', 'load': 2});
+      await next;
+      final updates = calls.where((c) => c.method == 'resourceUpdate');
+      if (cancel == 'dispose') {
+        expect(updates, isEmpty);
+      } else {
+        expect(updates, hasLength(1));
+        expect((updates.single.arguments as Map)['available'], false);
+        expect((updates.single.arguments as Map)['load'], 1);
+        if (cancel == 'replace') {
+          // Source replacement waits for capture; the old reply precedes its open.
+          expect(
+            calls.indexOf(updates.single),
+            lessThan(calls.indexWhere((c) => c.method == 'open')),
+          );
+        }
+      }
+      if (cancel != 'dispose') await p.dispose();
+    });
+  }
+
   test('resource refresh commits only after native acceptance and ignores duplicate requests', () async {
     final p = await create();
     final result = Completer<NetworkSource?>();

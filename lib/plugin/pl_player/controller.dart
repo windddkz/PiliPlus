@@ -1329,6 +1329,8 @@ class PlPlayerController
                 dataSource,
                 isLive ? null : position,
                 _sourceVolume,
+                frameKey: previous.frameKey,
+                windowKey: previous.windowKey,
               );
               if (!_currentSource(revision)) return;
               final next = _videoPlayerController!;
