@@ -6961,6 +6961,16 @@
       "public_text_sha256": "fe72e0edac294ee79df8480d724c8bdf05feaebdac32566051c66a33d13d0ae4",
       "redacted": false,
       "text": "# 生产运行时的隔离预载与解码状态保留\n\n## 结论\n\n三轮应用 UID 内的隔离运行时实验通过了预载接管与对象保留检查：A 暂停后，B 在另一个进程播放；A 所在进程同时完成下一条媒体的预载。返回 A 时，原播放器、AV1 解码器及 AudioTrack 均保持，暂停断点没有变化，后续图像输出与 AudioTrack 播放头继续推进。\n\n这项结果补足了 E460/E461 的一处集成证据。E460 直接调用官方播放器，尚未经过当前生产 `OfficialRuntime` 的预载与磁盘租约管理；E461 确认当前 nativePtr 无法跨进程转交。本轮直接使用普通 438 中的生产类和运行资产，让预载媒体始终在所属进程中接管，并给各进程分配独立缓存目录。由此确认，进程隔离与现有原生预载可以共同工作，跨进程转移 nativePtr 并非必要前提。\n\n产品仍为普通 438，未接入多进程调度。下一步需要为前台、保留页面和预载候选分配有限的进程槽位，统一保持 30 项容量、动态优先级、取消及回收；再把 E460 的恢复输出就绪条件接入实际页面交接。本轮早期图像回调仍有 41–81 毫秒的间隔，尚未达到连续呈现的完整验收。\n\n## 测试实现与身份\n\n实际成功测试在小米 14、Android 16、自有应用 UID 10309 下进行。诊断包沿用普通 438 的包名、签名、全部原代码、资源和权限，仅在 Manifest 增加临时 Activity、两个不导出的独立进程 Service，以及只含测试类的附加 DEX。Manifest 合并器逐块断言原节点顺序及属性保持，重新打包后比较 ZIP 内容，确认改动只有 Manifest 和附加 DEX。`owned-identity.json`、`single-success-source/owned-identity.json` 保存两次有效构建的身份。\n\n两个 Service 分别运行在 `:slot_a`、`:slot_b`。测试宿主为当前 `OfficialRuntime` 提供符合官方 Foundation 入参类型的 Application；文件、代码缓存、媒体缓存和 Foundation 偏好按槽位分开。播放器、媒体预载器、网络、时钟、路由及音频算法全部使用普通 438 实现。测试入口没有接入 Flutter、正式服务调度或导航界面。\n\n素材为 E412 已逐包核对的 14 秒 4K60 AV1/AAC44.1k 双声道片段。将视频、音频分别以流复制封装为含 sidx 的 DASH MP4，840 个视频包、603 个音频包的载荷哈希逐包一致。通过仅监听本机回环地址的 HTTP 服务和临时 adb reverse 提供 Range 响应；媒体没有外部授权链接。A、B 使用同一素材的不同实例；下一条预载使用不同资源 URL、任务标识和位置，载荷仍来自同一片段。该范围验证对象和缓存归属，音频格式、响度元数据或 HDR 场景的交错仍需扩展。\n\n## 三轮保留与预载结果\n\n先完成单运行时检查：DASH 预载到 ready，打开时日志为 `OPEN retained=true`，随后 `DETACHED error=0`，正常播放、暂停并保存两轨缓存索引。该阶段在 `owned-single3/`。\n\n正式三轮流程为 A 预载并接管 → A 播放后稳定暂停 → B 在另一进程预载、接管并播放 → A 所在进程预载下一条 → 释放 B → 恢复 A → 稳定暂停并释放。暂停稳定性以位置、图像计数、AudioTrack 播放状态和播放头连续至少 600 毫秒相同判定。所有命令按序执行，以临时文件加原子重命名发布。\n\n|轮次|A 暂停断点 ms|B 播放及下一条预载后 A 断点 ms|A 恢复后位置 ms|A 保留的 AudioTrack session|\n|---|---:|---:|---:|---:|\n|1|5086|5086|6358|18849|\n|2|4726|4726|6410|18865|\n|3|5086|5086|6437|18881|\n\n每轮 A 的 Java 播放器对象身份保持，日志中只创建了一次 `c2.qti.av1.decoder`；B 的解码器在另一个 PID 中创建。A 与 B 的 AudioTrack session 不同，输出路由均为 2，即扬声器。A 在 B 播放与后台预载期间没有新增图像输出；返回后位置推进超过 800 毫秒，图像计数继续增长。\n\n三轮共完成九项原生预载：六项由 A、B 各自在所属进程接管，三项作为 A 进程的下一条媒体保留。六次接管均记录 retained=true 和 detach 成功；六个播放进程最后均按正常路径关闭。下一条媒体的实际点击接管、槽位淘汰后的恢复、跨多个导航层级、全局 30 项容量及进程死亡回退尚未加入这轮流程。\n\n## 恢复时序与呈现边界\n\n|轮次|恢复命令至首个 ImageReader 回调 ms|前十二张图像的最大回调间隔 ms|\n|---|---:|---:|\n|1|51.55|81.31|\n|2|85.82|41.30|\n|3|76.93|46.81|\n\n这些时间采用同设备 `System.nanoTime`，从宿主接收恢复命令开始计时。ImageReader 输出为 640×360 离屏图像，采用 acquireLatestImage，回调可能合并较早缓冲；这些值表示图像到达测试接收端的时序。它们与 E493 的“返回操作至准确定位完成”具有不同起止点，不能直接相减作为 APP 提速幅度，也不能据此推定物理屏幕帧率或首音同步。\n\n早期长间隔与 E460 的未加音频推进门控样本方向一致。E460 已验证在保留恢复时等待同一 AudioTrack 时间戳帧数实际推进，可以改善离屏交接连续性；把该条件接入生产页面的窗口交接，仍是后续工作。保留真实解码状态的收益依据来自对象、解码器创建记录和后续输出，共同支持继续评估集成。\n\n另保留一次 A 测试进程的内存快照：PSS 398406 KiB，约 389 MiB。尝试补两进程同时存活的快照时，测试已经结束，结果为空。单次快照没有覆盖初始化峰值、稳定总占用或三个保留槽位，因此容量决策仍需专门测量。\n\n## 测试工具故障与修正\n\n|故障|实际原因与处理|\n|---|---|\n|首次 Java 编译失败|独立编译遗漏了 HDR 类引用的界面日志类；补齐仅用于编译的日志入口。此阶段没有生成或安装 APK。|\n|shell 宿主初始化被拒绝|生产 DASH 检查与缓存适配要求应用 UID；保留拒绝结果，转到正常应用 UID，保护条件保持原样。|\n|独立包名安装失败|系统返回 INSTALL_FAILED_USER_RESTRICTED；未重试该安装，改用已验证的同包名覆盖流程。|\n|首次同包名脚本中止|本机 dumpsys 使用 appId 字段，脚本只匹配 userId；修正取数后继续，原包及设置当次已恢复。|\n|Foundation 初始化失败|测试宿主传入 ContextWrapper，官方 init 需要 Application；改为带独立目录的 Application。该次收尾又把 /data/user/0 的正常父路径别名误判为子项符号链接；改为先解析可信父目录，再拒绝子项符号链接。普通包及设置已恢复，日志属性和桌面另行复核。|\n|首组双进程测试在 A 暂停阶段失败|adb push 期间命令文件已可见、内容尚未写完，宿主读到空命令；改用 .next 文件写完后原子重命名发布。该组未进入 B 播放，未计入三轮通过。|\n\n这些失败均发生在测试入口、环境或收尾契约中，原始输出与对应脚本保留。有效三轮使用修正后的发布方式，未改播放器、音频或预载逻辑。单进程成功证据、失败首组和三轮正式结果分别位于 `owned-single3/`、`paired/`、`paired2/`。\n\n## 收尾与后续集成\n\n当前已恢复普通 438 的整包哈希、全部 setting/video 配置和临时日志属性；手机在桌面，没有诊断 Service、shell 宿主、HTTP 服务、采集或端口转发。每轮在进程退出后由测试 Activity 删除其独占目录和偏好，再恢复原 APK。单独的失败 shell 目录也已清理。\n\n本轮分阶段清理主机可重建构建及素材副本共 3765973276 字节，手机失败 shell 目录约 438 MB；双运行时每轮生成的独占运行库、代码缓存和媒体目录均已删除。根分区约 120.7 GiB、数据盘约 149.4 GiB 可用。原素材、源码、有效结果、失败证据以及 438 和回退包保留。没有新交付版或云盘上传。\n\n下一步以实际预载所有者作为服务路由依据，验证槽位分配、驻留与淘汰、下一条接管及取消竞争；同时控制解码实例和磁盘总预算。现有三轮结果支持这项设计继续推进，正式多层导航、物理输出和完整回归仍保留在原目标内。\n"
+    },
+    {
+      "id": "E495",
+      "source_ref": "execution/20261025-cache-handoff438/RESULTS.md",
+      "source_sha256": "86b42648f865749f263d4aaaaa16ffdcb09271f966bfc6ec997ff6061181a7ed",
+      "source_bytes": 5996,
+      "title": "已完成预载缓存的跨运行时复用",
+      "public_text_sha256": "86b42648f865749f263d4aaaaa16ffdcb09271f966bfc6ec997ff6061181a7ed",
+      "redacted": false,
+      "text": "# 已完成预载缓存的跨运行时复用\n\n## 结论与适用范围\n\n已完成的官方音视频缓存可以在另一隔离运行时重新打开。三次复用均恢复两路原生缓存索引，B准确定位到9000毫秒并继续播放；源进程中的A保持原播放器、AV1解码器、AudioTrack和暂停位置。三次冷加载对照也正常完成。这为“A和B预载在同一进程，打开B时仍保留A”的调度冲突提供了数据交接依据。\n\n本轮尚未修改产品。使用普通438原代码、资产和权限，在同包名APK追加独立诊断DEX及入口，通过应用UID10309调用生产OfficialRuntime。设备为小米14、Android16、扬声器；素材沿用E412的14秒4K60 AV1/AAC，A从3375毫秒准备并播放后暂停，B固定从9000毫秒准备。B是同一媒体文件的另一URL和实例。跨格式、HDR、不同响度及真实页面切换保留在后续验收范围。\n\n## 同一进程内的候选冲突\n\nE494已证明每个隔离运行时能接管自己准备的NativeMedia，但直接按预载所有者分配播放进程仍有缺口：如果A和B都由同一进程预载，OfficialRuntime.open会先释放当前player。把候选均摊到两个或三个进程也只能降低冲突概率。\n\n当前OfficialMediaCache使用独占lease。原生预载器确认removeTask完成后，releaseItem释放媒体对象并保存缓存，随后写入.complete标志。OfficialRuntime.nativeItem创建新的媒体对象时，能够根据相同cacheScope、URL和轨道信息取得这份缓存。任务token及起播位置属于预载任务身份；有明确cacheScope时，两者不改变磁盘媒体键。NativeMedia指针仍留在原进程。\n\n本轮先让A准备下一候选B，再调用现有trimPreloads，等待官方REMOVED、缓存STORED及contains成立。复用组把B已完成的独占目录复制到尚未取得媒体lease的目标进程目录，逐文件核对SHA256，再让目标创建自己的媒体对象。两份目录完全分开，测试没有共享正在写入的缓存；复制属于验证手段，生产版应设计有确认和失败回收的独占交接。\n\n## 对照结果\n\n三次冷加载和三次复用均满足：B的目标位置为9000毫秒，播放后超过10000毫秒；A暂停期间位置、图像计数、AudioTrack播放头和实例身份保持，恢复后继续推进800毫秒以上。每个有效进程只创建一次AV1硬解码器。\n\n|样本|B的HTTP请求数|B原生OPEN至准确定位，毫秒|A暂停位置，毫秒|A恢复后位置，毫秒|\n|---|---:|---:|---:|---:|\n|device/1-cold|7|1386|4726|5937|\n|device/2-copied|4|1347|4726|6059|\n|device/3-cold|7|1515|4726|6062|\n|device/4-copied|4|1369|4726|6086|\n|device/5-cold|7|1463|4726|6019|\n|device2/1-copied|4|1384|5086|6454|\n\n|均值|冷加载|复制已完成缓存|\n|---|---:|---:|\n|B原生OPEN至准确定位|1454.67ms|1366.67ms|\n|B读取定位至准确定位|932.00ms|949.33ms|\n|B open命令至prepared回调|431.21ms|353.50ms|\n|B open命令至首ImageReader回调|433.47ms|348.52ms|\n|B的HTTP请求数|7|4|\n\n缓存复用减少了重新取流，但B仍需从5秒关键帧解码到9秒。prepared和最早图像回调发生在准确定位完成之前，属于准备及预览信号。表中耗时不包含进程初始化、源端预载释放或诊断复制，不能直接作为点击到准确出画的耗时。原生阶段使用同一设备logcat时间基准；宿主回调使用System.nanoTime，各自计算，不混合时间域。\n\n三个复用目录分别约0.67–0.94MB，每个都有两份map、两份bin和完成标志；文件及校验见analysis.json。复制与两端哈希核验也有开销，不能用于产品的同步点击路径。目标仍会从0请求两路资源，并从后续缺位范围继续读取；因此复用成功并不意味着彻底离线。服务端写入socket的字节均值为7.32MB和3.91MB，包含重复请求以及客户端可能提前终止的传输，不能当作播放器实际消费或节省的流量。\n\n六次A均保持了原对象和断点。这个结果支持通过保留A减少返回时的重新解码，而B自身首次准确恢复仍有约一秒的预滚成本。真实导航的Surface重接和E460音频时钟门控尚待接入。\n\n## 暂停过渡状态与补测\n\n首批计划六轮，前五轮完成，第六轮在A暂停后被测试脚本提前中止。暂停命令已经返回，83毫秒后的快照显示player.playing=false，而AudioTrack.playState仍为3，位置也仍推进；脚本在等待稳定之前就断言AudioTrack必须暂停。\n\n修正脚本为：在7秒上限内等待播放器和AudioTrack均暂停，再要求位置、图像计数和音频播放头连续600毫秒稳定。只补跑缺少的一次复用组，最终共三冷、三复用有效样本。失败组位于device/6-copied及final-a-events.json，原脚本和失败日志保留；补测位于device2/1-copied。两次执行均恢复普通438和全部设置。该失败记录也要求后续生产驻留协议等待真正暂停，不能把命令答复当作媒体输出已经停止。\n\n## 集成范围与收尾\n\n下一步的调度需要同时处理两种情况：候选所属进程没有另一个需要保留的播放器时，直接接管NativeMedia；发生归属冲突时，等待候选原生释放完成，再独占交接已完成缓存。全局30项候选预算、目标进程已初始化后的缓存登记、账号切换、取消、进程死亡和目录回收需要统一管理。复制实验尚未覆盖这些生产协议，也未测三槽总内存预算。\n\n本轮没有更改播放器源码、音频算法或已交付APK。普通438整包哈希、setting/video全量配置和临时日志属性均恢复，手机在桌面；诊断服务、采集及端口转发已结束。每轮应用独占目录由诊断入口删除，主机两个可重建目录共775944037字节已清理。根分区约120.65GiB、数据盘约149.37GiB可用。源码、原始输入、有效证据、失败记录和交付/回退APK保留，无云盘上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -8669,6 +8679,35 @@
       "ordinary438Restored": true,
       "settingsEqual": true,
       "scope": "Unchanged production Runtime and native assets in diagnostic app entry. Same local4K60 AV1/AAC fixture; isolated caches. Global30 routing/eviction, next-item consumption, physical output and real navigation remain unimplemented or untested."
+    },
+    "cacheHandoff438": {
+      "evidence": "E495",
+      "productChanged": false,
+      "coldTrials": 3,
+      "copiedTrials": 3,
+      "sourcePlayerRetained": true,
+      "nativeIndexRestoresPerCopiedTrial": 2,
+      "means": {
+        "cold": {
+          "BNativeOpenToAccurateMs": 1454.6666940053303,
+          "BNativeReadToAccurateMs": 932.0000012715658,
+          "BOpenToPreparedMs": 431.212552,
+          "BOpenToFirstImageCallbackMs": 433.47126733333334,
+          "BHttpRequests": 7,
+          "BHttpServerBytesWritten": 7318036
+        },
+        "copied": {
+          "BNativeOpenToAccurateMs": 1366.6666348775227,
+          "BNativeReadToAccurateMs": 949.3332703908285,
+          "BOpenToPreparedMs": 353.499548,
+          "BOpenToFirstImageCallbackMs": 348.52199666666667,
+          "BHttpRequests": 4,
+          "BHttpServerBytesWritten": 3911509.3333333335
+        }
+      },
+      "ordinary438Restored": true,
+      "settingsEqual": true,
+      "scope": "Diagnostic copy of released cache; router ownership transfer, real navigation, physical output, and three-slot budget pending."
     }
   }
 }
