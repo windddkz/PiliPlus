@@ -21,6 +21,7 @@ final class OfficialMediaCache {
     private final LongSupplier now;
     private final int capacity;
     private final long ttl;
+    private final long totalBytes;
     private final ToIntFunction<String> priority;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final Map<String, Incoming> incoming = new LinkedHashMap<>();
@@ -70,17 +71,26 @@ final class OfficialMediaCache {
     OfficialMediaCache(File root, ToIntFunction<String> priority) throws IOException {
         this(root, System::currentTimeMillis, MAX_ENTRIES, TTL_MILLIS, priority);
     }
+    OfficialMediaCache(File root, ToIntFunction<String> priority, long totalBytes) throws IOException {
+        this(root, System::currentTimeMillis, MAX_ENTRIES, TTL_MILLIS, priority, totalBytes);
+    }
     OfficialMediaCache(File root, LongSupplier now, int capacity, long ttl) throws IOException {
         this(root, now, capacity, ttl, key -> Integer.MAX_VALUE);
     }
     OfficialMediaCache(File root, LongSupplier now, int capacity, long ttl,
             ToIntFunction<String> priority) throws IOException {
-        if (capacity < 1 || capacity > MAX_ENTRIES || ttl <= 0)
+        this(root, now, capacity, ttl, priority, TOTAL_BYTES);
+    }
+    OfficialMediaCache(File root, LongSupplier now, int capacity, long ttl,
+            ToIntFunction<String> priority, long totalBytes) throws IOException {
+        if (capacity < 1 || capacity > MAX_ENTRIES || ttl <= 0
+                || totalBytes < 1 || totalBytes > TOTAL_BYTES)
             throw new IllegalArgumentException("Invalid media cache budget");
         this.root = root.toPath();
         this.now = now;
         this.capacity = capacity;
         this.ttl = ttl;
+        this.totalBytes = totalBytes;
         this.priority = priority;
         Files.createDirectories(this.root);
         if (!Files.isDirectory(this.root, LinkOption.NOFOLLOW_LINKS))
@@ -109,7 +119,7 @@ final class OfficialMediaCache {
             }
         }
         prune();
-        while (entries.size() > capacity || reservedBytes(null) > TOTAL_BYTES)
+        while (entries.size() > capacity || reservedBytes(null) > totalBytes)
             evictOldest(null);
     }
 
@@ -126,7 +136,7 @@ final class OfficialMediaCache {
         if (entry != null && entry.lease != null)
             return null;
         long reservation = tracks * TRACK_BYTES + 1024 * 1024;
-        long budget = Math.min(TOTAL_BYTES, Math.max(0, usableBytes / 2));
+        long budget = Math.min(totalBytes, Math.max(0, usableBytes / 2));
         if (usableBytes < MIN_FREE_BYTES || budget < reservation)
             return null;
         while (entries.size() + incoming.size() + (entry == null ? 1 : 0) > capacity
@@ -261,7 +271,7 @@ final class OfficialMediaCache {
                 || Files.exists(root.resolve(key), LinkOption.NOFOLLOW_LINKS))
             return null;
         long reservation = tracks * TRACK_BYTES + 1024 * 1024;
-        long budget = Math.min(TOTAL_BYTES, Math.max(0, usableBytes / 2));
+        long budget = Math.min(totalBytes, Math.max(0, usableBytes / 2));
         if (usableBytes < MIN_FREE_BYTES || budget < reservation)
             return null;
         while (entries.size() + incoming.size() >= capacity

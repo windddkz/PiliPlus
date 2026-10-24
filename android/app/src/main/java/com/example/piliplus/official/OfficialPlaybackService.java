@@ -2,11 +2,12 @@ package com.example.piliplus.official;
 
 import android.app.Service;
 import android.content.Intent;
+import android.content.Context;
 import android.os.*;
 import android.view.Surface;
 
 /** Non-exported, bound service; all native calls are serialized off the Binder/UI thread. */
-public final class OfficialPlaybackService extends Service {
+public class OfficialPlaybackService extends Service {
     public static final int COMMAND = 1, EVENT = 2, REPLY = 3, TERMINATE = 4, TERMINATE_IDLE = 5;
     private HandlerThread thread;
     private Handler worker;
@@ -37,8 +38,16 @@ public final class OfficialPlaybackService extends Service {
                 && session == data.getLong("session")) {
             String op = data.getString("op", "");
             // Native release can join an IO callback; unblock it before queuing release.
-            if (op.equals("close") || op.equals("open"))
+            if (op.equals("close") || op.equals("open") || op.equals("park")
+                    || op.equals("releaseMedia"))
                 runtime.cancelResourceRefresh();
+            if (op.equals("cancelResourceRefresh")) {
+                runtime.cancelResourceRefresh();
+                Bundle reply = new Bundle();
+                reply.putBoolean("ok", true);
+                send(REPLY, message.arg1, reply);
+                return true;
+            }
             if (op.equals("resourceUpdate")) {
                 Bundle reply = new Bundle();
                 reply.putBoolean("ok", runtime.resourceUpdate(data));
@@ -59,8 +68,10 @@ public final class OfficialPlaybackService extends Service {
         thread.start();
         worker = new Handler(thread.getLooper());
         runtime = new OfficialRuntime(
-                getApplicationContext(), worker, event -> send(EVENT, 0, event));
+                runtimeContext(), worker, event -> send(EVENT, 0, event), mediaCacheBudget());
     }
+    protected Context runtimeContext() { return getApplicationContext(); }
+    protected long mediaCacheBudget() { return OfficialMediaCache.TOTAL_BYTES; }
     @Override
     public IBinder onBind(Intent intent) {
         return inbox.getBinder();
@@ -102,6 +113,7 @@ public final class OfficialPlaybackService extends Service {
             }
             String preloadState = null;
             String cacheTransfer = null;
+            String cacheTransferState = null;
             Boolean cacheTransferred = null;
             Bundle retention = null;
             Long position = null;
@@ -118,11 +130,15 @@ public final class OfficialPlaybackService extends Service {
                     runtime.enablePreloads(data.getBoolean("enabled"),
                             data.getStringArrayList("candidates"), data.getInt("priorityCount", 6));
                     break;
+                case "preloadPlayback":
+                    runtime.preloadPlayback(data.getBoolean("allowed"), data.getInt("parallelism", 1));
+                    break;
                 case "cacheReserve":
                     cacheTransfer = runtime.reserveCacheTransfer(data);
                     break;
                 case "cacheExport":
-                    cacheTransferred = runtime.exportCacheTransfer(data, data.getString("cacheTransfer"));
+                    cacheTransferState = runtime.exportCacheTransferState(data, data.getString("cacheTransfer"));
+                    cacheTransferred = "transferred".equals(cacheTransferState);
                     break;
                 case "cacheAccept":
                 case "cacheCancel":
@@ -203,6 +219,7 @@ public final class OfficialPlaybackService extends Service {
                 case "volume":
                     runtime.volume(data.getFloat("volume", Float.NaN));
                     break;
+                case "releaseMedia":
                 case "close":
                     runtime.close();
                     runtime.outputWindow(new Bundle());
@@ -215,6 +232,7 @@ public final class OfficialPlaybackService extends Service {
             reply.putBoolean("ok", true);
             reply.putInt("pid", android.os.Process.myPid());
             if (op.equals("cacheReserve")) reply.putString("cacheTransfer", cacheTransfer);
+            if (cacheTransferState != null) reply.putString("cacheTransferState", cacheTransferState);
             if (cacheTransferred != null) reply.putBoolean("cacheTransferred", cacheTransferred);
             if (retention != null) reply.putBundle("retention", retention);
             if (position != null) reply.putLong("position", position);

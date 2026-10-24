@@ -47,6 +47,22 @@
             android:name=".official.OfficialPlaybackService"
             android:exported="false"
             android:process=":official_player" />
+        <service
+            android:name=".official.OfficialPlaybackCoordinator"
+            android:exported="false"
+            android:process=":official_coordinator" />
+        <service
+            android:name=".official.OfficialPlaybackWorker$First"
+            android:exported="false"
+            android:process=":official_player0" />
+        <service
+            android:name=".official.OfficialPlaybackWorker$Second"
+            android:exported="false"
+            android:process=":official_player1" />
+        <service
+            android:name=".official.OfficialPlaybackWorker$Third"
+            android:exported="false"
+            android:process=":official_player2" />
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="false" />

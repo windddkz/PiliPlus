@@ -29,6 +29,7 @@ final class OfficialRuntime {
     private final Context context;
     private final Handler worker;
     private final Events events;
+    private final long cacheBudget;
     private DexClassLoader loader;
     private Object player, item, externalRenderer, externalOutput;
     private Object preloader, foregroundPreloader, awaitingPreloader;
@@ -45,6 +46,8 @@ final class OfficialRuntime {
     private long preloadEpoch, awaitingPreload;
     private boolean preloadsEnabled = true, preloadsPaused, playbackBuffering;
     private long playbackBuffered;
+    private boolean coordinatedPreloads, foregroundAllowsPreloads;
+    private int coordinatedParallelism = 1;
     private int preloadPriorityCount = 6;
     private long preloadPermitUntil;
     private String preloadScope;
@@ -219,9 +222,13 @@ final class OfficialRuntime {
     private OfficialLoudness loudness = OfficialLoudness.resolve("off", null, null);
 
     OfficialRuntime(Context context, Handler worker, Events events) {
+        this(context, worker, events, OfficialMediaCache.TOTAL_BYTES);
+    }
+    OfficialRuntime(Context context, Handler worker, Events events, long cacheBudget) {
         this.context = context;
         this.worker = worker;
         this.events = events;
+        this.cacheBudget = cacheBudget;
     }
     private static String hash(byte[] bytes) throws Exception {
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
@@ -1159,7 +1166,7 @@ final class OfficialRuntime {
         mediaCacheAttempted = true;
         mediaCache = new OfficialMediaCache(
                 new File(context.getCacheDir(), "official-media").getCanonicalFile(),
-                key -> preloadPriority(mediaCandidates.get(key)));
+                key -> preloadPriority(mediaCandidates.get(key)), cacheBudget);
         scheduleMediaCachePrune();
     }
 
@@ -1198,13 +1205,17 @@ final class OfficialRuntime {
     }
 
     boolean exportCacheTransfer(Bundle request, String path) throws Exception {
+        return "transferred".equals(exportCacheTransferState(request, path));
+    }
+
+    String exportCacheTransferState(Bundle request, String path) throws Exception {
         String key = transferKey(request);
         File destination = transferDirectory(path);
         if (mediaCache == null)
-            return false;
+            return "absent";
         OfficialMediaCache.Lease playing = itemCaches.get(item);
         if (playing != null && playing.directory.getName().equals(key))
-            return false;
+            return "absent";
         for (Iterator<Bundle> values = pendingPreloads.values().iterator(); values.hasNext();)
             if (key.equals(preloadKey(values.next(), false)))
                 values.remove();
@@ -1217,12 +1228,12 @@ final class OfficialRuntime {
             }
         }
         if (preloads != null && preloads.discardMatching(media -> key.equals(media.mediaKey)))
-            return false;
+            return "pending";
         if (!mediaCache.exportTo(key, destination))
-            return false;
+            return "absent";
         storedPreloads.values().removeIf(key::equals);
         mediaCandidates.remove(key);
-        return true;
+        return "transferred";
     }
 
     boolean finishCacheTransfer(Bundle request, String path, boolean accept) throws Exception {
@@ -1541,6 +1552,14 @@ final class OfficialRuntime {
         }
         preloadScope = scope;
     }
+    void preloadPlayback(boolean allowed, int parallelism) throws Exception {
+        if (parallelism < 1 || parallelism > PRELOAD_PARALLELISM)
+            throw new IllegalArgumentException("Invalid shared preload concurrency");
+        coordinatedPreloads = true;
+        foregroundAllowsPreloads = allowed;
+        coordinatedParallelism = parallelism;
+        drainPreloads();
+    }
     private boolean mayPreload() {
         android.net.ConnectivityManager network =
                 context.getSystemService(android.net.ConnectivityManager.class);
@@ -1549,7 +1568,8 @@ final class OfficialRuntime {
         return preloadsEnabled && SystemClock.elapsedRealtime() < preloadPermitUntil
                 && capabilities != null
                 && capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
-                && (player == null || (prepared && !playbackBuffering && playbackBuffered >= 5000));
+                && (coordinatedPreloads ? foregroundAllowsPreloads
+                        : player == null || (prepared && !playbackBuffering && playbackBuffered >= 5000));
     }
     private void drainPreloads() throws Exception {
         if (preloads == null || preloads.isBroken())
@@ -1585,7 +1605,8 @@ final class OfficialRuntime {
                     && preloads.discardMatching(media -> mediaKey.equals(media.mediaKey)))
                 return;
             if (preloads.preparing() + preloadProbes.size()
-                    >= (player == null ? PRELOAD_PARALLELISM : 1))
+                    >= (coordinatedPreloads ? coordinatedParallelism
+                            : player == null ? PRELOAD_PARALLELISM : 1))
                 return;
             if (preloads.size() + preloadProbes.size() >= OfficialPreloadCache.MAX_ENTRIES) {
                 preloads.makeRoom(preloadPriority(request.getString("preloadCandidate")));
@@ -2420,6 +2441,8 @@ final class OfficialRuntime {
             Object monitor = invoke(player, "getPlayerMonitor");
             long buffered = (Long) invoke(monitor, "getPacketQueueCacheDurationMs", 1);
             playbackBuffered = buffered;
+            b.putLong("preloadBuffered", buffered);
+            b.putBoolean("preloadBuffering", playbackBuffering);
             drainPreloads();
             long duration = b.getLong("duration"), position = b.getLong("position");
             b.putInt("bufferedPercent",
@@ -2456,6 +2479,7 @@ final class OfficialRuntime {
         cancelInitialOutput();
         if (!firstVideoFrameDelivered) initialOutputReady = false;
         outputSurface = surface;
+        if (parked) return;
         if (awaitingOutput != null && surface != null && surface.isValid()) {
             NativeMedia ready = awaitingOutput;
             awaitingOutput = null;

@@ -1,0 +1,511 @@
+package com.example.piliplus.official;
+
+import android.app.Service;
+import android.content.*;
+import android.os.*;
+import android.view.Surface;
+import android.view.SurfaceControl;
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
+
+/** One frontend, one background preload owner, and bounded independently clocked playback slots. */
+public final class OfficialPlaybackCoordinator extends Service {
+    static final int SLOT_COUNT = 3;
+    private static final Class<?>[] WORKERS = {OfficialPlaybackWorker.First.class,
+            OfficialPlaybackWorker.Second.class, OfficialPlaybackWorker.Third.class};
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Slot[] slots = new Slot[SLOT_COUNT];
+    private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
+    private Messenger client;
+    private IBinder owner;
+    private long session;
+    private Slot active;
+    private Bundle window;
+    private boolean opening, terminating, gateAllowed = true;
+    private int gateParallelism = OfficialRuntime.PRELOAD_PARALLELISM;
+    private String scope;
+    private final IBinder.DeathRecipient ownerDeath = () -> main.post(this::terminate);
+    private final Messenger inbox = new Messenger(new Handler(Looper.getMainLooper(), this::receive));
+
+    private static <T> CompletableFuture<T> failed(String reason) {
+        CompletableFuture<T> future = new CompletableFuture<>();
+        future.completeExceptionally(new IOException(reason));
+        return future;
+    }
+    private static Bundle success() {
+        Bundle result = new Bundle(); result.putBoolean("ok", true); return result;
+    }
+    private static void trace(String value) {
+        if (android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
+            android.util.Log.d("PiliPool", value);
+    }
+    @Override public IBinder onBind(Intent intent) { return inbox.getBinder(); }
+    @Override public void onCreate() { super.onCreate(); main.postDelayed(this::expire, 30000); }
+    private void kill() { android.os.Process.killProcess(android.os.Process.myPid()); }
+    private void terminate() {
+        if (terminating) return;
+        terminating = true; active = null;
+        List<CompletableFuture<Void>> stops = new ArrayList<>();
+        for (Slot slot : slots.clone()) if (slot != null) stops.add(retire(slot));
+        CompletableFuture.allOf(stops.toArray(new CompletableFuture<?>[0])).whenComplete((ignored, error) -> kill());
+    }
+
+    private final class Slot {
+        final int index;
+        final long identity = SystemClock.elapsedRealtimeNanos();
+        final CompletableFuture<Void> ready = new CompletableFuture<>(), gone = new CompletableFuture<>();
+        final Map<Integer, CompletableFuture<Bundle>> pending = new HashMap<>();
+        final Messenger replies = new Messenger(new Handler(Looper.getMainLooper(), this::receive));
+        final IBinder.DeathRecipient death = () -> main.post(this::died);
+        Messenger remote;
+        IBinder binder;
+        int serial, pid;
+        boolean bound, retired, retained;
+        long epoch, touched, exitPosition = -1;
+        Bundle source, checkpoint;
+        CompletableFuture<Bundle> stable;
+        long returnTarget = -1;
+        final ServiceConnection connection = new ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName name, IBinder service) {
+                if (retired) return;
+                binder = service; remote = new Messenger(service);
+                try { service.linkToDeath(death, 0); }
+                catch (RemoteException error) { died(); return; }
+                raw("create", new Bundle()).whenComplete((reply, error) -> {
+                    if (error != null) ready.completeExceptionally(error);
+                    else ready.complete(null);
+                });
+            }
+            @Override public void onServiceDisconnected(ComponentName name) { died(); }
+            @Override public void onBindingDied(ComponentName name) { died(); }
+            @Override public void onNullBinding(ComponentName name) { died(); }
+        };
+        Slot(int index) {
+            this.index = index;
+            bound = bindService(new Intent(OfficialPlaybackCoordinator.this, WORKERS[index]),
+                    connection, Context.BIND_AUTO_CREATE);
+            if (!bound) {
+                ready.completeExceptionally(new IOException("worker_bind_failed"));
+                main.post(() -> retire(this));
+            }
+            main.postDelayed(() -> {
+                if (!ready.isDone() && !retired) {
+                    ready.completeExceptionally(new IOException("worker_bind_timeout"));
+                    retire(this);
+                }
+            }, 12000);
+        }
+        CompletableFuture<Bundle> call(String op, Bundle data) {
+            return ready.thenCompose(ignored -> raw(op, data));
+        }
+        CompletableFuture<Bundle> raw(String op, Bundle data) {
+            if (retired || remote == null) return failed("worker_unavailable");
+            int id = ++serial;
+            CompletableFuture<Bundle> future = new CompletableFuture<>();
+            pending.put(id, future);
+            Bundle copy = new Bundle(data);
+            copy.putString("op", op); copy.putLong("session", identity);
+            Message message = Message.obtain(null, OfficialPlaybackService.COMMAND, id, 0);
+            message.replyTo = replies; message.setData(copy);
+            try { remote.send(message); }
+            catch (RemoteException error) { died(); }
+            main.postDelayed(() -> {
+                if (pending.remove(id) == future) {
+                    future.completeExceptionally(new IOException("worker_timeout_" + op));
+                    if (active == this) terminate(); else retire(this);
+                }
+            }, op.equals("open") || op.equals("warmUp") ? 45000 : 8000);
+            return future;
+        }
+        boolean receive(Message message) {
+            Bundle data = message.getData(); data.setClassLoader(getClassLoader());
+            if (data.getLong("session") != identity || retired) {
+                releaseFrame(data); return true;
+            }
+            if (message.what == OfficialPlaybackService.REPLY) {
+                if (data.getInt("pid") > 0) pid = data.getInt("pid");
+                CompletableFuture<Bundle> future = pending.remove(message.arg1);
+                if (future != null) {
+                    if (data.getBoolean("ok")) future.complete(data);
+                    else future.completeExceptionally(new IOException(data.getString("error", "worker_failed")));
+                } else if (data.getString("screenshot") != null) {
+                    new java.io.File(data.getString("screenshot")).delete();
+                }
+            } else if (message.what == OfficialPlaybackService.EVENT) {
+                event(this, data);
+            }
+            return true;
+        }
+        void died() {
+            if (gone.isDone()) return;
+            boolean activeFailure = !retired && active == this;
+            retired = true; ++epoch; retained = false; source = checkpoint = null;
+            if (slots[index] == this) slots[index] = null;
+            if (bound) { unbindService(connection); bound = false; }
+            // Completion callbacks may synchronously select a replacement slot.
+            IOException error = new IOException("worker_process_died");
+            ready.completeExceptionally(error);
+            for (CompletableFuture<Bundle> future : new ArrayList<>(pending.values()))
+                future.completeExceptionally(error);
+            pending.clear();
+            gone.complete(null);
+            if (activeFailure) terminate();
+        }
+    }
+    private Slot slot(int index) {
+        Slot result = slots[index];
+        if (result == null) slots[index] = result = new Slot(index);
+        return result;
+    }
+    private CompletableFuture<Void> retire(Slot slot) {
+        if (slot.retired) return slot.gone;
+        slot.retired = true; ++slot.epoch; slot.retained = false;
+        trace("RETIRE slot=" + slot.index + " pid=" + slot.pid);
+        if (slot.remote != null) {
+            Message stop = Message.obtain(null, OfficialPlaybackService.TERMINATE);
+            stop.replyTo = slot.replies;
+            try { slot.remote.send(stop); } catch (RemoteException ignored) {}
+        }
+        if (slot.bound) { unbindService(slot.connection); slot.bound = false; }
+        if (slot.binder == null || !slot.binder.isBinderAlive()) slot.died();
+        main.postDelayed(() -> { if (!slot.gone.isDone()) kill(); }, 3000);
+        return slot.gone;
+    }
+    private static void releaseFrame(Bundle data) {
+        Surface frame = data.getParcelable("frameSurface");
+        if (frame != null) frame.release();
+    }
+    private void send(Messenger target, int what, int id, long token, Bundle data) {
+        Bundle copy = new Bundle(data); copy.putLong("session", token);
+        Message message = Message.obtain(null, what, id, 0); message.setData(copy);
+        try { target.send(message); } catch (RemoteException error) { terminate(); }
+    }
+    private void emit(Bundle data) {
+        if (client != null) send(client, OfficialPlaybackService.EVENT, 0, session, data);
+    }
+    private void event(Slot slot, Bundle data) {
+        try {
+            if (slot != active || slot.source == null
+                    || data.getLong("load", -1) != slot.source.getLong("load", -2)) {
+                if (slot.retained && ("error".equals(data.getString("event"))
+                        || "resource_error".equals(data.getString("event")))) retire(slot);
+                return;
+            }
+            String event = data.getString("event");
+            if ("retained_prepared".equals(event) && slot.returnTarget >= 0) {
+                data.putLong("target", slot.returnTarget); slot.returnTarget = -1;
+            }
+            if ("state".equals(event)) {
+                gate(!data.getBoolean("preloadBuffering") && data.getLong("preloadBuffered") >= 5000, 1);
+            } else if ("buffering".equals(event) && data.getBoolean("buffering")) gate(false, 1);
+            emit(data);
+        } finally { releaseFrame(data); }
+    }
+    private boolean receive(Message message) {
+        if (message.what == OfficialPlaybackService.TERMINATE_IDLE) {
+            if (owner == null) terminate(); return true;
+        }
+        if (message.what == OfficialPlaybackService.TERMINATE) {
+            if (owner != null && message.replyTo != null && owner.equals(message.replyTo.getBinder())) terminate();
+            return true;
+        }
+        if (terminating || message.what != OfficialPlaybackService.COMMAND || message.replyTo == null) return true;
+        Bundle data = new Bundle(message.getData()); data.setClassLoader(getClassLoader());
+        Messenger caller = message.replyTo; int id = message.arg1;
+        long token = data.getLong("session"); String op = data.getString("op", "");
+        try {
+            if (owner == null) {
+                if (!op.equals("create") || token <= 0) throw new IOException("create_first");
+                client = caller; owner = caller.getBinder(); session = token; owner.linkToDeath(ownerDeath, 0);
+            } else if (!owner.equals(caller.getBinder()) || session != token) throw new IOException("stale_session");
+        } catch (Exception error) {
+            Bundle reply = new Bundle(); reply.putString("error", "stale_session");
+            send(caller, OfficialPlaybackService.REPLY, id, token, reply); releaseWindow(data); return true;
+        }
+        // A native pause/release may be waiting for a resource reply from the departing page.
+        if ((op.equals("close") || op.equals("open")) && active != null)
+            active.call("cancelResourceRefresh", new Bundle()).exceptionally(error -> null);
+        if (op.equals("resourceUpdate")) {
+            reply(caller, id, token, active == null ? failed("stale_resource_request") : active.call(op, data), false);
+            return true;
+        }
+        tail = tail.handle((ignored, error) -> null).thenCompose(ignored -> {
+            if (owner == null || session != token || !owner.equals(caller.getBinder())) {
+                releaseWindow(data);
+                reply(caller, id, token, failed("stale_session"), false);
+                return CompletableFuture.completedFuture(null);
+            }
+            CompletableFuture<Bundle> operation;
+            try { operation = dispatch(op, data); }
+            catch (Exception error) { operation = failed("invalid_coordinator_command"); }
+            return reply(caller, id, token, operation, op.equals("close"));
+        });
+        return true;
+    }
+    private CompletableFuture<Void> reply(Messenger caller, int id, long token,
+            CompletableFuture<Bundle> future, boolean close) {
+        return future.handle((result, error) -> {
+            Bundle data = result == null ? new Bundle() : new Bundle(result);
+            data.putBoolean("ok", error == null);
+            if (error != null) data.putString("error", "coordinator_command_failed");
+            data.putInt("pid", active != null ? active.pid : slots[0] == null ? 0 : slots[0].pid);
+            send(caller, OfficialPlaybackService.REPLY, id, token, data);
+            if (close && error == null && token == session) {
+                owner.unlinkToDeath(ownerDeath, 0); owner = null; client = null; session = 0;
+            }
+            return null;
+        });
+    }
+    private CompletableFuture<Bundle> dispatch(String op, Bundle data) {
+        switch (op) {
+            case "create": return slot(0).ready.thenApply(ignored -> success());
+            case "warmUp":
+                return slot(0).call(op, data).thenApply(reply -> {
+                    slot(1).call("warmUp", new Bundle()).exceptionally(error -> null); return reply;
+                });
+            case "preload": return syncScope(data).thenCompose(ignored -> preloadOwner().call(op, data));
+            case "preloadControl": return preloadOwner().call(op, data);
+            case "surface": case "resize":
+                if (!rememberWindow(data, op.equals("resize")))
+                    return CompletableFuture.completedFuture(success());
+                return active != null && windowFor(active.source)
+                        ? attach(active, op) : CompletableFuture.completedFuture(success());
+            case "volume": case "speed":
+                return (active == null ? slot(0) : active).call(op, data);
+            case "open": return syncScope(data).thenCompose(ignored -> open(data));
+            case "close":
+                return depart(data.getBoolean("retain"), data.getLong("load", -1), data.getLong("position", -1))
+                        .thenApply(ignored -> { releaseWindow(window); window = null; gate(true, 4); return success(); });
+            default:
+                return active == null ? failed("no_active_media") : active.call(op, data);
+        }
+    }
+    private Slot preloadOwner() {
+        Slot preload = slot(0);
+        Bundle gate = new Bundle(); gate.putBoolean("allowed", gateAllowed && !opening);
+        gate.putInt("parallelism", gateParallelism);
+        preload.call("preloadPlayback", gate).exceptionally(error -> null);
+        return preload;
+    }
+    private void gate(boolean allowed, int parallelism) {
+        if (gateAllowed == allowed && gateParallelism == parallelism) return;
+        gateAllowed = allowed; gateParallelism = parallelism;
+        if (slots[0] != null) preloadOwner();
+    }
+    private CompletableFuture<Void> syncScope(Bundle request) {
+        String incoming = request.getString("preloadScope");
+        if (incoming == null || Objects.equals(incoming, scope)) return CompletableFuture.completedFuture(null);
+        String previous = scope; scope = incoming;
+        if (previous == null) return CompletableFuture.completedFuture(null);
+        List<CompletableFuture<Void>> stops = new ArrayList<>();
+        active = null;
+        for (Slot slot : slots.clone()) if (slot != null) stops.add(retire(slot));
+        return CompletableFuture.allOf(stops.toArray(new CompletableFuture<?>[0]));
+    }
+    private CompletableFuture<Bundle> poll(Slot slot, long epoch, Predicate<Bundle> done, long deadline) {
+        if (slot.retired || slot.epoch != epoch || !slot.retained) return failed("retention_superseded");
+        return slot.call("retainedState", new Bundle()).thenCompose(reply -> {
+            Bundle state = reply.getBundle("retention");
+            if (state == null || !state.getBoolean("parked")) return failed("retention_lost");
+            if (done.test(state)) return CompletableFuture.completedFuture(state);
+            if (SystemClock.elapsedRealtime() >= deadline) return failed("retention_not_settled");
+            CompletableFuture<Bundle> result = new CompletableFuture<>();
+            main.postDelayed(() -> poll(slot, epoch, done, deadline).whenComplete((value, error) -> {
+                if (error == null) result.complete(value); else result.completeExceptionally(error);
+            }), 50);
+            return result;
+        });
+    }
+    private CompletableFuture<Void> release(Slot slot) {
+        ++slot.epoch; slot.retained = false; slot.checkpoint = null; slot.stable = null;
+        return slot.call("releaseMedia", new Bundle()).thenAccept(reply -> slot.source = null);
+    }
+    private CompletableFuture<Void> depart(boolean retain, long load, long position) {
+        Slot departing = active;
+        if (departing == null) return CompletableFuture.completedFuture(null);
+        gate(false, 1);
+        active = null;
+        if (!retain || position < 0 || departing.source == null || departing.source.getLong("load") != load)
+            return release(departing);
+        Bundle data = new Bundle(); data.putLong("load", load);
+        return departing.call("park", data).thenCompose(reply -> {
+            Bundle state = reply.getBundle("retention");
+            if (state == null || !state.getBoolean("accepted")) return release(departing);
+            departing.retained = true; departing.exitPosition = position;
+            departing.touched = SystemClock.elapsedRealtime(); long epoch = ++departing.epoch;
+            trace("PARK slot=" + departing.index + " load=" + load);
+            return poll(departing, epoch, value -> value.getBoolean("silent"), SystemClock.elapsedRealtime()+2000)
+                    .handle((silent, error) -> {
+                        if (error != null) return release(departing);
+                        departing.stable = poll(departing, epoch, value -> value.getBoolean("settled"), SystemClock.elapsedRealtime()+3000);
+                        departing.stable.whenComplete((settled, failure) -> {
+                            if (failure != null || departing.epoch != epoch || !departing.retained) return;
+                            departing.checkpoint = settled;
+                            Bundle event = new Bundle(); event.putString("event", "retained_checkpoint");
+                            event.putLong("originSession", departing.source.getLong("session"));
+                            event.putLong("originLoad", departing.source.getLong("load"));
+                            event.putLong("load", departing.source.getLong("load"));
+                            event.putLong("position", settled.getLong("position"));
+                            event.putString("preloadScope", departing.source.getString("preloadScope"));
+                            event.putString("preloadToken", departing.source.getString("preloadToken")); emit(event);
+                        });
+                        return CompletableFuture.<Void>completedFuture(null);
+                    }).thenCompose(future -> future);
+        });
+    }
+    private boolean sameSource(Slot slot, Bundle request) {
+        if (!slot.retained || slot.retired || slot.source == null || request.getString("cacheScope") == null) return false;
+        for (String key : new String[]{"cacheScope", "preloadScope", "source", "audio"})
+            if (!Objects.equals(request.getString(key), slot.source.getString(key))) return false;
+        return true;
+    }
+    private CompletableFuture<Slot> select(Bundle request) {
+        for (Slot slot : slots) if (slot != null && sameSource(slot, request) && slot.stable != null) {
+            return slot.stable.handle((state, error) -> error == null ? state : null).thenCompose(state -> {
+                long wanted = request.getLong("position", -1);
+                if (state != null && (wanted == state.getLong("position")
+                        || request.getBoolean("resumeFromCheckpoint") && wanted == slot.exitPosition))
+                    return CompletableFuture.completedFuture(slot);
+                return slot.retired ? freeSlot() : release(slot).thenApply(ignored -> slot);
+            });
+        }
+        return freeSlot();
+    }
+    private CompletableFuture<Slot> freeSlot() {
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            Slot slot = slots[i];
+            if (slot == null) { Slot created = slot(i); return created.ready.thenApply(ignored -> created); }
+            if (!slot.retired && slot.source == null) return slot.ready.thenApply(ignored -> slot);
+        }
+        Slot oldest = Arrays.stream(slots).filter(slot -> slot != null && slot != active && !slot.retired)
+                .min(Comparator.comparingLong(slot -> slot.touched)).orElse(null);
+        if (oldest != null) return release(oldest).thenApply(ignored -> oldest);
+        for (Slot slot : slots) if (slot != null && slot.retired)
+            return slot.gone.thenCompose(ignored -> freeSlot());
+        return failed("no_playback_slot");
+    }
+    private CompletableFuture<Void> transfer(Slot target, Bundle request) {
+        Slot source = slots[0];
+        if (target.index == 0 || source == null || source.retired) return CompletableFuture.completedFuture(null);
+        return target.call("cacheReserve", request).thenCompose(reply -> {
+            String directory = reply.getString("cacheTransfer");
+            if (directory == null) return CompletableFuture.completedFuture(null);
+            Bundle move = new Bundle(request); move.putString("cacheTransfer", directory);
+            return export(source, move, SystemClock.elapsedRealtime()+1200).thenCompose(exported ->
+                    target.call(exported ? "cacheAccept" : "cacheCancel", move))
+                    .handle((accepted, error) -> error == null && accepted.getBoolean("cacheTransferred"))
+                    .thenCompose(accepted -> accepted ? CompletableFuture.<Void>completedFuture(null)
+                            : target.call("cacheCancel", move).<Void>handle((ignored, error) -> null));
+        }).exceptionally(error -> null);
+    }
+    private CompletableFuture<Boolean> export(Slot source, Bundle data, long deadline) {
+        return source.call("cacheExport", data).thenCompose(reply -> {
+            if (reply.getBoolean("cacheTransferred")) return CompletableFuture.completedFuture(true);
+            if (!"pending".equals(reply.getString("cacheTransferState"))
+                    || SystemClock.elapsedRealtime() >= deadline) return CompletableFuture.completedFuture(false);
+            CompletableFuture<Boolean> result = new CompletableFuture<>();
+            main.postDelayed(() -> export(source, data, deadline).whenComplete((value, error) -> {
+                if (error == null) result.complete(value); else result.completeExceptionally(error);
+            }), 30); return result;
+        });
+    }
+    private CompletableFuture<Bundle> open(Bundle request) {
+        opening = true; gate(false, 1);
+        CompletableFuture<Bundle> result;
+        if (active != null && request.getBoolean("preserveOutput") && !request.getBoolean("retainPrevious")) {
+            active.source = new Bundle(request);
+            result = active.call("open", request);
+        } else {
+            result = depart(request.getBoolean("retainPrevious"), request.getLong("previousLoad", -1),
+                    request.getLong("previousPosition", -1)).thenCompose(ignored -> select(request)).thenCompose(target -> {
+                boolean restore = target.retained && sameSource(target, request) && target.checkpoint != null;
+                active = target; target.touched = SystemClock.elapsedRealtime();
+                Bundle opening = new Bundle(request);
+                if (restore) {
+                    target.returnTarget = request.getLong("position");
+                    opening.putLong("position", target.checkpoint.getLong("position"));
+                }
+                target.source = new Bundle(request);
+                opening.putBoolean("awaitOutput", !matchingWindow(request));
+                CompletableFuture<Bundle> attached = matchingWindow(request) ? attach(target, "surface")
+                        : CompletableFuture.completedFuture(success());
+                return attached.thenCompose(ignored -> {
+                    if (!restore) return transfer(target, opening).thenCompose(done -> target.call("open", opening));
+                    return target.call("restoreRetained", opening).handle((reply, error) -> reply).thenCompose(reply -> {
+                        Bundle state = reply == null ? null : reply.getBundle("retention");
+                        if (state != null && state.getBoolean("restored")) {
+                            trace("RESTORE slot="+target.index+" load="+request.getLong("load")+" position="+opening.getLong("position"));
+                            target.retained = false; ++target.epoch; return CompletableFuture.completedFuture(reply);
+                        }
+                        target.returnTarget = -1;
+                        return release(target).thenCompose(done -> {
+                            target.source = new Bundle(request);
+                            Bundle fresh = new Bundle(request);
+                            fresh.putBoolean("awaitOutput", !matchingWindow(request));
+                            CompletableFuture<Bundle> windowReady = matchingWindow(request) ? attach(target, "surface")
+                                    : CompletableFuture.completedFuture(success());
+                            return windowReady.thenCompose(attachedAgain -> transfer(target, fresh))
+                                    .thenCompose(moved -> target.call("open", fresh));
+                        });
+                    });
+                });
+            });
+        }
+        return result.whenComplete((reply, error) -> {
+            opening = false;
+            if (error != null) gate(false, 1);
+            if (slots[0] != null) preloadOwner();
+        });
+    }
+    private boolean windowFor(Bundle source) {
+        return source != null && window != null
+                && source.getLong("load", -1) == window.getLong("load", -2);
+    }
+    private boolean matchingWindow(Bundle source) {
+        if (!windowFor(source)) return false;
+        Surface surface = window.getParcelable("surface"); return surface != null && surface.isValid();
+    }
+    private CompletableFuture<Bundle> attach(Slot target, String op) {
+        Bundle data = new Bundle(window);
+        if (op.equals("resize")) data.remove("surface");
+        return target.call(op, data);
+    }
+    private boolean rememberWindow(Bundle data, boolean resize) {
+        if (window != null && data.getInt("surfaceGeneration", -1) < window.getInt("surfaceGeneration", -1)) {
+            releaseWindow(data); return false;
+        }
+        Bundle next = new Bundle(data);
+        if (resize && window != null && window.getLong("load") == data.getLong("load")) {
+            next.putParcelable("surface", window.getParcelable("surface")); window.remove("surface");
+        }
+        releaseWindow(window); window = next;
+        return true;
+    }
+    private static void releaseWindow(Bundle data) {
+        if (data == null) return;
+        Surface surface = data.getParcelable("surface"); if (surface != null) surface.release();
+        SurfaceControl parent = data.getParcelable("parent"); if (parent != null) parent.release();
+    }
+    private void expire() {
+        tail = tail.handle((ignored, error) -> null).thenCompose(ignored -> {
+            List<CompletableFuture<Void>> stops = new ArrayList<>(); long now = SystemClock.elapsedRealtime();
+            for (Slot slot : slots.clone()) if (slot != null && slot != active && slot.retained
+                    && now-slot.touched >= OfficialMediaCache.TTL_MILLIS) stops.add(release(slot));
+            return CompletableFuture.allOf(stops.toArray(new CompletableFuture<?>[0]));
+        });
+        main.postDelayed(this::expire, 30000);
+    }
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level != TRIM_MEMORY_UI_HIDDEN && level >= TRIM_MEMORY_RUNNING_LOW)
+            tail = tail.handle((ignored, error) -> null).thenCompose(ignored -> {
+                List<CompletableFuture<Void>> stops = new ArrayList<>();
+                for (Slot slot : slots.clone()) if (slot != null && slot != active) stops.add(retire(slot));
+                return CompletableFuture.allOf(stops.toArray(new CompletableFuture<?>[0]));
+            });
+    }
+    @Override public boolean onUnbind(Intent intent) { terminate(); return false; }
+    @Override public void onDestroy() { terminate(); super.onDestroy(); }
+}

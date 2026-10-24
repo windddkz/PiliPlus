@@ -218,7 +218,7 @@ public final class OfficialPlayerPlugin
 
     private void bind(long token) {
         connection = connectionFor(token);
-        bound = context.bindService(new Intent(context, OfficialPlaybackService.class), connection,
+        bound = context.bindService(new Intent(context, OfficialPlaybackCoordinator.class), connection,
                 Context.BIND_AUTO_CREATE);
         if (!bound)
             died("bind_failed");
@@ -950,7 +950,7 @@ public final class OfficialPlayerPlugin
         }
         pending.clear();
         if (keepRuntime && remote != null && bound) {
-            // Only an acknowledged full native release may leave an idle runtime alive.
+            // Only acknowledged native silence may leave retained playback and preloads alive.
             ui.postDelayed(retireIdle, OfficialMediaCache.TTL_MILLIS);
         } else
             disconnect();
