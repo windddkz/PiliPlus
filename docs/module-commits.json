@@ -1941,6 +1941,24 @@
         "validation/video_frame_retention_test.py"
       ],
       "validation": "E470"
+    },
+    {
+      "commit": "feaea594be6056009553036fb4913577544b359b",
+      "title": "fix(player): preserve uncropped HDR pixels across window layouts",
+      "source_candidate": 432,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialHdrFrame.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialHdrSurface.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialVideoFrames.java",
+        "lib/plugin/pl_player/widgets/official_video.dart",
+        "lib/plugin/pl_player/widgets/official_view_controller.dart",
+        "validation/hdr_frame_geometry_test.py",
+        "validation/hdr_retained_frame_test.py",
+        "validation/official_video_test.dart",
+        "validation/video_frame_retention_test.py"
+      ],
+      "validation": "E471"
     }
   ]
 }
