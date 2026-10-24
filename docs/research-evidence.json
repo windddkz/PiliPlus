@@ -6991,6 +6991,16 @@
       "public_text_sha256": "d2aa254ed9daaa4d1385a74f610f4c915d5e0bf73a146865fb78a263b418619c",
       "redacted": false,
       "text": "# 保留播放器的会话恢复与输出交接\n\n## 实现范围\n\n代码 d7d3de9 为 OfficialRuntime 增加 park、retainedState、restoreRetained，并由 OfficialPlaybackService 提供内部命令。页面和预载调度尚未调用这些接口，普通 438 的用户路径保持原状。本轮完成的是播放器会话交接这一层，完整的多进程驻留功能仍在开发。\n\n参考依据为 E460 的官方内核实验，以及 E494–E496 的生产运行时、预载和缓存所有权验证。恢复时继续使用原播放器、解码器和 AudioTrack，重新绑定新 load、代际回调和画面窗口。音频处理算法、采样格式和同步时钟实现沿用现有代码。\n\n## 暂停与恢复条件\n\npark 先检查媒体、会话和运行状态。当前支持已准备好的 SDR 外部渲染路径；HDR、直播、仅音频、正在捕图或切换轨道、尚有资源刷新等情况拒绝驻留。有效请求会暂停播放、取消当前资源刷新、停止路由监听、脱离输出窗口，并使之前排队的回调失效。已经驻留的会话不能直接接受 play，需先 restoreRetained。\n\nretainedState 分别报告实际暂停和稳定断点。AudioTrack 必须仍为原对象、状态有效，播放器与音频实际暂停，媒体位置、播放头、时间戳帧数和音频会话连续 600 毫秒保持一致，才确认稳定。这个等待以后应在后台完成；本轮没有把它串入真实页面的进入路径。\n\nrestoreRetained 要求媒体和音轨、账号缓存范围、解码与声音配置相符，目标断点与稳定断点完全相等，并校验当前画质及倍速、音量。成功后使用新 load 和新代际绑定回调，恢复资源刷新与路由监听，通过 retained_prepared 报告准确断点。该事件与重新 seek 的完成事件分开，Dart 消费端尚待接入。\n\n恢复播放沿用原来的媒体时钟、视频输入 PTS 和窗口 swap/glFinish 条件，另外要求同一个 AudioTrack 的有效时间戳帧数严格增加，时间戳晚于恢复命令且没有超前于当前单调时间。窗口迟到时保留暂停，待窗口有效后才启动；返回保持暂停时，实际窗口呈现后再通知画面。恢复条件持续不成立时，按当前已推进位置重开媒体；恢复前音频引用缺失则直接走普通重开路径。\n\n服务回复包含驻留会话的 load，park 单独给出 accepted，避免把仍在驻留的另一个会话误认为本次请求成功。服务分发通过整包编译，Binder 上的驻留调用尚未实测。\n\n## 真机验证\n\n小米 14、Android 16、UID 10309，同包名诊断入口调用新编译的生产 Runtime。两进程各自使用独占目录及原生预载，由当前进程接管媒体；A 暂停并销毁旧 ImageReader 窗口，B 播放并释放，再创建 A 的新窗口并更换 load。素材为既有 14 秒 4K60 AV1/AAC 双声道文件的本地 HTTP DASH，实际解码器 c2.qti.av1.decoder，音频路由为扬声器。14 个官方运行资产与普通 438 逐项一致。\n\n首候选三轮通过，恢复窗口通知分别为 236.72、205.98、214.52 毫秒；之后补充音频对象身份检查、超时覆盖和服务回复字段，最终候选再次完成三轮，并在每轮内追加第二次驻留恢复。\n\n|最终候选场景|恢复命令至窗口通知|通知后一秒图像数|最大图像回调间隔|\n|---|---:|---:|---:|\n|返回立即播放|237.94 ms|59|24.90 ms|\n|返回暂停，随后播放|198.51 ms|60|24.71 ms|\n|窗口迟到，附加后播放|221.62 ms|60|26.36 ms|\n|同一 A 第二次驻留恢复，第一轮|169.82 ms|59|26.19 ms|\n|同一 A 第二次驻留恢复，第二轮|207.63 ms|60|27.55 ms|\n\n三个初次断点均为 4726 毫秒；第二次驻留使用已推进的 6806、6446、6446 毫秒。成功驻留恢复保持原 player、AudioTrack 会话及准确断点，不匹配 load 的驻留请求、错误媒体和错误位置均被拒绝。前两轮第二次恢复仍保持原对象。\n\n第三轮第二次恢复，在测试入口中清空 retainedAudio 引用，模拟无法继续使用保留音频对象。播放器自动重开，重新 seek 的目标 6446 毫秒、实际 6450 毫秒，随后推进到 8980 毫秒。窗口通知耗时 1060.41 毫秒，后一秒 59 张图像、最大回调间隔 21.88 毫秒。这是内部故障注入，真实蓝牙路由变化和系统回收 AudioTrack 尚未在这一新路径实测。\n\n两批共 12 个宿主：11 个进程只创建一次 AV1 解码器，故障注入所在 A 创建第二个；与预期的原实例恢复和失败重建一致。累计 8 次保留恢复、1 次故障重建。全部设置、普通 438 安装哈希、日志属性和空端口状态均已恢复，手机停在桌面。\n\n上述时间从各自的恢复播放或窗口附加命令开始；不包含 A 暂停收敛、B 退出、页面导航或预载调度。ImageReader 回调也不是屏幕物理刷新。与 E493 的整个页面返回耗时不能直接相减，尚无新的真实页面、HDR 或听感同步验收。\n\n## 检查、失败与收尾\n\nOfficialRetainedPlaybackCheck 在启用断言的 JVM 下通过，覆盖暂停稳定、时钟回退、音频会话变化、无效或未来时间戳、帧数推进和超时。两版 Android 完整构建及最终源码检查通过。初次测试宿主的 JSON 辅助函数遗漏受检异常处理，编译在打包前停止；修复后重建，原文件和失败说明保留，手机未安装失败产物。\n\n删除五个明确的主机临时目录，共 3,834,980,941 字节；同步删除对应构建软链接，停止 Gradle daemon。每轮手机独占测试目录已清理。普通 438、437-for438 和 357-for438 三个交付/回退 APK 哈希再次核验，源码、原始素材和有效证据保留。无云盘上传。\n\n后续需要接入页面消费端和有限进程调度，统一全局 30 项预载归属、淘汰、取消和死亡回收。三槽总内存、HDR 驻留、路由/焦点变化与真实多层导航仍待验证；已有进入显示迟呈反例和入口矩阵中的未测项继续保留。\n\n证据：source438.json、owned-identity.json 为最终候选；first-candidate/ 保存首候选身份；device/、device2/ 保存两批真机原始事件；analysis.json、analysis-final.json、decoder-counts.json、fallback-seek.json 为分析；retained-check.log、host-compile-failure.txt、cleanup.json 为检查和收尾。\n"
+    },
+    {
+      "id": "E498",
+      "source_ref": "execution/20261025-retained-page438/RESULTS.md",
+      "source_sha256": "1ad635c73717ee75a5cf9dd0d5a55ec2c016c0b6d6a53b07692908e7be2028d7",
+      "source_bytes": 4726,
+      "title": "驻留播放的页面事件与断点归属",
+      "public_text_sha256": "1ad635c73717ee75a5cf9dd0d5a55ec2c016c0b6d6a53b07692908e7be2028d7",
+      "redacted": false,
+      "text": "# 驻留播放的页面事件与断点归属\n\n## 调用链与修改\n\n代码 b926d57 接通了 Dart 对驻留恢复结果的处理，并补齐发送给原生调度层的导航信息。现有详情页通常共用一个 OfficialPlayer，A/B 换片进入 openSource，退出才调用 dispose；仅修改退出路径会漏掉主要的推荐视频导航场景。当前仍由原 OfficialPlaybackService 执行打开和释放，多进程调度尚未启用。\n\nopenSource 在替换状态前保存原 load、是否符合驻留条件，以及通过原生 position 命令取得的断点；平台消息新增 retainPrevious、previousLoad、previousPosition 和 resumeFromCheckpoint。dispose 在进入释放状态前保存驻留资格，取得最终位置后发送 retain、load 和 position。准备中、定位不确定、播放完成或无法取得可靠位置的源保持普通释放请求。\n\nretained_prepared 表示已有播放器完成会话恢复。Dart 核对当前 session/load、仍在等待的准备请求、原目标位置及有效位置和时长，再同步进度、时长和播放记录。它不制造 seek_complete，也不触发首帧回调，页面仍等真实 first_video_frame 才交接画面。关闭、错误身份、无效数据、已经完成的准备和正在进行的新 seek 均不能被迟到事件覆盖。\n\n## 最终断点与迟到事件\n\n原生暂停后的最终位置可能晚于页面离开时的 position 回执。新的 retained_checkpoint 事件允许为已离开的源回写播放记录，但不能修改当前视频的显示进度。消息的外层 session 属于当前前端；originSession、originLoad、preloadScope 和 preloadToken 必须与已登记的来源完全一致。有效结果只消费一次。\n\n同一视频再次进入时，会移除上一轮登记，避免上一轮的迟到断点覆盖新进度。账号或配置范围失效会清空登记及恢复位置；原生 position 请求发出前、返回后均检查范围，覆盖请求中途切账号的情况。播放完成清除复用标记，继续沿用现有从头播放和历史保存规则。两张小型身份/断点表各最多 30 项，独立于既有原生预载池，不新增媒体缓存槽位。\n\nSurface 和 resize 消息现在带上 frameLoad。新页面窗口可以先于 open 到达，后续服务调度必须据此暂存目标窗口，防止把 B 的窗口先接到 A 的播放器。当前服务仍忽略该新增字段，真实调度与 Surface 转移有待实现。\n\n## 验证结果\n\n在 PiliPlus-fork 的真实 package_config 下运行三个 Flutter 测试文件，最终 128 项全部通过。新增 12 个测试覆盖正常/零位置恢复、错误 session/load/目标/时长、真实首帧屏障、A/B/返回、再次进入后旧断点拒绝、跨前端会话、账号失效及请求途中切换、完成与释放、释放后回调、30 项登记上限。此前 125 项初版结果单独保留，最终结论以 flutter-final.log 为准。\n\nDart 对修改源码和新测试的静态分析无问题。window_event_generation_test.py 提取生产窗口及事件方法，在三个 API 条件下验证新旧窗口归属、迟到/失效 Surface、HDR 捕图引用释放、暂停画面交接和驻留时普通事件抑制；通过。该夹具补上了 E497 新增 parked 字段，原样夹具此前缺少这个字段，不能据此认定旧测试覆盖了新分支。\n\n完整 Java 插件、APK 和 Binder 驻留调度本轮没有重新构建或实测。MethodChannel 测试使用可控平台回复，没有在手机上触发新的页面行为。手机普通 438 整包 SHA256 只读复核一致，未操作界面、安装或改设置，无云盘上传。\n\n## 下一步与收尾\n\n后续服务协调器要覆盖 open 和 close 两条路径：先确认旧播放器已静音，再让新源开始输出；600 毫秒稳定断点观察可在后台继续，随后发送带原始身份的 checkpoint。恢复成功时，将原始请求目标与实际稳定位置分别交给 retained_prepared。账号、媒体和声音配置仍需由 Runtime 再次校验。\n\n预载计划保持一个全局 30 项的原生所有者。空闲时直接接管它的 NativeMedia；该进程保留另一个播放器时，使用 E496 的独占缓存移交给可用播放槽。所有进程的准备并发、空间预算和资源回收要统一控制，不能随进程数量倍增。真实 A/B/C、快速返回、HDR 与资源异常继续沿完整目标验收。\n\n已删除本轮 112,320,152 字节 Flutter 测试缓存及三个构建软链接，根盘约 120.6 GiB、数据盘约 149.3 GiB 可用。源码提交和四文件哈希见 source.json，测试及静态分析日志、原生窗口夹具输出、普通 438 身份和清理结果均保留。\n"
     }
   ],
   "current_preload_validation": {
@@ -8758,6 +8768,18 @@
       "uiRouterIntegrated": false,
       "binderRetentionTested": false,
       "scope": "Owned production Runtime with DASH, recreated ImageReader and new load. Real UI, global30 routing, HDR, route/focus changes and physical output remain pending."
+    },
+    "retainedPage438": {
+      "evidence": "E498",
+      "codeCommit": "b926d57",
+      "flutterTests": 128,
+      "newTests": 12,
+      "analysis": "No issues found",
+      "windowMethodFixturePassed": true,
+      "ordinary438Installed": true,
+      "newAPK": false,
+      "uiRouterIntegrated": false,
+      "scope": "Dart/MethodChannel mocked events and extracted production window methods. Actual Broker/Binder integration and device navigation remain pending."
     }
   }
 }

@@ -2026,6 +2026,19 @@
       ],
       "validation": "E497",
       "uiRouterIntegrated": false
+    },
+    {
+      "commit": "b926d57144a34d7f2e41deac861b8a8ab5646362",
+      "title": "feat(player): handle retained preparation and scoped playback checkpoints",
+      "source_candidate": 438,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "lib/plugin/pl_player/official_player.dart",
+        "validation/official_retained_player_test.dart",
+        "validation/window_event_generation_test.py"
+      ],
+      "validation": "E498",
+      "uiRouterIntegrated": false
     }
   ]
 }
