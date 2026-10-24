@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T20:41:57+08:00",
+  "as_of": "2026-10-24T21:15:14+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6881,6 +6881,16 @@
       "public_text_sha256": "352eb6b941a06fb2a5f28b8621337ff57799cf32ff33777d0cf840fdecbeee9f",
       "redacted": false,
       "text": "# 资源失败重试的画面保留\n\n## 改进与剩余现象\n\n同一小米14、自有503故障及正常播放按钮测试中，原436的恢复黑窗约268毫秒。改为在原生释放前保存画面、重建时保留窗口身份后，恢复黑窗缩短到约18毫秒，即该段录像的两个编码帧。恢复期间原画面保持，随后实际播放继续推进。仍有短暂换窗黑闪，不能认定为完全无缝。\n\n本轮产品提交0e67bb7，两份生产Dart文件共增加9行，复用原留帧、资源刷新及播放器恢复协议；没有修改官方库、音频处理、预载数量或正常页面转场。临时诊断均使用版本号436，普通交付候选为437，二者分别核验。\n\n## 根因与两次对照\n\nE476的旧诊断入口没有传frameKey/windowKey，不能据其画面直接归因生产恢复丢标识。此次先修正测试入口：打开正常详情页，取得该页原播放器的frameKey/windowKey，再通过生产setDataSource装入自生成1080p H.264/AAC轨，并完整传递窗口身份。回环HTTP正常时提供206；播放到约3.5秒后切为503，定位25秒，刷新回调返回无替代资源。最后恢复服务，用真实触控点击播放按钮。\n\n基线确认恢复方法丢失身份：新OfficialPlayer的两个字段均为null。376帧、4张联系表全审，录制PTS11.778052到12.045978为黑色加载窗口，约267.926毫秒。\n\n第一次修改在重试时截图，并传回原窗口身份。身份断言通过，但429帧审阅仍有约297.755毫秒黑窗。启用现有PiliFrames日志后，确认截图请求到达时rendered与窗口代际均正确，PixelCopy却返回3（ERROR_SOURCE_NO_DATA），新窗口没有缓存。沿代码追到OfficialRuntime.failResource先release，再通知resource_error；用户点击时，底层输出缓冲已经释放。Surface合成器还显示旧画面，并不意味着PixelCopy仍能读取它。\n\n最终将捕获前移至OfficialPlayer._refreshSource：确认没有替代资源、原生已准备且为视频时，先调用既有retainVideoFrame，再发送available=false。现有80毫秒超时与失败处理保证捕获不会无限阻塞资源答复；捕获后再次检查源代际和请求身份。PlPlayerController.restoreOfficialPlayer则将旧frameKey/windowKey交给新实例，使新的原生窗口能取得对应图片。删除了第一次候选中时机已晚的截图调用。\n\n换源与退出遵循现有契约：openSource等待在途捕获，因此旧load的资源答复可以先于新open完成；新open之后的旧答复由代际约束。dispose提前置位，捕获结束后的旧请求直接丢弃。成功取流的路径继续使用原资源更新流程。\n\n## 最终故障测试\n\n小米14，7a2fba65，com.example.piliplus.audio.dev/UID10309，普通扬声器条件；诊断入口承载于BV1QU6oB7EKj页面，媒体实际为自生成1080p H.264/AAC，不能将页面身份记作实际网络视频。官方运行资产保持436的14文件哈希集合，正常底层输出为OfficialPlayer。\n\n最终candidate2/native.log记录：\n\n|事件|设备epoch秒|结果|\n|---|---:|---|\n|媒体已播放|1792844942.109|3502ms|\n|刷新无替代资源|1792844942.138|真实503故障|\n|捕获原窗口|1792844942.142|代际和所属窗口匹配|\n|PixelCopy完成|1792844942.146|返回0，图片已保存|\n|资源终止事件|1792844942.615|原生已释放|\n|重试新窗口|1792844948.379|相同key，cached=true|\n|新播放器首帧事件|1792844949.510|当前load/surface匹配|\n|持续播放检查|1792844951.136|3515→5568ms，身份保持|\n\n最终375帧、4张联系表全部审阅。PTS12.002556和12.011133为黑色加载画面，12.020689重新显示保留图像，约18.133毫秒；其余恢复窗口持续显示旧图直至视频推进。该数字是录像内部间隔，物理呈现时间及其他设备表现另行验证。受控503覆盖失败重试，真实过期地址的准备刷新由E485单独证明。\n\n## 自动测试和失败保全\n\n生产恢复方法反例首先确认旧实现丢失窗口身份。新增Flutter用例检查无替代资源时先捕获后释放、捕获期间换源、捕获期间退出；旧实现三个用例均失败。第一次换源断言错误地要求完全无旧答复，查明openSource先等待捕获后，改为断言旧load答复在新open之前，避免围绕测试误解修改产品。最终播放器、音频焦点和界面共105项测试通过，生产恢复夹具及两生产文件静态检查通过。\n\nbaseline、candidate、candidate-trace、candidate2目录保留各自日志、录像、截图与身份。首次候选的视觉失败保留。打开PiliFrames日志后，恢复空属性值时遇到adb shell空参数丢失，随后正确引用空字符串并复核为空，恢复默认日志行为；属性原先是否存在未记录，不能宣称键的存在性逐项相同。该轮普通436已恢复且设置核对一致。\n\n## 安装、回退及范围\n\n普通437的构建、签名、官方运行资产、实际安装和回退校验由本目录对应JSON记录。普通437已同签名覆盖安装，实际安装SHA256为62c193a267cf682be7b03468e74c2807715b7e9ee204e79df5e25a988c542da1，全量设置保持。三轮普通A/B/返回均为官方后端：A为BV1QU6oB7EKj、3840×2160 AV1/AAC44100Hz；暂停断点172079ms开始，三次返回相对前次差4/0/0ms。继续播放推进到176902ms，随后再次暂停。六张关键截图已审阅，视频内容与断点对应；顶部弹幕有差异。普通录像保留，未做本轮全帧审查。\n\n437候选APK位于artifacts/piliplus-retry-window437-20261024/piliplus-retry-window437-arm64.apk。436-for437回退SHA256为e4daf2d200426b28a574893709e8256d4ab9797e2a7c20dd875871fbe32ad2c1；357-for437为61b22149569c613166df87fda817a51c72278110c1ddac67f56631cfaef3df47。两回退只提高Manifest版本号，原内容和签名核验通过，沿用已验证覆盖机制，没有重复安装降级。\n\n清理本轮构建目录、诊断APK、四个缓存软链接和临时VM端点，共3096081180字节；普通437与两份回退整包哈希复核通过。Gradle、录屏、HTTP服务及日志采集结束，端口转发为空，手机回桌面。根分区约120.79GiB、数据盘150.41GiB可用，源码和有效原始日志、录像均保留。\n\n当前改善来自释放前留帧和窗口归属保持。剩余两帧黑闪发生在播放器session变化引起的原生窗口替换阶段：旧窗撤下、新窗挂载和缓存图显示之间仍有间隔。该时序是下一项调查入口，尚未完成系统呈现事务的因果定位。后续应针对这个明确窗口采集，避免重复确认资源刷新和捕获是否可用。其他机型、物理出声与HDR没有新增测试；原目标保持进行中，本轮未上传云盘。\n"
+    },
+    {
+      "id": "E487",
+      "source_ref": "execution/20261024-retry-session437/RESULTS.md",
+      "source_sha256": "676a8aba29ba1a15376e126dae4835edb400e365f74447e8dac1730fce7c7b65",
+      "source_bytes": 6199,
+      "title": "资源重试的原窗口复用",
+      "public_text_sha256": "676a8aba29ba1a15376e126dae4835edb400e365f74447e8dac1730fce7c7b65",
+      "redacted": false,
+      "text": "# 资源重试的原窗口复用\n\n## 结果与改动\n\n438在播放进程仍存活时，用原播放器宿主重新打开失效媒体，保留已有原生窗口。小米14的同一503故障测试中，重试前后session和surface代际保持，load由2变3；340个恢复窗口编码帧已全部审阅，没有再出现437中的两帧黑闪。加载提示仍会显示在保留画面上，媒体准备完成后继续播放。\n\n产品提交2227c49。唯一生产改动位于PlPlayerController.restoreOfficialPlayer：只有processDead为true才执行移除监听、释放宿主及重新创建。资源错误而进程仍存活时，复用既有_createVideoController/openSource路径。437的释放前留帧和窗口身份传递继续保留。官方库、音频算法和预载策略保持。\n\n## 原因与参照\n\nOfficialRuntime.failResource释放的是本次媒体及其解码输出，并未结束OfficialPlaybackService和插件会话。OfficialPlayer.openSource本来就支持同一宿主换源：它生成新的load，重置资源失效、定位及刷新状态，再调用原生open。既有播放器测试也覆盖资源错误后对同一对象重新open。此前恢复方法却无条件dispose/create，改变session，导致Flutter按session更换PlatformViewLink和Android窗口；虽然新窗能读到缓存图片，撤旧建新之间仍会短暂露出黑底。\n\n官方9.14普通资源刷新沿当前视频、清晰度和语言重新解析资源，见execution/20261013-resource-refresh/RESULTS.md。当前项目的同页换源也已经保留输出窗口。此次沿用这两个既有边界：重新建立媒体，继续使用仍存活的宿主。系统回收或绑定死亡后的重建路径保留原释放屏障及恢复次数限制，避免复用已经失效的会话。\n\n## 自动测试\n\n修改前的生产方法夹具明确失败，原因是资源重试替换了仍存活的宿主。候选检查相同对象和窗口身份保留、同一请求只打开一次、断点/音量/速度保持、暂停、并发点击、失败后再试、换源或关闭后的迟到结果，以及进程死亡必须释放重建。首次候选断言将已有恢复与焦点路径的两次幂等play算成一次，修正断言后通过；产品没有修改这部分命令顺序。\n\n恢复夹具运行的是实际生产恢复和串行队列方法，外部播放器与焦点使用桩；它不能单独证明画面连续。另有105项播放器、音频焦点和界面测试全部通过，生产文件静态检查通过，真实画面验证如下。\n\n## 真机故障对照\n\n小米14，serial7a2fba65，自有应用com.example.piliplus.audio.dev/UID10309，profile ARM64。同包名437诊断入口只装载故障素材，恢复由候选生产代码执行。自生成1080p H.264高码率视频及AAC由回环HTTP服务提供；正常206，播放后切为503，定位25秒触发失败。无替代资源时先捕获旧图，再终止媒体；服务恢复206后，通过真实触控点击播放。\n\n|事件|设备epoch秒|观察|\n|---|---:|---|\n|捕获旧图|1792846580.060|session513128310986300，load2，surface3|\n|捕获完成|1792846580.065|PixelCopy=0|\n|资源终止事件|1792846580.528|最后记录位置3115ms|\n|重新准备后的首帧通知|1792846587.482|同session、surface3，新load3|\n|播放状态检查|1792846589.064|后续媒体位置4946ms，身份保持|\n\n日志仅有初始窗口创建，重试阶段没有新窗口记录。录屏PTS9—23秒内实际包含340帧、4张联系表，全部审阅；加载、保留图像和继续播放之间未见整窗黑色画面、非等比拉伸或错页。此结论适用于该故障和所审阅窗口，物理屏幕呈现及其他设备尚未新增测量。\n\n定位请求为3115ms，原生视频准确seek回报3400000μs，音频为3.11464秒。此前E486完整重建的同一素材在3119ms请求时也回报3400000μs；该偏差存在于原对照，不能归为本次复用引入，也不能将故障素材计为精确定位通过。其分片边界包括2.8333和3.4秒，3.4与下一片起点吻合，目前只记录这一对应关系。诊断最早状态采样曾读到0，后续推进到4946ms；定位以原生日志单独报告。\n\n## 交付与收尾\n\n诊断完成后先恢复普通437并验证安装SHA和全部设置一致；日志属性log.tag.PiliFrames的空值及存在性均恢复。普通438由统一构建入口生成，构建退出码0，耗时约159秒；源码2227c49、ARM64 profile、同包名同签名。14个官方运行资产与437/436/435一致。\n\n普通438已覆盖安装到小米14，整包SHA与本地产物相同，全部设置保持。正常页面使用BV1QU6oB7EKj的4K AV1/AAC，暂停后进入BV1yLBQBmE8q并返回，共三轮。实际后端均为OfficialPlayer，返回位置相对前次差2/0/0毫秒，恢复播放后位置继续推进。六张关键截图已审，画面身份和比例正确；普通完整录像保留，本轮未逐帧审阅。\n\n|产物|本地路径|SHA-256|\n|---|---|---|\n|普通438|artifacts/piliplus-retry-session438-20261024/piliplus-retry-session438-arm64.apk|a34c9781bd8e399c374d3da48b6c3b2f17e0ff6d85449ec4ade919c6af626026|\n|437回退，安装版本号438|artifacts/piliplus-rollback437-for438-20261024/piliplus-rollback437-for438-arm64.apk|09964087bc0844f95126d5e42468d6e9c75c415a2b83edfc00236795799ffe0e|\n|357回退，安装版本号438|artifacts/piliplus-rollback357-for438-20261024/piliplus-rollback357-for438-arm64.apk|a71a2119e46aa87e0d5702a9ef82154b290da655f9bd1e5428269a116eec5c14|\n\n两份回退仅调整Manifest版本号，其他条目及签名已校验，沿用既有同签名覆盖机制。测试后视频暂停、手机回桌面，录屏、服务和端口转发均结束。Gradle已停止，清理本轮可重建缓存约2.80GB、私有VM端点，根分区约120.7GiB、数据盘149.6GiB可用，三份交付/回退包重新核对哈希。\n\n一次停止Gradle的命令使用了错误工作目录，未加载专用环境，触发默认缓存下载。下载进程已终止（143），随后通过绝对环境路径成功停止实际守护进程；约386KB的中断下载和锁文件已清理。此为收尾工具失误，构建与安装记录保持独立。此次没有云盘上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -8438,6 +8448,22 @@
       ],
       "settingsEqual": true,
       "scope": "Controlled503; 3 ordinary4K returns, six screenshots. Physical presentation/audio and other devices unmeasured."
+    },
+    "retrySession438": {
+      "evidence": "E487",
+      "productCommit": "2227c49",
+      "sameSessionAndWindow": true,
+      "reviewedFaultFrames": 340,
+      "blackEncodedFramesObserved": 0,
+      "flutterTests": 105,
+      "ordinaryReturnDifferencesMs": [
+        2,
+        0,
+        0
+      ],
+      "settingsEqual": true,
+      "installedVersion": 438,
+      "scope": "One controlled503 fault; ordinary three4K returns/six screenshots; full ordinary video not reviewed; fixture video seek3115→3400ms also present in rebuild control."
     }
   }
 }
