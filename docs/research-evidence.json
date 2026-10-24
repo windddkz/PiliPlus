@@ -6781,6 +6781,16 @@
       "public_text_sha256": "11d7e311a95eebe86511b56ee67b7062db868cbd05695416c9e4cd762c0ec830",
       "redacted": false,
       "text": "# 资源失效后的播放恢复\n\n435 补齐了视频页的一条恢复路径：资源更新失败、底层播放器已经释放后，再次请求播放会重新打开当前资源，并恢复原进度、倍速和音量。小米 14 的受控网络故障已验证到实际点击、重新请求媒体和画面推进。普通候选包已恢复安装，原双向转场目标继续进行。\n\n## 问题与参照\n\n434 的 `OfficialRuntime.failResource` 先释放底层实例，再发送 `resource_error`。Dart 将 `resourceUnavailable` 置为 true，但这类错误并非系统回收进程，`processReclaimed` 为 false。视频页的播放入口只处理后者，随后仍向原对象发送 play；native 在 prepared=false 时只记下播放意图。UI 控制器却可能把状态标成 playing。于是点击操作已经返回，实际没有可播放实例。\n\n已有音频页在 `onPlay` 中处理了 resourceUnavailable。官方 9.14 普通视频的资源更新则沿当前媒体、清晰度和语言重新解析资源；其旧 SDK 监听及新 SDK facade 分支已由 `execution/20261013-resource-refresh/RESULTS.md` 的 Java/smali 核查确认。435 继续使用此前接入的 open/资源更新协议，复用已有实例恢复队列，补齐用户再次播放的入口。\n\n## 改动与边界\n\n`restoreReclaimedPlayer` 更名为 `restoreOfficialPlayer`，同步修改播放入口、错误监听和页面可见性调用者。只有播放请求传入 retryResource 时，才允许终止的资源重新打开；单纯回到前台保留原有进程回收恢复上限。并发恢复共用同一个 Future，进入加载状态后按原释放屏障重建，保留断点、速度、音量及音频焦点意图。\n\n恢复中暂停会阻止开始播放；换源或退出会使旧代任务失效。当前资源恢复失败将错误交回焦点处理，避免虚报播放中；用户可以再次尝试。加入正在进行的自动恢复后，也重新检查资源可用性。源已切换时的迟到错误不作用于新播放器。\n\n产品提交 `149ba9f`。两个生产 Dart 文件共 27 行增加、10 行删除，新增 94 行生产方法夹具；435 冻结源码与提交逐哈希一致。14 个运行库资产与 434 相同，音频算法和预载容量保持。\n\n## 本地与真机验证\n\n旧生产方法在“资源失败后请求播放”的反例中明确失败：没有重新打开后端。新夹具运行实际恢复、串行队列和播放方法，只替换外部后端与焦点边界，覆盖正常播放、断点与设置、同时重试、恢复中暂停、换源、关闭、失败后再试、迟到失败、加入失败恢复，以及自动恢复次数限制。修复后通过。真实文件静态检查无问题；根仓库的播放器及音频焦点测试共 100 项通过。\n\n手机故障测试使用临时诊断入口：普通视频页挂载后，通过生产 `setDataSource` 打开自生成的 30 秒 H.264 视频及 AAC 音频。播放到 3016ms 后，自有回环 HTTP 服务切换为 503，已有响应也停止供给，再请求定位到 25 秒。资源更新回调一次返回无替代资源，native 日志确认 `kCmdRelease`，应用进入 resourceUnavailable；最后有效媒体位置仍为 3016ms。\n\n服务恢复 206 后，测试通过正常触屏点击播放按钮。新的音视频请求出现，播放器仍为 OfficialPlayer，位置从 3236ms 推进到 5287ms；前后截图分别显示自生成素材的约 3.13 秒和 5.47 秒画面。诊断代码没有直接调用恢复或播放方法，也没有使用 VM 修改对象。受控 503 和无替代资源是实验条件，不能外推为真实 CDN 签名过期已经全部验收。\n\n录屏中 9—23 秒范围实际包含 158 帧，两个联系表已审。恢复期间先显示旧图，再进入黑色加载窗口，然后重新出画并连续推进。空黑加载约在录制 PTS 11.15—11.35 秒，约 0.2 秒。本次确认恢复功能有效，无缝错误恢复仍有改进空间。\n\n随后恢复普通 435 包，实际安装 SHA 与产物相同，全量设置与测试前一致。普通包又完成三轮 HDR125 HEVC/AAC A→AV1 B→A：B 均播放，A 均暂停525880ms；去除底部进度条覆盖后，三张稳定视频图像逐像素一致。继续播放后进度和画面推进，再次暂停正常。六张截图已审，普通包整段录像保留，尚未完成本轮全帧审查。\n\n首次完整图像相等断言包含底部 UI，差异仅在视频裁剪坐标 x565—580、y669—674 的进度条区域；失败保留，视频内容比较明确排除这 6 像素高度的覆盖层。\n\n## 构建、回退与收尾\n\n普通包：`artifacts/piliplus-retry435-20261024/piliplus-retry435-arm64.apk`，profile ARM64、同包名同签名，SHA256 `89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868`。构建约185秒。\n\n434-for435 回退 SHA256 `5bd0cbf8485cd106b2d63620af920f79d6d71a0455bc2c73c11aec40cc1195f9`；357-for435 回退 SHA256 `e8b931a25c85fb79605923990f558d50251c0f28a2350a69e98b7e1ea49b60c8`。两包仅调整 Manifest 版本，签名与其余内容核验通过。普通435的14个运行库资产与434完全相同。临时诊断包独立标识，测试后已删除；手机最终运行普通435。\n\n开发中保留了三类工具失败：catchError 回调中的 rethrow 不能编译；改用 Error.throwWithStackTrace 后又遇到导入的同名类型；最终显式使用 void 队列与保留堆栈的 Future.error，通过实际静态检查。诊断入口首次缺少包配置，补齐绝对包路径后通过。回退包初次沿用旧 versionCode 断言，修正检查后签名、版本和内容通过。均未使用失败构建产物安装。\n\n自有 HTTP 服务、Gradle、录屏和日志采集已停止，adb forward/reverse 为空，手机回桌面。删除 build476 缓存、诊断 APK 和四个软链接，共2798173766字节；普通候选与两份回退再验哈希通过。根分区约121.8GiB、数据盘约152.3GiB可用。安装前后私有设置快照已删除，日志中的媒体 URL 已脱敏。没有云盘上传。\n\n## 剩余验收\n\n旧426那次资源更新终止的具体网络原因仍缺完整日志。E464准备阶段真实过期复测的授权/应用UID工具限制继续保留。最终候选与357的同条件各十进十返、完整普通多层录像和其余入口矩阵仍未收齐；物理HDR、其他设备和全部故障恢复连续性尚未验收。\n\n证据入口：`baseline-test.log`、`candidate-test3.log`、`local-validation3.log`、`flutter-tests.log`、`device-fault/`、`http-events.jsonl`、`device435/`、`summary.json`、身份/回退JSON、`source435-committed-verification.json`、`cleanup.json`。测试方案见 PLAN.md。\n"
+    },
+    {
+      "id": "E477",
+      "source_ref": "execution/20261024-performance435/RESULTS.md",
+      "source_sha256": "50ce4f0c7c4d3c0639e8838302b3eb9a799bd08781b60cef9d3b70ff2de8e520",
+      "source_bytes": 5195,
+      "title": "435与357的转场呈现对照",
+      "public_text_sha256": "50ce4f0c7c4d3c0639e8838302b3eb9a799bd08781b60cef9d3b70ff2de8e520",
+      "redacted": false,
+      "text": "# 435 与 357 的转场呈现对照\n\n## 结论与适用范围\n\n435 在本次同入口对照中降低了 Flutter 绘制耗时，返回阶段的根窗口迟呈从 11 次降至 0。进入阶段仍有 23 次根窗口迟呈，系统合成器的丢弃记录由 10 条变成 11 条，因此改善主要体现在绘制成本和返回连续性。三次额外录屏共审查六个转场窗口、873 个录制帧，未见明显比例跳变、错页残留或整块黑屏闪烁；进入时仍能看到封面等待，再过渡到断点视频。\n\n这轮完成了当前候选与 357 各十次进入、十次返回的代表性呈现对照。原目标中的多层导航完整视觉审查、旋转和镜像边界仍需继续完成。产品代码保持 149ba9fa86d7dff7259c8e4d0d6ec0c739ee651a，本轮没有构建或上传 APK。\n\n## 实验条件\n\n设备为小米 14（7a2fba65），使用普通 ARM64 profile 开发包和官方播放后端。入口为 UP 20763118 投稿搜索 gtx980，目标 BV1VPBYBVEhy、CID34986329628。顺序为 435、357，各预热一次后十进十返；357 使用此前验证的同签名、仅提升 Manifest 安装版本的回退包。实验结束恢复普通435，并逐字节验证设备上的APK。\n\n两组各十次实际选中同一媒体文件 34986329628-1-30112.m4s，同一 CDN 主机 upos-sz-estgoss.bilivideo.com；实际视频为 AVC High、1920×1080、30fps、BT.709，音频 AAC、48kHz、双声道。两组各有十次原生首帧通知。该测试用于转场呈现，未测首音和扬声器端同步。\n\n真实触屏进入、系统返回；VM 只读状态并控制时间线采集，不执行页面回调。每个窗口200ms，Flutter生成、绘制、根窗口和显示事件分别统计。Perfetto与应用时钟偏移均为3252709165025ns，435校准离散53ns，357为156ns；解析器未报告trace错误。四次温控快照状态均0。性能采集期间关闭录屏，视觉录屏另行完成。固定先后顺序与单一素材仍是实验限制。\n\n## 呈现数据\n\n| 指标（各十个200ms窗口汇总） | 357进入 | 435进入 | 357返回 | 435返回 |\n|---|---:|---:|---:|---:|\n| Flutter生成帧数 | 147 | 159 | 194 | 240 |\n| 绘制平均耗时/ms | 6.880 | 4.235 | 8.837 | 3.854 |\n| 绘制样本数 | 166 | 188 | 198 | 238 |\n| 根窗口帧数 | 88 | 94 | 129 | 220 |\n| 根窗口迟呈 | 35 | 23 | 11 | 0 |\n| 显示事件帧数 | 156 | 137 | 156 | 212 |\n| 显示迟呈 | 23 | 2 | 0 | 0 |\n| 系统丢弃记录 | 10 | 11 | 4 | 0 |\n\n绘制均值按样本数加权。各层事件存在不同的调度和统计边界，样本数不能互换，也不能按窗口直接换算为手机物理FPS。当前进入仍有迟呈，实际高帧体验需要保留这些反例。\n\n逐条追查全部25条丢弃记录，均归属 /system/bin/surfaceflinger，layer_name为空，display_frame_token为0，jank_severity_type为None。缺少对应应用图层，现有记录只能证明窗口内发生了系统丢弃，无法将那一条增量归因到播放器。明细见 dropped-frame-detail.json，原始记录全部保留。\n\n## 视频衔接与资源释放\n\n另在435上从同一列表真实进入、播放数秒并返回，共三轮。进入时读取到的断点分别551552、562868、573804ms，稍后都推进超过1秒；每轮返回后目标列表仍在。六个窗口分别211、65、226、64、238、69帧，17张接触表已全部审查。卡片保持比例进入，详情骨架和推荐列表渐变出现；封面随后过渡到实际视频。返回时详情侧滑退出，列表位置正确。\n\n这组画面说明正常卡片入口的交接稳定。封面并非断点视频帧，切换内容仍明显，等待感尚在；深链缺少来源卡片、加载失败重开及HDR多层导航具有不同条件，继续采用各自的证据。\n\n性能十轮后11个VideoEntrySnapshot均已释放图像，详情State为0；另三轮录像后3个图像均释放，详情State仍为0。查询没有主动GC，覆盖的是截图所有权和详情实例，整个进程的长期内存行为另有验证范围。\n\n## 工具修正与收尾\n\n首次汇总沿用旧素材30080文件名断言，退出失败。复核两版实际十次取流后，确认均为30112且轨道描述相同，更新夹具期望后汇总通过；失败日志 analysis.log 与确认结果 actual-track-check.json 保留。采集本身成功，无需重录。\n\n四次完整设置快照哈希相同；录像后再次核对仍相同，私有快照已删除。采集使用的timeline flags及PiliPreload日志属性已恢复，无录屏、端口转发或HTTP测试服务；手机已发HOME返回桌面。普通435安装SHA256为89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868，回退357安装/恢复记录可追溯。清除本轮私有设置和VM端点缓存，保留原始trace、录像及有效报告；根分区121.65GiB、数据盘152.27GiB可用。\n\n主要证据：matched-performance.json、actual-track-check.json、actual-track-files.json、dropped-frame-detail.json、perf357/、perf435/及对应-return目录、visual435/events.json、visual435/review/manifest.json和review-status.json、resources435.json、resources-final435.json、settings-integrity.json、cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -6823,12 +6833,12 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E463/E465/E466/E467/E468/E469/E470/E471/E472/E473",
-    "version": 433,
-    "source_commit": "55846737bc3c0834813bcd03c0355889ac5d3a1d",
-    "normal_apk_sha256": "f5d7da2aea17af1e73dc6a1c331aa6d369409c6e85bfc64c3c6f6088ea0ac94d",
-    "status": "433 experimental candidate installed; full goal active; uploaded stable remains420.",
-    "scope": "Scoped nonzero prepare-preview suppression, 10 native host runs and11 assertion-enabled Android checks. Three real HDR returns each submit493480000us once;996 recorded frames reviewed. Manual-pause retained position gap and final paired comparison remain.",
+    "evidence": "E463/E465–E477",
+    "version": 435,
+    "source_commit": "149ba9fa86d7dff7259c8e4d0d6ec0c739ee651a",
+    "normal_apk_sha256": "89b0db7277f136be349ccdb699c85b82745252e1c994b95a4a5b5f3940081868",
+    "status": "435 installed; representative paired test complete; full goal active; uploaded stable remains420.",
+    "scope": "Paused-image handoff and resource retry verified in E475/E476. E477 compares357 and435 ten enter/return each; extra3 rounds873 recorded frames reviewed. Full nested/geometry visual coverage remains.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
@@ -8101,6 +8111,97 @@
         "scope": "Fault retry reopens with ~0.2s loading black; not seamless recovery. Normal three-return recording retained, six screenshots reviewed; full final paired presentation pending."
       },
       "goalComplete": false
+    },
+    "paired_presentation435": {
+      "evidence": "E477",
+      "performance": {
+        "rows": [
+          {
+            "version": 357,
+            "direction": "enter",
+            "generatedFrames": 147,
+            "rasterMeanMs": 6.879716867469879,
+            "rasterSamples": 166,
+            "rootFrames": 88,
+            "rootLate": 35,
+            "displayFrames": 156,
+            "displayLate": 23,
+            "displayDropped": 10,
+            "clockOffsetNs": 3252709165025,
+            "clockSpreadNs": 156,
+            "traceErrors": [],
+            "actualTracks": [
+              "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+              "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+            ],
+            "nativeFirstFrames": 10
+          },
+          {
+            "version": 357,
+            "direction": "return",
+            "generatedFrames": 194,
+            "rasterMeanMs": 8.837272727272728,
+            "rasterSamples": 198,
+            "rootFrames": 129,
+            "rootLate": 11,
+            "displayFrames": 156,
+            "displayLate": 0,
+            "displayDropped": 4,
+            "clockOffsetNs": 3252709165025,
+            "clockSpreadNs": 156,
+            "traceErrors": [],
+            "actualTracks": [
+              "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+              "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+            ],
+            "nativeFirstFrames": 10
+          },
+          {
+            "version": 435,
+            "direction": "enter",
+            "generatedFrames": 159,
+            "rasterMeanMs": 4.234877659574468,
+            "rasterSamples": 188,
+            "rootFrames": 94,
+            "rootLate": 23,
+            "displayFrames": 137,
+            "displayLate": 2,
+            "displayDropped": 11,
+            "clockOffsetNs": 3252709165025,
+            "clockSpreadNs": 53,
+            "traceErrors": [],
+            "actualTracks": [
+              "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+              "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+            ],
+            "nativeFirstFrames": 10
+          },
+          {
+            "version": 435,
+            "direction": "return",
+            "generatedFrames": 240,
+            "rasterMeanMs": 3.853529411764706,
+            "rasterSamples": 238,
+            "rootFrames": 220,
+            "rootLate": 0,
+            "displayFrames": 212,
+            "displayLate": 0,
+            "displayDropped": 0,
+            "clockOffsetNs": 3252709165025,
+            "clockSpreadNs": 53,
+            "traceErrors": [],
+            "actualTracks": [
+              "Audio: mime=audio/mp4a-latm, 48000Hz, stereo, fltp, 0.100889Mbps, start=00:00:00.000",
+              "Video: mime=video/avc, profile=H264/High, 1920x1080, 30fps, 10.3327Mbps, bt709/mpeg, start=00:00:00.000"
+            ],
+            "nativeFirstFrames": 10
+          }
+        ],
+        "scope": "435 then357; ten 200ms enter and return windows each; generated, root and display frames separate; not physical FPS"
+      },
+      "visualFramesReviewed": 873,
+      "visualRounds": 3,
+      "fullGoalComplete": false
     }
   }
 }
