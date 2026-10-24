@@ -1929,6 +1929,18 @@
         "validation/official_player_test.dart"
       ],
       "validation": "E469"
+    },
+    {
+      "commit": "e2dd9bc290ecf82d2f416f47d77990fc4881acbd",
+      "title": "fix(player): retain HDR frames in PQ through a dedicated display layer",
+      "source_candidate": 431,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialHdrFrame.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialVideoFrames.java",
+        "validation/hdr_retained_frame_test.py",
+        "validation/video_frame_retention_test.py"
+      ],
+      "validation": "E470"
     }
   ]
 }

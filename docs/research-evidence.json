@@ -6711,6 +6711,16 @@
       "public_text_sha256": "7c9cbe002b63c1aeaf3f8636bdfc21a07301a5374effa0e92e66d450d1e37ece",
       "redacted": false,
       "text": "# HDR 返回帧差异与换源缓冲显示\n\n## 画面内容与定位时间\n\n429在小米14上完成的三轮4:3返回测试，原生准确定位均报告373.760秒，截图却出现两种画面。将当前同源HDR125 HEVC视频的371.4—375.4秒片段解码，与离开、返回等待、恢复输出的九张截图逐一匹配后，差异收敛到373.760秒与373.800秒两个相邻帧。视频为25fps，两帧相距40毫秒。\n\n| 样本 | 离开前 | 返回留帧 | 恢复输出 |\n|---|---:|---:|---:|\n| ratio-r1 | 373.800 | 373.800 | 373.760 |\n| ratio-r2 | 373.760 | 373.760 | 373.800 |\n| ratio-r3 | 373.800 | 373.800 | 373.800 |\n\n时间单位为秒。匹配先归一化视频区域，排除边缘、水印和中心加载提示，再按绿色通道强度排序计算相关性，以减小HDR到截图色彩转换的影响。最佳候选相关系数为0.9978—0.9992，其他候选最高约0.8145，见source-frame-matches.json。解码输入起始时间为0，输出PTS加输入定位371.4秒得到上表源PTS。该方法用于识别内容帧，色准和物理亮度需单独测量。\n\n九张图说明当前留帧正确保留了离开时的内容；两轮变化发生在真实视频重新接管之后。已有原生日志记录首个释放帧PTS为373760000微秒，但最终截图可能对应下一帧。后续应检查暂停定位后额外排队帧的释放和Surface最终缓冲，重点在解码输出与实际呈现的对应关系。现有证据支持一帧差异，尚不足以确定是哪一步多提交了帧。\n\n## 亮度与裁剪限制\n\n离开前到返回留帧的同内容像素，绿色与蓝色通道拟合增益约0.742和0.745，相关系数约0.998；红色通道还存在非线性差异。该变化与相邻帧差异分别存在。当前OfficialVideoFrames以ARGB_8888承接PixelCopy，实际HDR视频则由独立SurfaceControl输出，截图交接包含颜色表示变化；是否还包含系统亮度合成影响，仍需显示层证据。\n\n429留帧已按离开窗口的几何裁剪，横屏裁剪后再返回竖屏时只能显示当时留下的可见区域。真实输出接管后，新增可见边缘会再次出现。后续方案需要保留源图像及其显示几何，或保留原HDR缓冲。前者需要验证色彩和新窗口适配，后者需要验证解码器释放后的缓冲寿命、跨页面归属及回收。\n\n官方参照见E370和E381：9.14同页切集可以保留原视频图像，Surface图层身份也有持续性证据；跨比例切换的官方样本仍出现旧图拉伸。其Java将reset、replaceCurrentItem和setSurface分开处理，HDR直接使用播放器Surface，外部渲染另行管理窗口。该结构支持媒体与输出窗口分别管理，跨详情页缓存HDR缓冲的适用性仍待验证。\n\n## 换源缓冲显示修复\n\n加载动画读取PlPlayerController.buffered。OfficialPlayer.openSource开始新一代媒体加载时只将state.buffer清零，没有通知buffer流；控制器随后要等准备完成才更新显示，导致等待阶段继续显示上一条视频的缓冲时间。\n\n修复在既有清零位置发送一次buffer事件，沿用已有监听器与load代际检查。新增测试先让旧视频缓冲到24秒，再打开从10秒续播的新视频：准备完成前界面订阅者应收到0，旧load状态被忽略，新load的50%缓冲正常更新为15秒。旧代码在“24秒应变为0”的断言失败；修复后播放器88项检查全部通过，两个文件静态检查通过。产品改动仅一行，不改定位、音频时钟、取流或预载策略。\n\n430已构建并在小米14安装核验。产品提交78ca34d与冻结构建输入逐文件一致；测试文件随后仅按Dart格式化，格式化后的新增回归再次通过。429的HDR明暗、裁剪边缘和相邻帧差异仍是保留问题。\n\n## 采集与工具边界\n\n短片段共保存100帧和逐文件哈希。FFmpeg showinfo记录101次解码，4秒输出限制实际写入100张图，首次后处理因100/101计数断言失败；随后按输出PTS小于4秒筛选，100个PTS与100张图对应。原始失败日志保留，未重复下载。授权媒体URL与未脱敏临时日志已删除。\n\n首次Flutter测试未进入测试体，原因是上轮清理后留下的缓存软链接目标不存在；恢复到数据盘专用缓存后，旧实现的行为反例才有效执行。构建脚本首次因替换目录名错误在编译前停止，修正输出目录后重新开始。工具失败与产品反例分别记录。\n\n## 430 真机增量验证\n\nHDR A为第195集BV1JLpY6DEWU，125档HEVC/AAC；B为BV1QU6oB7EKj普通视频。三轮“暂停A→播放B→返回A”都使用官方后端，B正常播放，A保持暂停。A初次暂停464352毫秒，三次返回464360毫秒，相差8毫秒，位于25fps一帧范围内。\n\n只读VM采样持续34秒，共147条，覆盖三次进入B及前两次返回A。五个新load的未准备阶段共有29条记录，播放器buffer与界面buffered均为0。第三次返回发生在监测结束之后，按截图及最终状态单独核对。三张返回加载截图均显示“加载中...”，原先上一条视频的缓冲时间已消失。六张加载/恢复截图已审，完整录像保存于device430-r2/transitions.mp4，尚未全帧审查。首轮留帧与恢复图像仍有内容变化，三轮仍有HDR亮度交接差异。\n\n首次脚本在暂停前提断言失败，未进入往返测试。实际UI树确认暂停按钮位置正确；补足控制条出现到按钮点击的间隔后，暂停生效，随后三轮正常完成。device430保留失败，device430-r2为有效样本。整个过程中未更改比例、音效或账号设置，安装前后全部设置核对一致。\n\n430 APK为artifacts/piliplus-hdr430-20261024/piliplus-hdr430-arm64.apk，SHA256 9d41710248842dd3b55ea0c8a5563d8af8699352200b997f3db3d3bce1462f4b，包名com.example.piliplus.audio.dev，版本2.1.6-hdr430/code430，既有开发签名，14项官方资产与420逐字节一致。实际安装APK哈希已核验。\n\n同签名420-for430回退SHA256为47984300c507498db9d6a80ff6d104ae82f2c11b0bcbcf64806d4ea139b8d093，357-for430为fa2c91b707db33aff3bc6377c290561f5a8dd0e1560719a7213b42e67a28584f。两包只调整Manifest安装版本，沿用已验证覆盖回退机制。本轮未上传云盘。\n\n停止Gradle后清理两处专用缓存共2507140658字节，移除指向已清理缓存的软链接，保留源码、原始证据、候选包及回退包。根分区约122.1GiB、数据盘约156.1GiB可用。手机回桌面、A暂停464360毫秒，无录屏与端口转发。\n"
+    },
+    {
+      "id": "E470",
+      "source_ref": "execution/20261024-hdr-retention430/RESULTS-PARTIAL.md",
+      "source_sha256": "99f556b60cb18404888383a5b31ab8cf3ef98689e5d8351025bf66553a25ac4c",
+      "source_bytes": 6350,
+      "title": "HDR留帧颜色路径与显示层交接",
+      "public_text_sha256": "99f556b60cb18404888383a5b31ab8cf3ef98689e5d8351025bf66553a25ac4c",
+      "redacted": false,
+      "text": "# HDR 留帧颜色路径与显示层交接\n\n## 实现结果与适用范围\n\n431将HDR返回留帧从8位sRGB图片改为RGBA_F16、BT2020_PQ图像，并使用独立SurfaceControl显示。小米14的三轮HDR A→普通视频B→A中，返回等待图像与离开前对应区域的RGB拟合增益为0.985—0.990，平均绝对差为0.31—0.43个8位灰度值；此前429样本中可见的整体变暗，在本轮三次返回中未再出现。系统显示记录确认留帧层的数据空间为BT2020_PQ。\n\n测试视频A为《凡人修仙传》第195集BV1JLpY6DEWU，125档4K HEVC/AAC；B为BV1QU6oB7EKj，实际官方后端普通视频。A三次返回均保持暂停，位置474000毫秒完全相同。当前结果覆盖该PQ素材及手机的软件截图、系统合成记录，物理HDR亮度、明亮片段和HLG仍需追加验证。\n\n## 原因与参照实现\n\n430及此前版本从HDR解码Surface复制到ARGB_8888，然后作为普通ImageView绘制。实际视频由独立HDR层输出，返回等待阶段却经过8位sRGB图像，两个显示路径的颜色表示不同。E469分别识别了这一明暗变化与相邻帧变化：后者仍存在于431首轮，人物在实际视频接管时从睁眼变为闭眼，属于待处理的内容连续性问题。\n\n官方9.14的HDR分支直接绑定播放器Surface，外部SDR渲染走另一条路径；E370还观察到同页切集保留原图，E381记录了跨比例旧图拉伸的反例。此次沿用“保持HDR显示路径”的参照思路，同时保留项目已验证的会话归属、等比显示及缓存回收规则。\n\n## 独立验证与原始失败\n\n先用现有4K PQ HEVC前缀，在小米14的独立shell宿主运行生产OfficialHdrSurface。解码器释放前PixelCopy成功，释放后返回ERROR_SOURCE_INVALID(3)。这说明释放后再读取该Surface的接口前提已失效；合成器可能持有此前的缓冲，离屏读取失败本身无法判定屏幕是否清空。\n\n第二项验证将复制目标设为RGBA_F16/BT2020_PQ。现有手机接受该格式，复制为硬件Bitmap后，HardwareBuffer格式为22，色彩标记保持PQ；缓冲可提交到显式PQ的SurfaceControl。第三项增加软件Canvas镜像绘制，实际转换和硬件上传也成功。输入文件末端因截取而不完整，FFmpeg可解码到7.62秒，本轮取3.003秒有效帧，完整输入检查日志保留。\n\n这些实验分别位于主目录、color-copy和canvas-copy，原始失败保留。独立宿主没有音频，也没有把测试层显示到屏幕；最终视觉判断来自后续真实APP。\n\n## 产品修改与生命周期\n\nOfficialVideoFrames对实际HDR Surface在API34及以上采用浮点PQ采集，镜像、缩放、偏移继续使用经过校验的实际图层几何。普通视频及较低API沿用既有ARGB路径。当前缓存仍保存离开窗口已经裁剪后的图像，因此跨旋转时的旧裁剪边缘问题仍需进一步修改图像保存方式。\n\n新增OfficialHdrFrame负责把缓存图像按当前窗口等比绘制到PQ画布，黑色区域一并填充，复制为硬件缓冲后提交到视频SurfaceView下的独立图层。真实首帧接管、窗口关闭、缓存淘汰和内存回收时撤除该层；窗口Surface销毁时释放图层，保留图像供新Surface重建。硬件上传或图层创建失败时回到原ImageView呈现方式。\n\n图片缓存上限仍为五张，长边最多640像素；浮点图片每像素8字节，容量比此前8位图片增加。它独立于30项压缩媒体预载池。新增显示层不保留解码器、AudioTrack或另一套媒体时钟，官方14项运行资产与420一致。\n\n## 验证记录\n\n六组本地检查覆盖HDR图层、原图片所有权、窗口事件、几何变换、换片取消及根画面交接。新增HDR测试直接运行生产类，检查API条件、PQ标记、Surface迟到创建、等比布局、销毁重建、清理后的迟到回调、硬件复制失败和重复关闭。首次运行换片测试时缺少Dart环境，未执行测试体；加载项目环境后通过，原工具错误保留。\n\n431安装前后全部设置相同，实际安装APK哈希一致。三次返回的截图区域比较排除了弹幕、中心加载提示和字幕：绿色增益0.986—0.987、蓝色0.990，相关系数0.9983—0.9990。这里测的是软件截图中同一内容的颜色交接，并非整幅画面像素完全一致或物理色准。\n\n对三个返回窗口PTS 5—12、21—28、36—43秒内的全部录制帧进行了检查，共1038帧、11张联系表。范围为视频区域，三次都随B退出显示A并保持到真实输出；所审窗口未见空白黑屏或明显比例拉伸。首轮相邻内容变化保留，进入B的窗口和整页动画帧率另有验收任务。录屏结束后的SurfaceFlinger列表未残留“PiliPlus retained HDR frame”图层。\n\n横屏裁剪后返回竖屏的增量测试完成一轮：请求、原生准确定位和最终报告位置均为474000000微秒，准确定位未超时，比例和全部设置恢复，留帧图层已回收。前、中、后三张截图显示正确A画面及改善后的颜色，同时保留旧窗口裁剪黑边；实际视频接管时边缘仍有变化。该轮完整录像已保存，尚未逐帧审查。HLG、亮部保真、其他API和最终357/候选呈现对照保持待测。\n\n## 构建身份与收尾\n\n产品提交e2dd9bc与431构建冻结的两份生产Java文件逐一匹配。431 APK位于artifacts/piliplus-hdr431-20261024/piliplus-hdr431-arm64.apk，SHA256为24f5a7644c058fa3ed17cec1556aa615970495d768c3575ba7b71850d0dc24f7；包名com.example.piliplus.audio.dev，版本2.1.6-hdr431/code431，开发签名沿用原证书。安装APK与本地产物一致，14项官方资产与420一致。\n\n430-for431回退包SHA256为3bb879027dcfd58929718dc19eaa45861328356b6ad95eb2b314ab4fb1c9ef9a；357-for431为c0c10209c3cfe5ee926e2a7128cda0339a8da4ec2707061bedba835388e3b290。回退包仅调整Manifest安装版本，签名和其余ZIP条目核对通过，沿用已验证覆盖机制。本轮未上传云盘。\n\n停止Gradle后清理build470-apk专用缓存2282575663字节及失效软链接；根分区122.0GiB、数据盘155.4GiB可用。安装设置私有快照已删除，手机回桌面，A暂停474000毫秒，设置、临时属性和端口转发恢复情况见rotation431-cover/cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -6753,22 +6763,22 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E463/E465/E466/E467/E468/E469",
-    "version": 430,
-    "source_commit": "78ca34d",
-    "normal_apk_sha256": "9d41710248842dd3b55ea0c8a5563d8af8699352200b997f3db3d3bce1462f4b",
-    "status": "430 experimental candidate installed; full goal active; uploaded stable remains420.",
-    "scope": "430 resets observed buffer before preparation:88 player tests and3 paused A/B/A returns;29 unprepared snapshots across5 loads show buffer0. HDR content matching confirms adjacent40ms frames; brightness/crop handoff remain.",
+    "evidence": "E463/E465/E466/E467/E468/E469/E470",
+    "version": 431,
+    "source_commit": "e2dd9bc",
+    "normal_apk_sha256": "24f5a7644c058fa3ed17cec1556aa615970495d768c3575ba7b71850d0dc24f7",
+    "status": "431 experimental candidate installed; full goal active; uploaded stable remains420.",
+    "scope": "E470: PQ HDR retained frame uses F16/PQ SurfaceControl; 3 returns at474000ms with1038 recorded frames reviewed; screenshot color gains0.985-0.990. One cover-rotation return preserves progress/settings; old crop edges and adjacent content frame remain.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Investigate HDR native buffer retention/color and presentation-frame identity; resource-error recovery, remaining video review and final357/candidate presentation remain.",
+    "next": "Preserve full HDR source pixels and apply current window geometry; address adjacent presentation frame, resource-error recovery and remaining final357/candidate comparison.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
-    "installed_code_version": 430,
-    "installed_manifest_version_code": 430,
+    "installed_code_version": 431,
+    "installed_manifest_version_code": 431,
     "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK.",
     "search_preview": "E382:390; 514ded4; three native READY/DETACHED playback rounds,19 sheets600 frames reviewed; vertical/horizontal priority updates; three rapid returns and subsequent playback; 7 image snapshots released. Multi-part resume and A/B return stutter remain pending.",
     "multipart_resume": "E383:9b15378; 391 three same-page P1/P2/default-reentry rounds and explicit P1/time passed. History root reentry uses P2 position96350ms and background task182 READY/DETACHED, actual AV1/AAC44.1k speaker. In-process20min history; restart/server history and nested-return stutter remain pending.",
@@ -6786,7 +6796,7 @@
       "scope": "21 automated checks and2-file analysis pass; old pixel check fails. All15 normal sheets688 frames and41 rapid sheets2784 frames reviewed, no early player black exposure, empty black, stretch or stale mask observed. Normal AV1/AAC48k speaker; final rapid AV1/AAC44.1k speaker; official backend.30 snapshots released;11 settings preserved.",
       "restored_apk_sha256": "ecd958870e7db8872795c0ca396c3e96fa7f0b41f40df06a19569d386de321ae"
     },
-    "rollback_apk_sha256": "f81022162298f6c63aeda6367234da65ed26b3509aa7711526ef9758dcb90b06",
+    "rollback_apk_sha256": "c0c10209c3cfe5ee926e2a7128cda0339a8da4ec2707061bedba835388e3b290",
     "cold_part_persistence": "E388:12485df; account-scoped128 rows/20min Hive snapshot; serialized5s/pause/dispose/completion flush; history-paused rows excluded. P2/P1/P2 restart restores126130/36070/171497ms and continues; actual AV1/AAC44.1k speaker. Long-term/server ordering remains unverified.",
     "search_result_entries": "E390:396 history search and favorite search,3 enter/return rounds each;6 OPEN retained/DETACHED handoffs,2092 event-window frames reviewed; resume and result list retained, sampled snapshot images released. Route output policy prediction only.",
     "rapid_visual_review": "E400:398 thirty rapid tap/back pairs and final playback; all41 sheets2745 recorded frames reviewed. No nonuniform stretch,stale whole-page flash,empty black handoff or navigation deadlock observed. Intermediate video IDs not individually read; final BV1gV7Y6sEPB official backend playing.",
@@ -7647,6 +7657,17 @@
       "visualRemaining": "HDR retained brightness changes; first return content differs from actual output",
       "installedAllSettingsEqual": true,
       "testSettingsChanges": "none requested; pause/play and page navigation only"
+    },
+    "hdr_color_retention": {
+      "evidence": "E470",
+      "version": 431,
+      "software_color_gain_range": [
+        0.985,
+        0.99
+      ],
+      "reviewed_return_frames": 1038,
+      "rotation_rounds": 1,
+      "limits": "One Xiaomi14 PQ sample; physical HDR/bright/HLG/API33 untested; old crop edges and adjacent frame remain."
     }
   }
 }
