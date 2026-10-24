@@ -2000,6 +2000,32 @@
         "validation/resource_recovery_test.py"
       ],
       "validation": "E476"
+    },
+    {
+      "commit": "77fcc0e4b24614f3dbe2b7bdbaf350b950f00928",
+      "title": "feat(player): add bounded transfer of released media caches",
+      "source_candidate": 438,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialMediaCache.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackService.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/validation/OfficialMediaTransferCheck.java"
+      ],
+      "validation": "E496",
+      "uiRouterIntegrated": false
+    },
+    {
+      "commit": "d7d3de90c3f12db748285d0c03e631119b43f26e",
+      "title": "feat(player): add retained-session handoff and audio readiness gate",
+      "source_candidate": 438,
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackService.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRetainedPlayback.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/validation/OfficialRetainedPlaybackCheck.java"
+      ],
+      "validation": "E497",
+      "uiRouterIntegrated": false
     }
   ]
 }
