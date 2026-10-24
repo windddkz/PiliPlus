@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T17:59:08+08:00",
+  "as_of": "2026-10-24T18:43:56+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6841,6 +6841,16 @@
       "public_text_sha256": "bcb89204f32d353b2b3a65ec7102a5b22e2b4af2a94ed9fd7b8aba728eb83c94",
       "redacted": false,
       "text": "# 436 快速导航回归与呈现对照\n\n## 结果与范围\n\n小米14上的普通436完成30轮快速进入、返回，随后一次实际播放通过官方后端继续。2149个录制帧的27张联系表均已审阅，未见明显非等比拉伸、错页残留或导航造成的整块空黑。多数快速进入仍处在来源卡片阶段，本轮主要覆盖取消竞争和迟到回调；最后一次实际视频播放单独核验。\n\n436与357又完成同入口各十次进入、十次返回。436的Flutter绘制成本较低，返回根窗口迟呈较少；进入显示迟呈本轮增加，已保留反例并追到相关图层。当前仍有加载等待，完整目标继续推进。\n\n## 版本与快速操作\n\n设备为小米14，serial 7a2fba65，包名com.example.piliplus.audio.dev，ARM64 profile，产品提交ad6e1b8。实际安装SHA256为e23208cad1264a0f897d6a5be0bee28aad7165dd0dc9f3ab3596250189b9d72f，与本地436一致。此轮没有修改产品、构建或上传。\n\n首页四张卡片交替点击，点击后分别等待20、60、120毫秒再发返回，循环30轮。这些是驱动等待参数，实际事件间距还包括adb执行和焦点检查，原始时间在actions.json。最后一次等待播放完成准备，实际BV1smJv6dENi、CID42822140562，OfficialPlayer无回退，视频1080p AV1，音频AAC 44.1kHz双声道，状态读取时正在播放，进度6.897秒。\n\n快速录像全量编码帧已制表审查，来源封面的黑边保持原有内容，列表骨架和加载等待仍可见。最后从封面过渡到实际视频时内容改变，画面比例保持。退出后31张VideoEntrySnapshot均已释放图像，详情State为0；全部设置一致。该检查覆盖页面和图像所有权，长期进程内存另按既有证据评价。\n\n## 暂停镜像录像补审\n\nE481普通视频左右、上下镜像的已采录像现已补审：X为423帧，Y为437帧，共10张联系表。范围从返回前至取消镜像、继续播放及录制结束，全部编码帧保留。暂停内容随空间翻转保持一致，继续播放后画面正常推进，未见明显错片、拉伸或整块空黑。新B进入位于本次返回审查区间之外。\n\n两段录像与E481的原尺寸图像对照、暂停位置和实际后端状态共同验证436修复。原E481报告保留当时的审查状态，完成情况由本报告和review-status.json补充。\n\n## 357与436的呈现比较\n\n入口为UP 20763118的投稿搜索gtx980，目标BV1VPBYBVEhy、CID34986329628。顺序为436、357，各预热一次后采集十进十返。两组实际均使用34986329628-1-30112.m4s，1080p30 AVC High/BT709，AAC 48kHz双声道；各十次native首帧通知。性能采集关闭录屏，使用真实触控与只读状态，时间线开关结束后恢复。\n\n每次取200毫秒窗口，各层独立统计。时钟偏移3252709165234ns、校准离散52ns，trace解析无错误，四次温控状态均为0。固定采样顺序、单一素材和单台设备限制结论范围。\n\n|指标|357进入|436进入|357返回|436返回|\n|---|---:|---:|---:|---:|\n|Flutter生成帧数|147|170|194|239|\n|绘制平均耗时/ms|7.030|3.727|8.791|3.940|\n|绘制样本数|167|197|197|238|\n|根窗口帧数|85|95|127|220|\n|根窗口迟呈|28|19|7|1|\n|显示事件帧数|161|139|160|212|\n|显示迟呈|7|11|0|0|\n|系统丢弃记录|12|4|3|1|\n\n绘制均值按样本数加权。Flutter生成帧、应用根窗口和显示合成事件具有不同的统计对象，物理屏幕帧率尚未由本次数据测量。\n\n436的11次进入显示迟呈集中在第3、4、6轮，分别5、4、2次，全部标记Unknown Jank、on_time_finish=1。按display_frame_token关联图层，其中8个事件涉及本应用SurfaceView，8个涉及应用根窗口，3个涉及Bounds图层，事件间存在重叠；相关图层共11条Buffer Stuffing记录、8条App Deadline Missed记录，另有系统状态栏参与。357的7次仅关联根窗口。该结果把调查范围收窄到图层交接和合成调度，仍不足以确定是哪次事务导致了增量。系统自身的Unknown Jank分类也需要保留其不确定性。\n\n20条丢弃记录均在SurfaceFlinger、图层为空、display_frame_token为0；这些记录无法直接归因播放器。原始明细见performance/late-display-detail.json和dropped-frame-detail.json。已有E477的435结果与本次方向不同，故不能用单批数字判断436导致了稳定回退，也不能声称进入指标全部改善。\n\n## 验收复核与后续工作\n\n|要求|当前证据与处理|\n|---|---|\n|全部入口接线与每个有数据入口三轮|沿用execution/20261021-coverage396/MATRIX.md所列实际版本；共用导航的后续修复由多层、比例、镜像和快速增量覆盖。缺账号数据入口保持未测。|\n|A→B→C逐级返回五轮|E478/435五轮、25状态和全部20窗口已审；436只改暂停镜像及留帧几何，本次快速回归和E481四组方向检查补充其影响范围。|\n|快速进入返回30次|本次436完成30轮和2149帧审查，页面、快照释放通过。|\n|横竖比例、暂停镜像与定位|E479/435三比例旋转、E481/436四组镜像，E475暂停seek；新布局取消迟到截图由436生产类夹具覆盖。|\n|动画禁用、页面返回、系统返回及手势|E401–E404与组件检查保持各自版本范围；436未改变路由开关及返回输入处理。|\n|357与最终候选各十进十返|本次已补齐436，实际选轨一致，生成与呈现分开；进入迟呈增量保留调查。|\n|安装、回退与文档|436实际安装及357-for436同签名回退恢复通过，全设置保持；现有两指南和证据索引同步。|\n\n接下来优先沿已采trace检查进入时视频图层事务与根窗口提交的重叠，避免继续只比较均值。4K返回仍需重建解码状态，既有约一秒留帧等待尚存；双实例方案的共享状态和缓存所有权问题需要先解决。失败重开约0.2秒黑色加载、自然而非受控的CDN过期恢复、缺账号数据入口及其他机型仍保持原验证边界。完整目标暂不标完成。\n\n## 收尾\n\n性能组退出后11张快照图片释放，详情State为0；四份设置快照一致。测试结束恢复普通436并核验实际APK哈希，手机停在桌面，无录屏、forward或reverse，私有设置和VM端点缓存已清。根分区约121.02GiB、数据盘151.33GiB可用；本轮没有构建缓存。保留原始录像、trace和失败证据。\n\n主要证据：review-status.json、review-X.json、review-Y.json、rapid-summary.json、rapid436-thirty-valid/、performance/matched-performance.json、performance/actual-track-files.json、performance/late-display-detail.json、performance/dropped-frame-detail.json、performance/settings-integrity.json、performance/resources436.json、cleanup.json。\n"
+    },
+    {
+      "id": "E483",
+      "source_ref": "execution/20261024-entry-composition436/RESULTS.md",
+      "source_sha256": "4a47fb113f4e97fa562c13773aca7494b99e276b3a115c27ac94578291cb1bef",
+      "source_bytes": 6989,
+      "title": "视频图层迟呈与官方播放状态复用",
+      "public_text_sha256": "4a47fb113f4e97fa562c13773aca7494b99e276b3a115c27ac94578291cb1bef",
+      "redacted": false,
+      "text": "# 视频图层迟呈与官方播放状态复用\n\n## 调查结论\n\nE482中436进入显示迟呈比357多，进一步检查发现，Buffer Stuffing并非436新增现象。相同十个进入窗口内，357有21个带该标记的独立事务token，436为12个。436的少数事务开始得更晚，但多数事务自身耗时仍在预算内。不能把图层排队标记直接归因暂停镜像修复。\n\n新增三轮短trace将应用超时拆成主线程执行、可运行等待和休眠。三条App Deadline Missed记录主要由主线程执行与缓冲等待构成，可运行等待分别0.59、0.62、0.41毫秒。该结果与E450的混合合成竞争解释相符，没有识别出可单独删除、且已证实影响结果的生产调用点。本轮保留436，不以关闭合成同步或改变解码算法试探。\n\n随后重新核查官方9.14播放生命周期。官方存在有效上下文共享接管，也存在按保存参数重建媒体项的恢复分支；新发现的IJKPlayerPoolImpl在对象回池前执行resetForPooling。当前证据尚不能证明普通详情A→B→A必定保留A的解码现场。后续先确认实际分支，再决定是否需要更大的状态保留改造。\n\n## 已有十轮数据的事务关联\n\n沿E450方法复用E482的357/436 trace，以进程、surface_frame_token和图层匹配预期事务，再关联Dart时间线。372条应用图层记录均取得唯一的预期时间组合。兄弟图层可共享同一事务token，统计时分别给出图层条数和去重事务数。\n\n|指标|357|436|\n|---|---:|---:|\n|根窗口迟呈|28|19|\n|实际事务开始时已超过预期事务结束时间|6|9|\n|实际事务持续时间超过预期预算|0|1|\n|根窗口迟呈的前置主线程trace可用|19|8|\n|Buffer Stuffing图层记录|49|34|\n|Buffer Stuffing独立事务token|21|12|\n|上述事务在开始时已超过预期结束时间|3|7|\n|上述事务持续时间超过预期预算|0|1|\n\n这里比较的是应用事务起止，实际屏幕呈现由另一组display事件描述。部分标为Late Present的应用事务结束时间早于自身预期结束时间，原因标签也包含Display HAL或Unknown Jank。因此，脚本沿用的endLatenessMs字段只表示“实际事务结束减预期事务结束”，不能作为物理显示迟到时长。\n\n两份旧trace分别有44、43条traced_chunks_discarded记录，436前四轮主线程区间缺失。FrameTimeline与独立Dart窗口仍可用于原统计；本轮没有把缺失区间解释成线程空闲。明细见late-frames.json和layer-timing.json。\n\n## 三轮调度补采\n\n普通436在同一UP投稿搜索入口完成三次真实进入、返回；目标BV1VPBYBVEhy，实际视频1080p30 AVC High/BT709，音频AAC 48kHz双声道，三次native首帧通知。录屏关闭，Perfetto时长18秒，ftrace缓冲128MiB，加入sched_switch与sched_waking。只读VM采集时间线，结束后恢复flags及全部设置。\n\n三轮共7条根窗口Late Present：3条App Deadline Missed、2条Display HAL、2条Unknown Jank。三条应用超时的区间从预期事务开始至实际事务结束计算：\n\n|事务token|区间/ms|Running/ms|可运行等待/ms|休眠与不可中断等待/ms|\n|---|---:|---:|---:|---:|\n|79099301|27.332|20.862|0.587|5.884|\n|79104264|20.396|13.308|0.619|6.469|\n|79104294|16.474|12.902|0.408|3.163|\n\n每个区间的thread_state覆盖总时长经断言核对，误差小于1微秒。Android主线程记录包含ImageReader取缓冲、eglSwapBuffers和waitForever；对应前置区间也有Flutter raster工作。waitForever墙钟等待可见约1.5—4毫秒，不能全部折算为GPU执行时间。等待CPU调度的时间较小，当前数据不支持通过调整线程优先级解决这些样本。\n\n短trace仍有45条discarded chunk统计，故未宣称整段所有数据无损；7个被分析迟呈区间均有主线程记录，调度时长完整覆盖断言通过。此次用于定位，新增录像视觉验收次数为0，也不替代E482的十轮呈现对照。\n\n## 官方生命周期参照\n\n从已保留官方9.14 APK提取classes8、15、25.dex，记录原始哈希，采用JADX普通输出与fallback指令输出交叉核对关键分支。原APK保持原样，临时DEX完成后删除。\n\n- UnitedDetailStackManager只保存整数栈；这个类本身没有证明它持有播放器或解码器。\n- IJKPlayerPoolImpl有active、idle、resetting三组状态。release先移除活动包装并使其失效，再执行resetForPooling，成功且未超容量时进入idle；满池时也可使旧活动包装失效后重置再用。关键次序在fallback输出L108→L133→L174及acquire对应分支核对。该组件的普通详情调用者和reset的具体释放范围仍待追踪。\n- 既有PlayerCoreServiceV2反编译文件对应ws1.G，已用当前APK classes25的fallback重新确认。共享分支检查上下文引用计数、媒体资源可播放及共享许可，通过后updatePlayParams、attachByShared；条件失败则release并创建新上下文。onStop减少引用计数，仅在计数归零时release。\n- 同一服务的tryToRestoreFromShutDownByOthers在允许恢复的保存状态下进入m()，重建MediaItem并调用setMediaItem。之前保存断点的回调使用getRealCurrentPosition写入startPosition，同时保存画质及起播档位范围。它证明官方也有按断点重建的实现分支，具体页面切换是否走到这里仍需运行或调用链证据。\n\nSinglePlayViewDriver收集播放接口响应并交给驱动，OldWayPlayerContainerService连接控制层与后台恢复判定；这两份初读没有闭合A→B→A的底层所有权链。下一项应沿实际详情播放器容器及shutdown回调调用者继续，区分同内容跨容器共享、不同内容切换、后台回收恢复。池对象复用、媒体数据预载和保留解码状态分开判断。\n\n## 决策与收尾\n\n停止重复进入均值对比。本轮排除了“Buffer Stuffing是436新引入”及“这些样本主要在等CPU”两项推断，未获得支持修改生产代码的单点证据。原目标中的4K返回等待仍存在；先查明官方的实际恢复分支及其和当前实现的差距，再选改造范围。原目标保持active。\n\n436实际安装SHA256仍为e23208cad1264a0f897d6a5be0bee28aad7165dd0dc9f3ab3596250189b9d72f。三轮退出后4张快照图像释放、详情State为0，全部设置一致；手机在桌面，无录屏和端口转发，Perfetto、日志与反编译进程均终止。删除本次临时DEX共27999280字节，根分区120.96GiB、数据盘151.28GiB可用。本轮无构建、无上传。\n\n证据：PLAN.md、late-frames.json、layer-timing.json、schedule436/、late-frames-schedule.json、scheduling-detail.json、official-lifecycle-classes.json、IJKPlayerPoolImpl-raw.java、PlayerCoreService-raw.java、extraction.json、source-hashes.json、cleanup.json。已有参照：execution/20261023-entry-present418/RESULTS.md及execution/20261024-runtime-ownership420/RESULTS.md。\n"
     }
   ],
   "current_preload_validation": {
@@ -6883,7 +6893,7 @@
     "limits": "One phone; controlled loading delay is test-only, no physical HDR/color/audio parity claim."
   },
   "current_transition_validation": {
-    "evidence": "E463/E465–E482",
+    "evidence": "E463/E465–E483",
     "version": 436,
     "source_commit": "ad6e1b8a25a0569a27e846643eadaea39ec2b95c",
     "normal_apk_sha256": "e23208cad1264a0f897d6a5be0bee28aad7165dd0dc9f3ab3596250189b9d72f",
@@ -6894,7 +6904,7 @@
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Trace existing entry SurfaceView/root transactions; retain 4K reconstruction waiting, recovery black interval and data/hardware gaps. No repeated full matrix without new impact.",
+    "next": "Trace actual official detail player container and shutdown callback; discriminate same-media sharing vs different-media restoration before selecting retained-runtime architecture. Entry mean sampling stopped without a proven isolated fix.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
     "installed_code_version": 435,
@@ -8335,6 +8345,23 @@
         ]
       },
       "scope": "One same-track profile/device comparison; entry display-late counterexample retained, linked SurfaceView/root/bounds events; physical FPS unmeasured."
+    },
+    "entryComposition436": {
+      "evidence": "E483",
+      "comparisonVersions": [
+        357,
+        436
+      ],
+      "uniqueBufferStuffingTokens": [
+        21,
+        12
+      ],
+      "newSchedulingRounds": 3,
+      "lateRootFrames": 7,
+      "appDeadlineMissed": 3,
+      "maxRunnableWaitMsForAppMissed": 0.618906,
+      "producerFix": false,
+      "officialLifecycle": "Shared context and reconstruction paths confirmed in current APK fallback; actual detail-return branch and pool callers unconfirmed."
     }
   }
 }
