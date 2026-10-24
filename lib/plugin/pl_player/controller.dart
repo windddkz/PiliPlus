@@ -93,13 +93,17 @@ class PlPlayerController
   Future<void> playForAudioFocus() async {
     final revision = _sourceRevision;
     await _fallback;
-    await restoreReclaimedPlayer();
+    await restoreOfficialPlayer(retryResource: true);
     if (!_currentSource(revision) ||
         !audioFocusAvailable ||
         !(audioSessionHandler?.wantsPlayback(this) ?? true)) {
       return;
     }
-    await _videoPlayerController?.play();
+    final player = _videoPlayerController;
+    if (player is OfficialPlayer && player.resourceUnavailable) {
+      throw PlatformException(code: 'resource_unavailable');
+    }
+    await player?.play();
     if (audioFocusAvailable) playerStatus = .playing;
   }
 
@@ -1282,28 +1286,36 @@ class PlPlayerController
     }).whenComplete(() => _fallback = null);
   }
 
-  Future<void> restoreReclaimedPlayer({bool newForegroundSession = false}) {
+  Future<void> restoreOfficialPlayer({
+    bool newForegroundSession = false,
+    bool retryResource = false,
+  }) {
     if (_officialRecovery != null) return _officialRecovery!;
     // A later visit may recover again; repeated failures within one visit must stop.
     if (newForegroundSession) _officialRecoveryRevision = -1;
     final previous = _videoPlayerController;
     final revision = _sourceRevision;
+    final retry =
+        retryResource &&
+        previous is OfficialPlayer &&
+        previous.resourceUnavailable;
     if (!visible && previous is OfficialPlayer && previous.processReclaimed) {
       _officialRecoveryRevision = -1;
     }
     if (!_currentSource(revision) ||
         previous is! OfficialPlayer ||
-        !previous.processReclaimed ||
-        _officialRecoveryRevision == revision) {
+        (!previous.processReclaimed && !retry) ||
+        (!retry && _officialRecoveryRevision == revision)) {
       return Future.value();
     }
     return _officialRecovery =
-        _enqueuePlayer(() async {
+        _enqueuePlayer<void>(() async {
               if (!_currentSource(revision) ||
                   !identical(previous, _videoPlayerController)) {
                 return;
               }
               _officialRecoveryRevision = revision;
+              dataStatus.value = DataStatus.loading;
               final position = previous.state.position;
               final speed = previous.state.rate;
               final volume = previous.state.volume;
@@ -1331,10 +1343,15 @@ class PlPlayerController
                 await next.play();
               }
             })
-            .catchError((Object error) {
+            .catchError((Object error, StackTrace stack) {
               if (_currentSource(revision)) {
                 dataStatus.value = DataStatus.error;
-                SmartDialog.showToast('恢复播放器失败，请重新打开视频');
+                SmartDialog.showToast(
+                  retry ? '重新取流失败，请重试' : '恢复播放器失败，请重新打开视频',
+                );
+              }
+              if (retry && _currentSource(revision)) {
+                return Future<void>.error(error, stack);
               }
             })
             .whenComplete(() => _officialRecovery = null);
@@ -1586,7 +1603,7 @@ class PlPlayerController
         if (player is OfficialPlayer) {
           if (player.processReclaimed &&
               (!visible || _officialRecoveryRevision != _sourceRevision)) {
-            if (visible) unawaited(restoreReclaimedPlayer());
+            if (visible) unawaited(restoreOfficialPlayer());
             return;
           }
           if (event == 'official:resource_unavailable') {

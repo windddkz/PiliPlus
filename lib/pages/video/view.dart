@@ -248,7 +248,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     ctr.visible = isResume;
     if (isResume) {
       unawaited(
-        ctr.restoreReclaimedPlayer(newForegroundSession: becameVisible),
+        ctr.restoreOfficialPlayer(newForegroundSession: becameVisible),
       );
       if (!ctr.showDanmaku) {
         introController.startTimer();
