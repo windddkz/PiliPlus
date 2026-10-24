@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-24T18:43:56+08:00",
+  "as_of": "2026-10-24T19:12:42+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -6851,6 +6851,16 @@
       "public_text_sha256": "4a47fb113f4e97fa562c13773aca7494b99e276b3a115c27ac94578291cb1bef",
       "redacted": false,
       "text": "# 视频图层迟呈与官方播放状态复用\n\n## 调查结论\n\nE482中436进入显示迟呈比357多，进一步检查发现，Buffer Stuffing并非436新增现象。相同十个进入窗口内，357有21个带该标记的独立事务token，436为12个。436的少数事务开始得更晚，但多数事务自身耗时仍在预算内。不能把图层排队标记直接归因暂停镜像修复。\n\n新增三轮短trace将应用超时拆成主线程执行、可运行等待和休眠。三条App Deadline Missed记录主要由主线程执行与缓冲等待构成，可运行等待分别0.59、0.62、0.41毫秒。该结果与E450的混合合成竞争解释相符，没有识别出可单独删除、且已证实影响结果的生产调用点。本轮保留436，不以关闭合成同步或改变解码算法试探。\n\n随后重新核查官方9.14播放生命周期。官方存在有效上下文共享接管，也存在按保存参数重建媒体项的恢复分支；新发现的IJKPlayerPoolImpl在对象回池前执行resetForPooling。当前证据尚不能证明普通详情A→B→A必定保留A的解码现场。后续先确认实际分支，再决定是否需要更大的状态保留改造。\n\n## 已有十轮数据的事务关联\n\n沿E450方法复用E482的357/436 trace，以进程、surface_frame_token和图层匹配预期事务，再关联Dart时间线。372条应用图层记录均取得唯一的预期时间组合。兄弟图层可共享同一事务token，统计时分别给出图层条数和去重事务数。\n\n|指标|357|436|\n|---|---:|---:|\n|根窗口迟呈|28|19|\n|实际事务开始时已超过预期事务结束时间|6|9|\n|实际事务持续时间超过预期预算|0|1|\n|根窗口迟呈的前置主线程trace可用|19|8|\n|Buffer Stuffing图层记录|49|34|\n|Buffer Stuffing独立事务token|21|12|\n|上述事务在开始时已超过预期结束时间|3|7|\n|上述事务持续时间超过预期预算|0|1|\n\n这里比较的是应用事务起止，实际屏幕呈现由另一组display事件描述。部分标为Late Present的应用事务结束时间早于自身预期结束时间，原因标签也包含Display HAL或Unknown Jank。因此，脚本沿用的endLatenessMs字段只表示“实际事务结束减预期事务结束”，不能作为物理显示迟到时长。\n\n两份旧trace分别有44、43条traced_chunks_discarded记录，436前四轮主线程区间缺失。FrameTimeline与独立Dart窗口仍可用于原统计；本轮没有把缺失区间解释成线程空闲。明细见late-frames.json和layer-timing.json。\n\n## 三轮调度补采\n\n普通436在同一UP投稿搜索入口完成三次真实进入、返回；目标BV1VPBYBVEhy，实际视频1080p30 AVC High/BT709，音频AAC 48kHz双声道，三次native首帧通知。录屏关闭，Perfetto时长18秒，ftrace缓冲128MiB，加入sched_switch与sched_waking。只读VM采集时间线，结束后恢复flags及全部设置。\n\n三轮共7条根窗口Late Present：3条App Deadline Missed、2条Display HAL、2条Unknown Jank。三条应用超时的区间从预期事务开始至实际事务结束计算：\n\n|事务token|区间/ms|Running/ms|可运行等待/ms|休眠与不可中断等待/ms|\n|---|---:|---:|---:|---:|\n|79099301|27.332|20.862|0.587|5.884|\n|79104264|20.396|13.308|0.619|6.469|\n|79104294|16.474|12.902|0.408|3.163|\n\n每个区间的thread_state覆盖总时长经断言核对，误差小于1微秒。Android主线程记录包含ImageReader取缓冲、eglSwapBuffers和waitForever；对应前置区间也有Flutter raster工作。waitForever墙钟等待可见约1.5—4毫秒，不能全部折算为GPU执行时间。等待CPU调度的时间较小，当前数据不支持通过调整线程优先级解决这些样本。\n\n短trace仍有45条discarded chunk统计，故未宣称整段所有数据无损；7个被分析迟呈区间均有主线程记录，调度时长完整覆盖断言通过。此次用于定位，新增录像视觉验收次数为0，也不替代E482的十轮呈现对照。\n\n## 官方生命周期参照\n\n从已保留官方9.14 APK提取classes8、15、25.dex，记录原始哈希，采用JADX普通输出与fallback指令输出交叉核对关键分支。原APK保持原样，临时DEX完成后删除。\n\n- UnitedDetailStackManager只保存整数栈；这个类本身没有证明它持有播放器或解码器。\n- IJKPlayerPoolImpl有active、idle、resetting三组状态。release先移除活动包装并使其失效，再执行resetForPooling，成功且未超容量时进入idle；满池时也可使旧活动包装失效后重置再用。关键次序在fallback输出L108→L133→L174及acquire对应分支核对。该组件的普通详情调用者和reset的具体释放范围仍待追踪。\n- 既有PlayerCoreServiceV2反编译文件对应ws1.G，已用当前APK classes25的fallback重新确认。共享分支检查上下文引用计数、媒体资源可播放及共享许可，通过后updatePlayParams、attachByShared；条件失败则release并创建新上下文。onStop减少引用计数，仅在计数归零时release。\n- 同一服务的tryToRestoreFromShutDownByOthers在允许恢复的保存状态下进入m()，重建MediaItem并调用setMediaItem。之前保存断点的回调使用getRealCurrentPosition写入startPosition，同时保存画质及起播档位范围。它证明官方也有按断点重建的实现分支，具体页面切换是否走到这里仍需运行或调用链证据。\n\nSinglePlayViewDriver收集播放接口响应并交给驱动，OldWayPlayerContainerService连接控制层与后台恢复判定；这两份初读没有闭合A→B→A的底层所有权链。下一项应沿实际详情播放器容器及shutdown回调调用者继续，区分同内容跨容器共享、不同内容切换、后台回收恢复。池对象复用、媒体数据预载和保留解码状态分开判断。\n\n## 决策与收尾\n\n停止重复进入均值对比。本轮排除了“Buffer Stuffing是436新引入”及“这些样本主要在等CPU”两项推断，未获得支持修改生产代码的单点证据。原目标中的4K返回等待仍存在；先查明官方的实际恢复分支及其和当前实现的差距，再选改造范围。原目标保持active。\n\n436实际安装SHA256仍为e23208cad1264a0f897d6a5be0bee28aad7165dd0dc9f3ab3596250189b9d72f。三轮退出后4张快照图像释放、详情State为0，全部设置一致；手机在桌面，无录屏和端口转发，Perfetto、日志与反编译进程均终止。删除本次临时DEX共27999280字节，根分区120.96GiB、数据盘151.28GiB可用。本轮无构建、无上传。\n\n证据：PLAN.md、late-frames.json、layer-timing.json、schedule436/、late-frames-schedule.json、scheduling-detail.json、official-lifecycle-classes.json、IJKPlayerPoolImpl-raw.java、PlayerCoreService-raw.java、extraction.json、source-hashes.json、cleanup.json。已有参照：execution/20261023-entry-present418/RESULTS.md及execution/20261024-runtime-ownership420/RESULTS.md。\n"
+    },
+    {
+      "id": "E484",
+      "source_ref": "execution/20261024-official-return436/RESULTS.md",
+      "source_sha256": "036d66d859ae1df59f8820f0ceefdf400e3809e71471703551da1a185f18503d",
+      "source_bytes": 4474,
+      "title": "官方推荐返回的解码器与画面交接",
+      "public_text_sha256": "036d66d859ae1df59f8820f0ceefdf400e3809e71471703551da1a185f18503d",
+      "redacted": false,
+      "text": "# 官方推荐返回的解码器与画面交接\n\n## 结论与既有证据\n\n小米14上的官方9.14.0在本轮播放中A→推荐B→返回A时，释放A的旧AV1解码器，进入B创建新实例，再返回A创建另一实例。返回阶段录像出现约0.4秒的视频区域黑场，随后恢复A的画面。这个生命周期结论与E398、E425一致；本轮新增的是与同次解码日志配套的画面证据，不能作为新的根因发现。\n\nE425已经覆盖相同A的三次4K返回重建。E483将实际返回分支重新列为未知，遗漏了这份既有动态证据。本轮纠正索引：普通推荐返回的硬解器重建已有充分观察，接下来停止重复验证这一结论。Java共享上下文与IJK对象池的具体调用关系仍有未闭合部分，它们不会推翻已经观察到的解码器释放。\n\n## 样本与采集\n\n官方包tv.danmaku.bili，9.14.0/9140400，UID10335、进程5599；手机7a2fba65。A为BV1QU6oB7EKj的TITAN V评测，B为其实际推荐中的TITAN RTX评测，标题与E425同一素材对应。使用正常界面点击和系统返回，原包未注入。本轮实际两路视频均为1280×720 AV1；AudioTrack存在启动记录，音频源编码及物理输出同步未测。\n\n首次观察时，A已自然播放结束，返回后显示结束画面。这组数据保存在目录根部，排除于正常播放恢复耗时。第二组通过视频链接的t=60重新打开A，录制前截图与日志确认A在片中播放；数据位于playing/。开始时A约80秒，B延续既有观看记录从约290秒播放，返回A仍从约80秒恢复。未修改画质、登录或持久设置，正常播放产生观看历史变化。\n\n脚本在各操作前调用设备date，保存设备epoch及主机调用前后时间。手机时钟比主机约慢0.64秒，因此日志没有直接与主机epoch相减。下表统一使用设备epoch，起点是发送输入前的设备时间标记，包含后续ADB输入分发；标记往返耗时约42、34毫秒，不能解释为真实触屏时间戳。\n\n## 解码器事件\n\n|操作|旧实例|新实例|初始化/ms|配置/ms|首包输入/ms|首份render=1提交/ms|\n|---|---:|---:|---:|---:|---:|---:|\n|进入推荐B|3|4|288|450|538|847|\n|返回A|4|5|184|755|893|906|\n\n进入B时旧实例3于设备epoch1792839610.685进入RELEASING；返回A时实例4于1792839617.889进入RELEASING。新实例分别由c2.qti.av1.decoder创建，日志中的实际宽高均为1280×720。B首个输入PTS为290秒，返回A首个输入及首份提交PTS为80秒。render=1仍标记mIsSurfaceToDisplay=0，只能证明向后续链路提交解码结果。\n\n返回A从新实例创建到configure约570毫秒，这段的内部网络、资源恢复和业务线程分配尚未拆分。此前E452中PiliPlus的4K准确恢复还包含前关键帧追赶、音频启动和窗口交接；素材档位、断点与测量终点不同，本轮906毫秒不能直接与其1105毫秒均值计算性能差距。\n\n## 画面观察\n\nplaying/screen.mp4共957个录制帧。审阅覆盖PTS 0—3秒、7.5—11秒两个完整操作窗口，共420帧、5张联系表。进入和返回均可见横向页面转场，视频区域先撤除旧内容，再显示新内容。返回窗口中，PTS 8.643及8.901秒的原分辨率视频区域均为黑色，9.051秒显示A；联系表中8.643至9.051之间的已编码帧持续黑场，跨度约408毫秒。return-boundary.jpg保留这三个边界截图。\n\n这组画面补充了解码输出与可见交接的区别。录屏PTS用于画面内部先后和间隔，没有与设备epoch建立精确锚点，故不把视频PTS与日志时间拼接成物理首画耗时。准确断点前后源帧匹配和耳机端同步也未纳入本轮。\n\n## 改造决策与收尾\n\n继续保留436的准确断点恢复、30项压缩数据预载池和等待期间留帧。官方本轮也会重建且存在可见等待，现有证据不足以要求大规模引入双运行时；E461记录的音频状态和缓存所有权约束仍有效。返回连续性的后续工作应针对实际交接异常或可定位的额外串行耗时，复用E425、E452与本轮记录，不再重复确认官方是否释放解码器。\n\n本轮产品代码、APK和设置未改，无构建或上传。采集正常结束，设备中转XML和录像已删除，退出官方详情并回桌面；清理核验见cleanup.json。原转场目标继续保留资源自然过期的完整恢复及未具备数据入口等缺口。\n"
     }
   ],
   "current_preload_validation": {
@@ -8362,6 +8372,21 @@
       "maxRunnableWaitMsForAppMissed": 0.618906,
       "producerFix": false,
       "officialLifecycle": "Shared context and reconstruction paths confirmed in current APK fallback; actual detail-return branch and pool callers unconfirmed."
+    },
+    "officialReturn436": {
+      "evidence": "E484",
+      "officialVersion": "9.14.0/9140400",
+      "normalPlayingRounds": 1,
+      "actualVideo": "1280x720 AV1",
+      "decoderInstances": [
+        3,
+        4,
+        5
+      ],
+      "returnMarkToFirstDecodedOutputMs": 905.937,
+      "reviewedFrames": 420,
+      "blackIntervalApproxMs": 408,
+      "scope": "Same-capture codec and visible handoff; lifecycle repeats E398/E425. Different from 4K accurate recovery and physical FPS."
     }
   }
 }
