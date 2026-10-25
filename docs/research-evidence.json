@@ -7361,6 +7361,16 @@
       "public_text_sha256": "8599475648e2080c3d02dd73ff0d58a2ae065f1741590d332c9862e5c83d47ec",
       "redacted": false,
       "text": "# 最终候选的快速导航与多层返回验证\n\n正常候选da757d17（生产315270d，版本号438）在小米14 Android 16完成30次首页卡片点击返回，以及五轮真实推荐A→B→C→B→A。视频身份、播放推进、轨道策略、断点和退出资源检查通过。57张联系表、4928个编码帧位置已审，未见明显比例拉伸或旧页残留；快速展开中有一次110.534毫秒的编码帧间隔，动画连续性仍需系统呈现证据。\n\n## 场景与结果\n\n快速组先从界面树核对四个实际可点击的首页卡片，轮流点击后以20/60/120毫秒额外等待返回，共30次，最后再打开视频验证官方播放。等待值包含之外的ADB执行耗时，不能当作物理触摸时长。退出后31个入口截图均已释放，没有活动详情状态；日志有7次驻留恢复。\n\n嵌套组A为BV1QU6oB7EKj，通过公开深链指定150秒开始；B为BV1yLBQBmE8q，C为BV1ct411W78x，均从当前页面实际推荐卡片进入。五轮共25个状态检查有效，返回B/A保持原轨道策略与进度，允许采样位置最多3秒偏差。A/B为3840×2160 AV1/AAC，C为1920×1080 AV1/AAC；日志有18次驻留恢复。退出后10个入口截图释放，活动详情状态为零。这里检查对象所有权，垃圾回收时机及整个进程泄漏另需长期观测。\n\n## 视觉连续性的证据范围\n\n快速组27表覆盖完整录像2148帧；嵌套组30表覆盖20个进入/返回窗口2780帧。嵌套窗口以设备时钟录像锚点及命令前标记选择，包含窗口前后余量，具体列表见visual-review.json及各组manifest.json。静态封面、加载和淡入仍可见。\n\n快速录像第1551帧PTS20.245633秒至1552帧20.356167秒，间隔110.534毫秒，展开过程缺少中间画面；gap1551-context.png保存相邻上下文。该轮没有同时采集FrameTimeline，现有材料无法区分应用迟呈和录制缺帧。E523曾有151.4毫秒间隔，但两者是否同源未知。下一步用同步系统呈现记录与开/关录屏对照定位，再判断是否需要生产修改。\n\n## 安装身份与收尾\n\nAPK SHA256为da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454，14项官方运行库与普通稳定438一致，构建源码快照与当前文件一致。本轮没有改应用代码。完整状态在analysis.json，设备包装正常结束，普通稳定438、用户设置、日志属性和桌面均已恢复，转发端口及私有快照已清理。\n\n清理navigation534-cleanup共772549265字节，保留交付及回退APK并核对哈希；根分区剩余105.35GiB，数据盘140.48GiB。此次未上传云盘。完整目标继续保留最新候选与357的呈现比较、录制间隔归因、缺数据入口和最终交付判定。\n"
+    },
+    {
+      "id": "E535",
+      "source_ref": "execution/20261026-final-presentation438/RESULTS.md",
+      "source_sha256": "db34136cf8991ee0842789cd7fe89d67d6c001640f4836bd3dca82ce4b400a27",
+      "source_bytes": 6350,
+      "title": "最新候选与357的导航呈现对照",
+      "public_text_sha256": "db34136cf8991ee0842789cd7fe89d67d6c001640f4836bd3dca82ce4b400a27",
+      "redacted": false,
+      "text": "# 最新候选与357的导航呈现对照\n\n正常候选da757d17在小米14上完成十次进入、十次返回，并与357按候选—357—357—候选顺序配对，各组五轮。候选平均绘制成本降低，返回阶段迟呈和显示丢弃减少，卡片展开与视频衔接保持比例。进入时仍有迟呈，返回窗口也出现一次28.831毫秒绘制事件；现有结果支持保留已实现的转场，帧时序波动继续定位。\n\n## 样本与安装身份\n\n候选生产提交315270d，APK SHA256为da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454，沿用此前已核对的14项官方运行资源。357回退APK SHA256为a71a2119e46aa87e0d5702a9ef82154b290da655f9bd1e5428269a116eec5c14。两版实际安装文件均核对哈希，测试期间使用正常APK；临时debuggable包装只用于设置原字节备份与恢复。\n\n每组先进行一次热身，再从UP投稿搜索列表点击同一视频BV1VPBYBVEhy，CID34986329628。全部样本为官方后端、1080p高码率112档AVC、30280 AAC、48kHz双声道扬声器输出，播放持续推进，未发生回退或初始定位超时。两版保持原用户设置，名义路由时长分别200和300毫秒；各组前后系统Thermal Status均为0。\n\n媒体位置随测试前进，跨版本也存在驻留及历史状态差异。四组首个进入/末个播放位置分别为561.816—644.641、669.381—742.641、767.110—840.221、672.050—754.755秒。首页推荐内容和网络请求可变，本次比较对象是导航呈现，首音、解码速度及相同媒体帧的处理成本另需专门实验。\n\n## 绘制与系统呈现\n\n以下每列汇总十个200毫秒窗口，Raster均值按事件数加权。进入窗口从最后指针分发后的首个Flutter Frame开始；返回窗口从导航回调后的首个Frame开始，有一帧左右对齐误差。\n\n| 指标 | 357进入 | 候选进入 | 357返回 | 候选返回 |\n| --- | ---: | ---: | ---: | ---: |\n| Flutter Frame事件数 | 159 | 169 | 188 | 161 |\n| Raster事件数 | 177 | 198 | 191 | 159 |\n| Raster均值/ms | 6.985 | 4.084 | 9.145 | 4.458 |\n| Raster最大值/ms | 19.388 | 17.902 | 16.850 | 8.804 |\n| 根事务数/迟呈数 | 89 / 23 | 108 / 27 | 126 / 9 | 154 / 0 |\n| 显示事件数/迟呈数/丢弃数 | 153 / 5 / 10 | 168 / 2 / 5 | 156 / 0 / 2 | 155 / 0 / 0 |\n\n候选进入根事务迟呈次数更多，总事务数也更多，两组迟呈占比接近。较低的平均绘制耗时没有消除进入阶段的呈现波动。Frame、Raster、应用根事务和显示事件是不同层的记录，显示丢弃也未逐条归因到本应用；应分别解读，不能直接换算为物理屏幕FPS。\n\n为覆盖357的300毫秒动画和候选可能存在的返回截图等待，两版另统一比较800毫秒返回窗口：\n\n| 指标，十轮汇总 | 357 | 候选 |\n| --- | ---: | ---: |\n| Raster事件数 | 323 | 300 |\n| Raster均值/ms | 7.924 | 4.368 |\n| Raster最大值/ms | 16.850 | 28.831 |\n| 根事务数/迟呈数 | 248 / 19 | 305 / 5 |\n| 显示事件数/迟呈数/丢弃数 | 322 / 0 / 2 | 393 / 0 / 0 |\n\n该窗口包含实际动画、可能的动画前等待以及退出后静态阶段。357完整300毫秒窗口另存于baseline-*-full及comparison.json，进入/返回Raster均值为7.190/8.174毫秒。\n\n## 长帧的具体位置\n\n最长28.831毫秒Raster事件位于候选首组第三次返回，距窗口起点276.506毫秒。Dart事件在DrawToSurfaces开始后约23.86毫秒才进入实际Raster，后续Paint约0.44毫秒。同一校准时间段，系统轨迹记录Android渲染线程DrawFrames约27.23毫秒，其中flush commands约25.52毫秒。长耗时应先沿原生合成/绘制提交方向调查；当前没有线程调度和GPU硬件计数，具体阻塞归属仍待验证。\n\nnative日志显示PixelCopy于1792951160.900完成，长帧起点为1792951161.046，截图已早约146毫秒完成；窗口在1792951161.169之后释放。因此这次长帧并非发生在等待该次PixelCopy结果的阶段。原始交叉记录保存在candidate-a-long-return.json、long-return-system.json和long-return-native-context.txt。\n\nE534快速展开的110.534毫秒编码帧间隔尚缺同次系统记录；本轮普通搜索进入返回未覆盖其快速操作条件，两者继续分别保留。\n\n## 录像与功能检查\n\n四组共40个转场窗口、42张联系表、2687个编码帧位置全部审查。候选两组各十表，分别653及663帧；357两组各十一表，分别677及694帧。候选卡片按比例展开，保持封面后淡入断点画面，返回时视频随详情页滑出；选定窗口未见明显拉伸、整块黑屏闪烁或旧页残留。静态封面等待仍存在。357进入有黑底加载，部分返回也出现黑底及淡出。\n\n录像采用600×1336、3Mbps，画内时钟锚点依次为01:58:18.473、02:01:52.020、02:05:24.644、02:08:58.733（东八区2026-10-26）。所有锚点为帧2，PTS分别2.837689、3.016311、2.947878、2.909889秒。进入审查窗口延伸至对应版本首帧通知之后至少300毫秒，两版通知语义不同，仅用来覆盖交接过程。各manifest及visual-review.json记录范围与哈希。\n\n每轮身份、播放推进、动画配置与退出资源检查通过。详情State允许等待GC，但已卸载且不再显示；候选入口截图均释放。系统轨迹持续写文件，四组均正常收尾，测量窗口包含所需Flutter、根事务和显示记录，未见缓冲覆盖或错误统计。全局traced_chunks_discarded计数仍单列，采集完整性结论限于核验后的窗口。\n\n## 收尾与后续\n\n设备包装18353、本地分析9371、全部解码及清理任务已终态。普通稳定438、设置原字节、系统动画设置、日志属性和桌面已恢复，无活动自有播放器、录屏或端口转发。两个navigation535临时目录共1031474324字节已清理，根分区剩余106.25GiB，数据盘140.44GiB；交付、研究和回退APK哈希保持。本轮无生产修改、无云盘上传。\n\n最新版的快速30轮、多层五轮及与357各十进十返证据已补齐。下一步集中调查快速操作的录制间隔和原生合成等待，再作最终候选交付判定；缺数据入口及其他设备仍按覆盖矩阵标记未测。历史E525继续说明10018065版本，本轮E535对应da757d17，两轮数据分别保留。\n"
     }
   ],
   "current_preload_validation": {
@@ -7407,7 +7417,7 @@
     "version": 438,
     "source_commit": "2227c49",
     "normal_apk_sha256": "a34c9781bd8e399c374d3da48b6c3b2f17e0ff6d85449ec4ade919c6af626026",
-    "status": "Ordinary438 restored after E490 owned-native diagnostics; ten functional returns, eight attributable network teardown intervals; full goal active and no product change.",
+    "status": "E535 final candidate da757d17 paired with357; ordinary stable438 restored; full goal active for rapid-gap/composition investigation and final delivery.",
     "scope": "E475/E476 paused-image handoff/resource retry; E477 paired357/435 ten enter/return each; E478 ordinary nested five rounds25 states,10 exact checkpoint/open pairs,20 windows106 sheets12021 frame appearances reviewed. Geometry/HDR boundaries retain their tested-version scope. E479 three fit/rotation paused HDR returns reviewed (25 sheets2435 recorded frames), native resume differences1/3/3ms. E482 closes SDR mirror recording review (860 frames), rapid436 thirty rounds (2149 frames), and paired357/436 ten enter/return; entry display late7→11 counterexample retained.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
@@ -10078,6 +10088,15 @@
       "nested": 5,
       "functional": "pass",
       "visual": "57 sheets/4928 frames reviewed; 110.534ms rapid encoded gap remains unattributed"
+    },
+    "latest_presentation_validation": {
+      "evidence": "E535",
+      "source": "315270d",
+      "candidate_sha256": "da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454",
+      "roundsPerVersion": 10,
+      "sheets": 42,
+      "encodedFrameOccurrences": 2687,
+      "status": "Functional and selected visual checks pass; candidate mean raster and return presentation improve; entry late presentation and 28.831ms return raster outlier remain."
     }
   }
 }
