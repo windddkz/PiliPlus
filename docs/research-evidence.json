@@ -7471,6 +7471,16 @@
       "public_text_sha256": "9651c6f3fe9e3304d97b93dfd1588f80a15b7587b0647da07eb5c09bdac2a921",
       "redacted": false,
       "text": "# Java帧回调候选的播放与生命周期回归\n\n## 结果与剩余问题\n\n包含封面交接修复的正常候选，已完成横向、竖向长视频各三轮播放检查。六轮均通过官方后端、位置推进、前后台恢复、全屏进入退出及返回后的资源检查；四次再次进入保留此前进度。录像在横屏退回竖屏时出现短暂灰块，归因仍待原帧回调版本的同素材对照。因此候选继续用于研究，稳定交付仍采用普通438。\n\n## 改动与样本\n\n基准为E543正常候选79d08c2a4b3f8744f8dc26c885dbdffec99d5936dcd6b8b7b8bdb2ceb31caa1a。只将libflutter.so中E544已验证的一条派发指令改为Java Choreographer分支，原生层级同步继续开启。非签名APK条目中仅该库变化，Dart、DEX、Manifest及14项官方运行资源保持；生产提交2adbf83及共享工具链未修改。重打包候选SHA-256为b3466988c6978296bd37fa32e6207885a64b3d210481e1d46efcdadb554a0be8，256875590字节，版本438、ARM64 profile，签名沿用开发版。package-result.json记录非新Flutter构建，candidate.json保留库改动与包身份。\n\n设备为小米14、Android16。固定横向视频BV1WKHP63Ezp/CID43012458967，1920×1080、时长3393.138秒；竖向视频BV1iwH569E5X/CID43044504650，1080×1920、时长458.849秒。两者实际使用OfficialPlayer、112档AV1与30280 AAC，扬声器路由2、44.1kHz双声道。各轮五份播放状态及sample-summary.json保留实际配置与输出证据。\n\n每轮从无来源卡片的深链接进入，连续播放后返回桌面，再恢复应用、进入全屏、退出全屏，最后回到首页。横向素材执行三次物理方向切换；竖向素材的三次全屏仍保持竖向。再次进入的进度断言允许相对上一轮中间状态有3秒容差，记录为恢复进度检查，精确退出位置由其他专项测试覆盖。六轮返回后两个被检查的Dart类实例均为0，无来源入口没有创建卡片图片；本轮并非六次卡片图片释放测试。\n\n## 采样修正与视觉结果\n\n原计划从首页抽取视频。首轮连续播放与前后台通过，全屏输入未生效；第二轮刷新得到27.887秒的竖屏短视频，固定按钮位置不适用，而且检查时已播放结束。两个失败目录、录像和终态恢复记录完整保留，详见sampling-failure.md。随后采用固定长素材，并按实际UI树定位全屏按钮，完成六轮有效样本。前两轮不计入完整通过数量。\n\n在进入、返回、前后台、全屏进入退出六类窗口中，全部5036个编码帧位置已通过53张联系表审阅，范围与哈希见visual-review.json及各组visual/manifest.json。无来源首轮加载仍有黑底和等待标识；后续恢复可见视频。选定窗口内未见新的明显比例拉伸或重复视频窗口，横屏退出却有短暂灰块。已用保留时间戳的原尺寸解码确认deep-landscape0的第1743帧、deep-landscape2的第1720帧。录屏覆盖计数与编码帧序号不同；最初选错1741帧的图片保留，不能据此归因解码器。\n\n当前灰块可能涉及应用窗口交接、系统旋转或录屏合成，尚缺同素材基准结果。录屏以固定600×1336保存旋转过程，适合观察记录画面，物理屏幕呈现仍有测量边界。完整录像其余时段没有逐帧审阅。刷新率切换及其他设备保持未测。\n\n## 集成与收尾\n\nE544的调度收益在诊断基点成立，本轮补充当前正常候选的兼容性证据。可维护接入尚未实现：AGP9.0.1的MERGED_NATIVE_LIBS虽可读取，却没有公开Transformable接口，不能直接套用toTransform。后续需选择受版本及哈希校验的构建处理，或受控引擎源码构建，覆盖增量构建与不支持的模式。\n\n设备包装44859正常结束，前两次失败均已执行恢复。普通438/a34c9781、全部原设置、日志属性及桌面恢复，私有快照和端口已清理，无自有播放或采集进程。已删除两个可重建缓存目录，共1298696116字节；清理时根分区余104.05GiB、数据盘余138.48GiB。候选、357回退及原始证据保留。本轮没有云盘上传。下一步先对照原帧回调版本的旋转灰块，再决定引擎路线是否适合正式接入。\n"
+    },
+    {
+      "id": "E546",
+      "source_ref": "execution/20261026-rotation-baseline438/RESULTS.md",
+      "source_sha256": "023df58fbdb1aeb339b2d040c5af5b539357652e9278f44aa046a97c2f055b77",
+      "source_bytes": 2936,
+      "title": "横屏退出灰块的基准与投影核验",
+      "public_text_sha256": "023df58fbdb1aeb339b2d040c5af5b539357652e9278f44aa046a97c2f055b77",
+      "redacted": false,
+      "text": "# 横屏退出灰块的基准与投影核验\n\n## 对照结果\n\n原帧回调版本也会在横屏退出时录到同形灰块。当前正常基准79d08c2a保留NDK回调，按E545相同素材与操作完成三轮播放、前后台、全屏退出和资源检查；三次退出窗口均出现从录屏x≈270开始的灰色矩形。Java分支并非该现象发生的必要条件。\n\n第一轮异常帧的系统日志进一步确认了采集原因。06:43:37.325，物理显示已切到1200×2670；录屏虚拟显示在06:43:37.334才更新投影。灰块帧的录屏标注时间为06:43:37.333，正位于两次更新之间。录屏仍按2670×1200的旧横屏区域取图，缩放到600像素宽后，新物理画布的右边界为600×1200÷2670≈269.66，灰块恰好覆盖此边界之外。原尺寸第1716帧、两条日志、颜色统计及坐标断言见projection-proof.json。\n\nE367曾在378与官方9.14.0对照时定位到相同投影机制，并保存Android系统旋转源码和录屏限制资料。本轮复用了该证据入口。E545的两个原尺寸反例具有相同边界，但当时的系统日志已被覆盖；它们与本轮机制一致，无法补作各自的时间交叉核验。实际面板旋转是否顺滑，仍应依据物理呈现证据判断。\n\n## 样本与检查范围\n\n小米14、Android16，视频BV1WKHP63Ezp/CID43012458967，1920×1080，实际OfficialPlayer、112档AV1、30280 AAC，扬声器路由2、44.1kHz双声道。三轮身份、播放位置推进、前后台恢复、全屏及退出后的资源检查通过；两次再次进入保留此前进度。基准与E545的源码和官方运行资源相同，仅Flutter帧回调派发不同；本轮复用已存在APK，未重新构建生产包。\n\n三个退出窗口共310个编码帧、四张联系表全部审阅，结束后页面比例和连续播放恢复。首轮原尺寸灰块图与显示日志形成直接归因；其余两轮作为相同边界的重复观察。录像其他时段未逐帧审查。本轮用于判别灰块来源，未重测首开耗时或物理音画同步。\n\n第三组锚点分钟初次读错，时间窗边界断言立即拒绝分析；放大原图核对后修正，保留空目录及sampling-failure.md。原帧计数与编码序号继续分别记录。\n\n## 结论与收尾\n\n无需为这个录屏矩形修改播放器或关闭原生层级同步。Java回调候选保留E544的窗口调度收益及E545的生命周期结果，下一步补查显示刷新周期变化，再处理可维护构建接入。生产2adbf83保持，当前研究包仍为b3466988。\n\n设备包装31035、系统日志53204及所有离线处理已结束，普通438/a34c9781、全部原设置、日志属性和桌面恢复，无自有播放、采集、端口或私有快照。清理navigation546-cleanup共772549992字节，根分区余104.03GiB、数据盘余138.46GiB；APK、回退和有效证据保留。用户本轮没有要求云盘上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -7517,14 +7527,14 @@
     "version": 438,
     "source_commit": "2227c49",
     "normal_apk_sha256": "a34c9781bd8e399c374d3da48b6c3b2f17e0ff6d85449ec4ade919c6af626026",
-    "status": "生产2adbf83保持；E545正常Java帧回调候选六轮生命周期通过，旋转灰块待同素材基准归因。",
+    "status": "生产2adbf83保持；E545候选六轮生命周期通过，E546基准三轮复现同形灰块并确认一帧为录屏投影异常。",
     "scope": "E475/E476 paused-image handoff/resource retry; E477 paired357/435 ten enter/return each; E478 ordinary nested five rounds25 states,10 exact checkpoint/open pairs,20 windows106 sheets12021 frame appearances reviewed. Geometry/HDR boundaries retain their tested-version scope. E479 three fit/rotation paused HDR returns reviewed (25 sheets2435 recorded frames), native resume differences1/3/3ms. E482 closes SDR mirror recording review (860 frames), rapid436 thirty rounds (2149 frames), and paired357/436 ten enter/return; entry display late7→11 counterexample retained.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "原帧回调版本三次固定素材旋转对照，随后明确受控构建接入；刷新率变化仍待验证。",
+    "next": "补查Java回调的显示刷新周期变化，再决定受版本及哈希校验的构建接入。",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
     "installed_code_version": 438,
@@ -10297,6 +10307,7 @@
       "fullMovieReview": false,
       "productionUnchanged": "2adbf83"
     },
-    "java_vsync_lifecycle": "E545: b3466988 candidate; two long videos×3; official112 AV1/AAC30280,44.1kHz stereo speaker;6 lifecycle passes,4 resume entries;53 sheets5036 selected frames reviewed; landscape rotation gray block open; production2adbf83 unchanged; restored ordinary438/settings/HOME; cleanup1298696116B."
+    "java_vsync_lifecycle": "E545: b3466988 candidate; two long videos×3; official112 AV1/AAC30280,44.1kHz stereo speaker;6 lifecycle passes,4 resume entries;53 sheets5036 selected frames reviewed; landscape rotation gray block open; production2adbf83 unchanged; restored ordinary438/settings/HOME; cleanup1298696116B.",
+    "rotation_projection_recheck": "E546: normal79d08c2a NDK,3 same-video rotation passes;4 sheets310 frames reviewed; gray frame1716 at06:43:37.333 between physical .325 and recording projection .334; x270 matches physical edge; no player edit; E545 geometry consistent without same-run logs."
   }
 }
