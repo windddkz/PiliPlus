@@ -2082,6 +2082,20 @@
         "lib/plugin/pl_player/view/view.dart",
         "validation/loading_overlay_owner_test.py"
       ]
+    },
+    {
+      "commit": "b39090969503c4abfa1a7f1a3986a12e4cef59f9",
+      "title": "fix(player): preserve final native position for local video returns",
+      "source_candidate": "file-checkpoint-test438",
+      "files": [
+        "lib/pages/video/controller.dart",
+        "lib/plugin/pl_player/models/data_source.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "validation/official_player_test.dart",
+        "validation/file_position_owner_test.py"
+      ],
+      "validation": "E509",
+      "stableDelivery": false
     }
   ]
 }
