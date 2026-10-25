@@ -7401,6 +7401,16 @@
       "public_text_sha256": "f9356802640ee53431899d48be1effc80c60bfc5bb5ad8905614b83bf800349d",
       "redacted": false,
       "text": "# 首页路由依赖修复与导航验证\n\n## 修复范围\n\n生产提交f89714b消除了进入视频时两处多余的首页路由订阅。MainApp的播放器预热只需要读取当前路由状态，原先通过ModalRoute.of(context)读取时，却把整个MainApp登记为路由变化的依赖者。现在复用RouteAwareMixin已观察的路由。RcmdPage预载回调里的同类判断与VideoPreloadScope重复，已删除；作用域仍通过真实context检查所属页面，维持覆盖、返回与后台预载的原有边界。\n\n该修改参考官方E350普通窗口转场保留来源页面的生命周期处理，具体实现适配Flutter。三个生产文件共六行新增、四行删除，另有路由生命周期测试；动画时长、音频算法、预载池容量均沿用已有实现。初次构建曾把VideoPreloadScope也改为读取保存路由，审查发现后台子树迟到创建时，Get.routing可能已指向前台新页。这份构建没有安装，记录封存在excluded-scope-variant；最终包保留作用域的真实页面检查。\n\n测试使用实际RouteAwareMixin，分别验证旧ModalRoute订阅与保存路由读取的差异：前者在被覆盖后增加build，后者保持原次数。两者路由身份、覆盖/返回事件、多层导航和销毁均检查；与既有转场、首帧等待及离开测试合计26项通过，静态分析通过。构建时HEAD为d2d1431加四个已记录文件，提交后文件哈希保持一致，见source438.json。\n\n## 真机结果\n\n小米14 / Android16安装正常profile ARM64研究APK，版本码438，SHA-256为49669125f35756c2ed3308a96434f7bac4926cd063d088b324f93e6f9bdc8c85，250431685字节；签名与14项运行库资产一致。最终构建耗时135.74秒，构建入口及日志见build438-command.json、build438-result.json。\n\n先执行12次四卡片短导航，CPU周期为200微秒，读取CPU与Dart时间线。逐轮最长Frame为8.654、9.283、6.905、10.731、7.594、20.345、9.275、8.456、21.177、10.073、9.808、9.896毫秒；中位数9.5455毫秒。此前E537对应中位数18.4685、最大40.665毫秒，但两批首页视频不同，具体差异见cpu-comparison.json，故本轮只记录改善线索。所选最长帧中，含首页VideoCardV的样本从6个降至0个；完整进入时窗仍有138个相关样本，后台卡片的其他更新来源仍然存在。栈深128层截断及采样开销继续影响解释。\n\n12次短导航后的实际官方播放检查和资源检查通过：13张入口图片已释放，活动详情State为0。随后三次完整进入、播放、返回均使用BV1XzJ86dEm9、CID42799599118，112档AV1、AAC30280，扬声器48kHz双声道，实际竖屏1080×1920。三轮进度推进、返回后的断点及资源释放通过，日志有三次原生驻留恢复；原动画设置和200毫秒路由时长实读一致。\n\n## 画面检查与剩余问题\n\n六张联系表中的457个选定编码帧位置已检查。三次进入保持图像比例，三次返回保留播放画面后缩回首页，选定窗口未见明显拉伸、旧页面残留或整块黑屏闪烁。首页裁切封面与实际竖屏画面有内容差异，交接淡出时可见短暂叠影；这部分仍是需要评估的视觉衔接。联系表、哈希及范围见visual-review.json。\n\n本轮没有采集FrameTimeline，现有数据只能确认路由依赖修复及上述功能行为。E536快速动画缺失中间画面、E535原生flush重叠长帧尚需实际呈现对照；本轮也没有新增物理音画同步结论。下一步复用正常APK做同素材呈现检查，确认当前候选的改动收益和剩余长帧。\n\n## 恢复与产物\n\n设备包装26183正常结束，普通稳定438、用户原设置及日志属性恢复，手机回到HOME，无端口转发、私有设置快照或活动采集。构建缓存和临时清理包装已删除，回收3319738573字节，清理后根106.13GiB、数据盘140.11GiB；源码、原始证据、研究包、稳定包及357回退包保留。研究APK位于artifacts/piliplus-route-observer-test438-20261026，尚未升为稳定交付，无云盘上传。\n"
+    },
+    {
+      "id": "E539",
+      "source_ref": "execution/20261026-route-presentation438/RESULTS.md",
+      "source_sha256": "2be0cc231892ca9f0fc3aa763de5e8c5b7d9ae7100846ed1aa2fc054a665bc8a",
+      "source_bytes": 4650,
+      "title": "路由依赖修复后的导航呈现对照",
+      "public_text_sha256": "2be0cc231892ca9f0fc3aa763de5e8c5b7d9ae7100846ed1aa2fc054a665bc8a",
+      "redacted": false,
+      "text": "# 路由依赖修复后的导航呈现对照\n\n## 结果\n\n生产f89714b、正常研究候选49669125与357在小米14上各完成十次进入和十次返回。二十轮实际播放身份、轨道、进度推进、返回后的详情和图片释放检查均通过。候选相对357的平均绘制成本和返回迟呈仍有改善；进入时仍有显示丢帧，快速连点的动画缺口继续单独验证。\n\n| 范围 | 版本 | Frame最大ms | Raster平均/最大ms | 根事务迟呈/总数 | 显示迟呈/丢弃 |\n| --- | --- | --- | --- | --- | --- |\n| 进入200ms | 候选 | 13.002 | 3.858 / 10.684 | 17 / 111 | 4 / 6 |\n| 进入200ms | 357 | 7.872 | 6.947 / 14.441 | 23 / 90 | 4 / 7 |\n| 返回200ms | 候选 | 13.707 | 4.313 / 9.245 | 1 / 156 | 0 / 0 |\n| 返回200ms | 357 | 11.281 | 8.984 / 13.736 | 8 / 129 | 0 / 3 |\n| 返回800ms | 候选 | 13.707 | 4.170 / 9.245 | 1 / 319 | 0 / 0 |\n| 返回800ms | 357 | 11.281 | 7.928 / 13.736 | 16 / 251 | 0 / 3 |\n\n候选的Frame最大值比357高，不能把所有层面的成本都概括为下降。此次也未复现E535的28.831毫秒返回绘制事件；该次原生flush重叠原因仍未解释。表中分别统计Flutter生成、绘制、应用根窗口事务与显示事件，计数不能换算为物理屏幕FPS。\n\n## 对照条件\n\n设备为小米14 / Android16，应用com.example.piliplus.audio.dev，正常profile ARM64包。候选SHA-256为49669125f35756c2ed3308a96434f7bac4926cd063d088b324f93e6f9bdc8c85；357回退包为a71a2119e46aa87e0d5702a9ef82154b290da655f9bd1e5428269a116eec5c14。测试顺序为候选、357、357、候选，每组五轮、一次预热；候选代码和运行库与E538保持一致，测量期间安装的是正常包。\n\n入口为UP20763118投稿搜索gtx980，素材BV1VPBYBVEhy / CID34986329628。二十轮均为官方后端、112档1920×1080 AVC avc1.640032、AAC30280，扬声器48kHz双声道，无mpv回退，native策略与控制器一致。视频断点随观看向前推进，推荐数据也会变化，因此仍存在内容和缓存状态差异。各组前后系统热状态均为0。实际媒体身份、进度和逐组指标见comparison.json。\n\n候选路由200毫秒、357为300毫秒，故主表统一前200毫秒，另保留357完整300毫秒统计。返回800毫秒窗口包括等待、动画及退出后静止阶段。进入从最后一次指针派发后的首个Flutter Frame起算，返回依据导航回调后的Frame对齐，存在约一帧的对齐误差。四组时间线均有五轮有效输入、Frame、根窗口和显示记录，无缓冲覆盖等错误；traced_chunks_discarded全局计数依次为71至74，不能理解为整份系统轨迹毫无丢失。\n\n本入口适合检查当前候选相对357的整体呈现，不能独立量化E538首页路由依赖修复的净收益。后者的直接依据为源码生命周期检查、widget对照及E537/E538 CPU样本。\n\n## 录像检查\n\n四十个转场窗口共提取2605个编码帧位置；本轮从每个窗口等距取24个位置，并补充三个最大PTS间隔两侧，共1096个位置、12张联系表，全部完成目视检查。完整解码表保留，抽查结果不写成2605帧全审。candidate-a最后返回另查看全分辨率尾帧，确认搜索页已完整恢复。\n\n候选十次进入的卡片保持比例，返回保留当前视频画面后退出；选定片段未见明显拉伸、整块黑屏闪烁或旧页面残留。静态封面等待及封面与视频的短暂淡出叠影仍可见。357样本在进入时显示黑底加载，部分返回在页面尚未退出前已丢失视频画面。它们说明候选现有画面交接的作用，不能将此差异全部归给E538。视频包含真实内容切镜，截图内容变化与窗口比例变化分别判断。\n\n普通操作的结果保留；E536快速连点中间画面缺失、E538竖屏封面淡出效果及其他机型仍需各自证据。下一步只补当前候选快速场景，停止重复这组普通十轮配对。\n\n## 恢复与清理\n\n唯一设备包装85503、离线分析73794以及解码任务均正常结束，普通稳定438、原始设置字节、系统动画值和日志属性已恢复，手机回到HOME，无端口、私有设置文件或活动采集。临时debuggable与清理包装删除1031475451字节，根分区余105.19GiB、数据盘140.07GiB。候选、稳定包与357回退包的哈希保持一致，无云盘上传。\n\n读取最后一组锚点时曾早于分析完成，文件尚未生成；等待分析进程正常结束后完成读取。该次工具等待没有影响设备采集或原始数据。源码、证据索引、录像抽查哈希与恢复凭据由check.py核验。\n"
     }
   ],
   "current_preload_validation": {
@@ -7447,14 +7457,14 @@
     "version": 438,
     "source_commit": "2227c49",
     "normal_apk_sha256": "a34c9781bd8e399c374d3da48b6c3b2f17e0ff6d85449ec4ade919c6af626026",
-    "status": "E538 f89714b route subscription fix validated in normal49669125; ordinary438 restored; full goal active for presentation/handoff verification.",
+    "status": "E539 current f89714b/49669125 paired with357, ten enter/return each; functional checks pass, selected visual review complete; rapid continuity and final delivery pending.",
     "scope": "E475/E476 paused-image handoff/resource retry; E477 paired357/435 ten enter/return each; E478 ordinary nested five rounds25 states,10 exact checkpoint/open pairs,20 windows106 sheets12021 frame appearances reviewed. Geometry/HDR boundaries retain their tested-version scope. E479 three fit/rotation paused HDR returns reviewed (25 sheets2435 recorded frames), native resume differences1/3/3ms. E482 closes SDR mirror recording review (860 frames), rapid436 thirty rounds (2149 frames), and paired357/436 ten enter/return; entry display late7→11 counterexample retained.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "Same-material actual presentation check of final candidate; preserve rapid missing-frame and native flush evidence.",
+    "next": "One bounded rapid-navigation actual-presentation check after route fix; no repeat of ordinary paired twenty rounds.",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
     "installed_code_version": 438,
@@ -10120,13 +10130,14 @@
       "visual": "57 sheets/4928 frames reviewed; 110.534ms rapid encoded gap remains unattributed"
     },
     "latest_presentation_validation": {
-      "evidence": "E535",
-      "source": "315270d",
-      "candidate_sha256": "da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454",
+      "evidence": "E539",
+      "source": "f89714b",
+      "candidate_sha256": "49669125f35756c2ed3308a96434f7bac4926cd063d088b324f93e6f9bdc8c85",
       "roundsPerVersion": 10,
-      "sheets": 42,
-      "encodedFrameOccurrences": 2687,
-      "status": "Functional and selected visual checks pass; candidate mean raster and return presentation improve; entry late presentation and 28.831ms return raster outlier remain."
+      "reviewedSheets": 12,
+      "selectedEncodedFrameOccurrences": 1096,
+      "allDecodedFramesReviewed": false,
+      "status": "Functional pass; candidate average raster and return presentation improve versus357. Entry display dropped6 vs7; rapid missing-frame investigation remains separate."
     },
     "latest_rapid_presentation": {
       "evidence": "E536",
