@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-25T08:43:06+08:00",
+  "as_of": "2026-10-25",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -7121,6 +7121,16 @@
       "public_text_sha256": "5ebf55c73daefc255ce9977247fb7c28e74c0f863a2a9ac548c50b033b8fb4e5",
       "redacted": false,
       "text": "# 离场截图的暂停顺序与窗口归属\n\nE510 否决了“在 Dart 层等待 pause 返回，再请求截图”的候选。小米14五轮本地 A→在线 B→返回 A 都能持续播放，但十次离场截图中九次被窗口代际检查拒绝。候选已完整撤回，源码恢复 b97658a / 生产 b390909，手机恢复普通438。原离场回闪继续保留。\n\n## 官方接口与基线时序\n\n官方9.14.0的 IJKMediaPlayer.pause 调用 native_pause，isPaused 调用 native_is_paused。IjkExternalRenderThread 的 runRenderAction 在 JADX 输出中呈现为 public，但原 DEX 的访问标记为 PRIVATE；其方法体直接执行 Runnable，自己不负责切到渲染线程。另一个 runOnRenderThreadAndWait 也是 PRIVATE，它向渲染 Handler 投递任务并等待，内部超时5000ms。这些方法不能当作公开冻结接口直接调用。IExternalRenderCallback.drawFrame 返回 false 时，渲染器会执行备用 OES 绘制；它也不提供停止出画的语义。此前确认的 isPlayerPause 回调只参与尺寸同步。证据为既有 classes25.dex、官方渲染器指令转储及本目录两个方法片段。\n\nE509 五轮日志的十次截图都早于下一次原生 pause 完成，间隔为6、21、34、44、48、62、81、90、96、103ms。这个结果支持检查暂停与截图的顺序。原生日志采用同一设备时间；录屏PTS尚未与该时间精确校准，图像和日志分别承担帧序与调用顺序的证据。\n\n## 候选与实测\n\n候选仅在导航离场的 retainVideoFrame 中先等待 pause 应答，再请求截图。暂停等待上限250ms，截图沿用80ms上限；原生诊断记录 pause 返回后的 isPaused。普通换源截图、声音算法和HDR遮挡逻辑保持原样。新增两个等待与迟到应答测试，97项播放器、21项页面返回和静态检查通过。整包构建169.27秒，ARM64、同包名同签名，14个官方资产与稳定438逐字节一致。研究APK SHA256为 ae5fdc7cb3b73308be9f8f8983f125d2727e9037fa286c023854185e0c6ac50e。\n\n本地 A 使用与E509相同字节的640×360、60fps H264编号视频和AAC音频；B为BV1yLBQBmE8q，五轮实际120档3840×2160 AV1、30280 AAC。临时本地条目cid90000000510经正常下载列表进入，B用生产深链，返回用系统返回。三种页面状态每轮均核验官方后端、播放中且无初始定位超时。\n\n十次截图调用之前均已收到 pause 返回，isPaused 均为 true。不过其中九次调用的 surfaceGeneration 与 frameReadySurfaceGeneration 已不相等，截图因此被拒。仅load4的两者同为30，成功截图。完整统计见 capture-order.json。首次分析误把抽查结果推广为十次均失败，断言失败后按全量日志修正为九次失败、一次成功。\n\n五段录像共4538个编码帧，1726个编号完整可辨，连续可辨区间没有倒退。但这发生在大多数离场截图缺失的条件下，不能计作回闪修复通过。首轮第一个联系表的80个顶部画面已审：离场停在538，返回先出现黑色加载区域，再出现549。其余九张表和完整页面尚未审；候选已经因截图丢失被否决，HDR及357配对测试留给后续有效实现。\n\n## 根因与下一步\n\nOfficialPlayerPlugin 在新 PlatformView 创建时更新 hostView、frameWindow 和 surfaceGeneration；surfaceCreated、surfaceDestroyed 也会推进代际。Dart 等待暂停期间，新页面可继续创建。等截图命令到达插件，当前输出上下文已经变化，而旧源的最后呈现代际仍指向原窗口。原来的保护拒绝了这次操作，避免截取错误输出。\n\n后续应在离场请求到达时绑定原窗口及其有效输出身份，再协调暂停完成与截取。检查必须同时保留会话、load、窗口自身的创建销毁/布局代际和迟到结果约束；直接放宽全局代际检查会引入错源风险。还需覆盖暂停等待中开始释放、快速反向导航、来源窗口销毁和HDR遮挡。当前候选另外存在释放期间 _send 拒绝后续截图的静态边界，已随候选一起撤回；后续实现应从已启动截图任务的生命周期处理。\n\n## 恢复与证据保留\n\n四份候选文件先与构建冻结哈希核对，再恢复HEAD，差异保存在 rejected-candidate.patch。第一次工作树清洁断言遇到构建留下的未跟踪build软链接；源码恢复已成功，清理链接后工作树核验干净。测试夹具通过正常UI删除，原空下载、全部设置和watchProgress一致；普通438整包哈希恢复，手机HOME，无应用进程、ADB录屏或端口转发。Gradle停止，两缓存目录及四软链接已清，删除3167901262字节。根分区余119.36GiB、数据盘146.45GiB。所有执行句柄终态，研究包、原始录像及回退产物保留。\n\n完整goal继续：离场截图交接、驻留架构前后台/压力/工作进程与协调器死亡、全部入口覆盖和最终357同条件呈现比较仍待完成。本轮没有升级稳定包或上传云盘。\n"
+    },
+    {
+      "id": "E511",
+      "source_ref": "execution/20261025-bound-capture438/RESULTS.md",
+      "source_sha256": "0fa03d19a5d882876c87c970f9e3e337c0dbfab97454f32c7402da8611fb75de",
+      "source_bytes": 5670,
+      "title": "暂停回执、截图与返回窗口顺序",
+      "public_text_sha256": "0fa03d19a5d882876c87c970f9e3e337c0dbfab97454f32c7402da8611fb75de",
+      "redacted": false,
+      "text": "# 暂停回执、截图与返回窗口顺序\n\n## 当前结果\n\n本轮进一步定位了离场倒帧和HDR返回闪动之间的关系。官方pause调用返回及isPaused=true，表示暂停请求已接受；实际VideoRenderLooper仍可能继续输出。等待官方状态回调PAUSED后再截图，五个有效SDR样本未再发现连续可辨画面的倒退。但等待时间也改变了两个页面的图层顺序：返回页HDR缓存会先盖住退出页，退出截图稍后又盖回。\n\n最后一个候选将返回窗口挂载推迟到退出截图完成之后，三轮HDR返回消除了上述穿透和盖回，但其中两轮露出短暂黑底。因此本轮没有新的稳定交付，也没有提交这组生产候选。当前11份生产/测试文件保留在工作树供后续完善，稳定版仍为普通438。完整双向转场目标继续。\n\n## 官方证据与实现范围\n\n官方9.14.0的IJKMediaPlayer已有setOnStateChangedCallback。classes8.dex与官方APK相应条目SHA256一致，DEX常量确认PLAYING=3、PAUSED=4，原件见official-state.dex.txt。首版日志中，截图复制开始于1792896214.138，覆盖于.168，原生视频渲染线程到.187才完成暂停。这解释了命令应答和isPaused不足以保证截图时画面静止。\n\n候选在离场请求进入插件时绑定原Window、Surface和自身代际，再等待实际PAUSED回执。保留会话/load、关闭、换源、窗口变化和迟到回调检查；准备等待250ms、复制50ms，Dart外层330ms。新起播尚未收到PLAYING时，旧PAUSED回调不能放行。HDR留帧及音频处理算法保持原样。\n\n返回挂载的初版另遗漏了Flutter观察者顺序：RouteObserver.didPop先调用返回页didPopNext，再调用退出页didPop。因此必须先让同步通知完成，再读取已经注册的截图Future。SDK原文、旧行为失败及修正后26场景通过，分别保存在window-order/flutter-callback-order.txt、callback-before.log和callback-order/route-after.log。该初版仅构建、没有安装；其源码输入与构建日志保留，生成的可重建输出已清理。\n\n## 三阶段真机结果\n\n设备均为小米14 7a2fba65、Android16；研究包与开发版同包名同签名、ARM64 profile，14项官方运行资产逐字节一致。应用正常页面、生产深链及系统返回参与测试；只读VM用于确认状态。\n\n1. 绑定原窗口、仅等命令应答：首版8de75ddd五轮10/10截图成功，仍有三次离场倒帧。此版只证明解决了E510的窗口代际拒绝。\n2. 等待实际PAUSED：第二候选8b379981完成4轮及独立补1轮，10/10截图成功。共5229个编码帧、1814个编号完整可辨帧，连续可辨区间无倒退。十表457个选定顶部帧和额外27帧交接窗口已审；截图接回实际播放仍有向前跳变，不能称完全无缝。原第五次深链停在“获取中”，尚未进入B；保留失败录像，未计有效样本。该候选随后三轮HDR均持续播放，6/6截图成功，但六表768顶部帧及12完整页样本确认HDR提前穿透旧B弹幕、旧截图随后盖回，视觉验收失败。\n3. 等待截图后挂载返回窗口：最终研究包9fb8bcdc，131.66秒构建、26返回场景及Dart静态检查通过。三轮HDR返回均持续播放，6/6截图成功。288个返回窗口帧及36个完整页样本已审，未见提前穿透或旧图盖回；第0和第2轮出现未被缓存填充的黑色区域，仍未达到连续转场要求。暂停扩大快速导航，也未把前一个候选的五轮SDR结果算作此版回归通过。\n\nSDR为60秒640×360/60fps H264逐帧编号视频与AAC，完整3600源帧校验沿用E508。HDR为60秒1280×720/30fps HEVC Main10、BT.2020/PQ与AAC，实际FileSource及HDR输出层已核验。在线B为BV1yLBQBmE8q的4K AV1视频。录屏只证明对应编码画面的顺序；物理HDR色彩、声音输出和呈现FPS本轮未测。\n\n## 可核验的顺序变化\n\nreturn-window-order.json使用同一份设备日志中的时间。第二候选三次返回窗口创建比退出截图完成早145、45、123ms；最后候选则分别晚21、17、18ms。对应录像从“目标图先穿透再被旧图盖回”变成“旧页正确滑出，但目标位置短暂露黑”。这个结果说明仅延迟返回窗口仍不完整，不能把它包装为视觉修复完成。\n\n此前官方Story快照路径已有参考：UnitedBizDetailsActivity先设置位图和几何，再通过OneShotPreDrawListener启动动画。该路径由E344的JADX及DEX核验支持，属于特定Story入口；官方普通推荐返回E484也存在黑场。后续应沿快照就绪与动画起点的配合调查，并同时覆盖取消、系统返回及手势返回。这里是下一步方案依据，尚未证明可直接适配当前Flutter/HDR层。\n\n## 恢复、保留与下一步\n\n各有效设备包装均恢复普通438、全设置、watchProgress、空下载目录和日志属性，临时离线条目经UI删除。最终手机HOME，无ADB转发；清理前后稳定包、357回退、三份研究包及诊断覆盖文件哈希一致。Gradle已停，v2及后续共用构建缓存与清理包目录删除3360862178字节、四个链接移除；本轮较早另清理3166947146字节。根分区余119.26GiB，数据盘145.68GiB。源码、原始输入、失败和有效录像均保留。\n\n下一步先补齐截图就绪与返回动画之间的连续交接，再回查SDR和快速导航。原完整目标中的全入口、动画设置、驻留生命周期/压力/进程死亡、357同条件呈现比较与最终安装交付继续保留。没有新云盘上传；此前用户上传请求已另行核验远端稳定438。\n"
     }
   ],
   "current_preload_validation": {
@@ -8928,6 +8938,15 @@
         "display-late counterexample",
         "physical output and additional devices"
       ]
+    },
+    "pauseCapture438": {
+      "evidence": "E511",
+      "stableVersion": 438,
+      "candidateSHA256": "9fb8bcdc3e8ec682763c2d7d09e1737d26c613642e13584c78686c5d089f494c",
+      "candidateAccepted": false,
+      "stateCallbackSDRValidRounds": 5,
+      "hdrCandidateRounds": 3,
+      "remaining": "Two of three final HDR returns expose a black area after outgoing slide begins; coordinate snapshot readiness with animation start before broader regression. Full original goal remains active."
     }
   }
 }
