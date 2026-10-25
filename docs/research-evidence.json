@@ -7241,6 +7241,16 @@
       "public_text_sha256": "c057472dcde55af0829b616fe869c8ab0657793e499905eee010b8bc6a6ec3d5",
       "redacted": false,
       "text": "# 搜索列表入口与驻留续播验证\n\n## 范围和版本\n\n本轮在小米14、Android16上补齐历史搜索、收藏夹搜索和UP投稿搜索，每个入口完成三次实际卡片点击与系统返回。使用E520正常研究候选10018065，生产代码fea2638、工作树f1ad360保持。运行期间使用正常APK；临时清理包装只在收尾处理自有测试资源。稳定交付仍为普通438。\n\n历史和收藏从“我的”页面进入各自搜索框，分别输入JOJO、Funk。UP搜索先打开20763118空间，再在实际搜索框输入gtx980；深链仅用于准备空间列表，九次视频进入均点击真实结果卡片。完整操作见flow.py、flow.log和各入口start.xml。\n\n## 结果\n\n|入口|素材 / CID|实际轨道|三轮后采样进度（毫秒）|已审编码帧|\n|---|---|---|---|---|\n|历史搜索|BV13AbWz6EsZ / 31716674178|1080p HEVC / AAC，44.1kHz双声道|53596、71210、88632|532|\n|收藏夹搜索|BV1akaQ67EXJ / 42319415486|1080p AV1 / AAC，44.1kHz双声道|1021656、1039120、1056826|608|\n|UP投稿搜索|BV1VPBYBVEhy / 34986329628|1080p AVC / AAC，48kHz双声道|182297、200400、217944|635|\n\n九轮均使用OfficialPlayer，没有回退和首次定位超时；native策略与控制器一致，设备输出路由类型为2（扬声器）。每轮两次位置采样之间均有持续推进，再次进入沿用离开时的进度。每个入口后两次均记录PiliPool RESTORE，共六次驻留播放器恢复。退出后详情State计数为0，查询到的入口截图全部释放。以上为状态和生命周期证据，未重新测量物理扬声器音画同步。\n\n实际路由时长均为200毫秒、带来源卡片，MediaQuery.disableAnimations为false。三份录像通过设备与本地SHA核对，按画内时钟和对应帧PTS对齐事件；锚点分别为18:29:18.615（帧106 / 2.0032秒）、18:31:01.847（帧153 / 2.005444秒）、18:32:43.455（帧136 / 2.0088秒）。十八个进入/返回窗口的二十二张联系表、1775个编码帧均已审阅，未见明显比例拉伸、返回后旧详情残留。静态封面等待仍可见，UP搜索首轮尤为明显；收藏视频本身采用卡通背景，不能仅凭画面不动判断播放器停顿。帧清单和哈希见visual-review.json，状态断言见summarize.py及analysis.json。\n\n该结果仅覆盖选定素材、窗口和正常动画模式。录像编码帧数不代表物理呈现帧率，也不代替当前候选与357的十进十返配对测量。\n\n## 覆盖表修正\n\nSearchType.video虽在枚举中，却未加入SearchType.actives；view.dart只在遍历actives时实例化对应SearchVideoPanel，没有另外的独立调用入口。综合搜索实际使用SearchAllPanel，已在E515测试。原矩阵“独立视频搜索待三轮”因此修正为当前UI不适用，依据见search-entry-audit.txt。保留E516原始矩阵，当前更正与新增三项见本目录COVERAGE.md。\n\n## 收尾与剩余工作\n\n本轮无生产修改，无产品失败。手机恢复普通438、完整设置及两项日志属性，停在桌面；无自有播放器、录屏和ADB端口，私有设置快照已删除。navigation522-cleanup删除772547619字节，清理时根分区剩118.19GiB、数据盘143.73GiB；稳定、回退及各研究APK哈希保持，详见cleanup.json。\n\n完整目标继续。剩余入口包含分区/排行、每周必看、入站必刷、历史标签、完整合集及可用备用投稿列表、稍后再看有数据路径、订阅/音乐/番剧及离线主列表；替代过渡、可用手势及最终357呈现比较按原范围执行。真实低内存回收与协调器死亡来源仍待独立证据。本轮没有构建新生产APK，也没有上传云盘。\n"
+    },
+    {
+      "id": "E523",
+      "source_ref": "execution/20261025-rank-entry438/RESULTS.md",
+      "source_sha256": "689ceace3e18f5f522a1c181b5a564b6508673e14ed4a0e1c4271e70a1459b51",
+      "source_bytes": 4416,
+      "title": "分区排行及精选列表的转场验证",
+      "public_text_sha256": "689ceace3e18f5f522a1c181b5a564b6508673e14ed4a0e1c4271e70a1459b51",
+      "redacted": false,
+      "text": "# 分区排行及精选列表的转场验证\n\n## 结论\n\n正常研究候选10018065在小米14、Android16上完成分区全站榜、每周必看、入站必刷各三轮真实卡片进入和系统返回。九轮播放身份、进度推进、断点续播与退出资源核验通过，六次再次进入均恢复驻留播放器。每周必看第三轮进入的录屏却缺少一段卡片展开过程，相邻编码帧PTS间隔151.4毫秒；这一轮的动画连续性保留待查，不能将九轮功能通过写成整体顺滑通过。\n\n生产代码仍为fea2638，测试前文档HEAD为08bd4a5。APK沿用E520正常候选，无新增生产构建。临时debuggable包装仅备份与恢复自有设置文件，实际播放始终使用正常候选。\n\n## 样本与状态\n\n|入口|素材 / CID|实际轨道|三轮播放采样位置（毫秒）|已审编码帧|\n|---|---|---|---|---|\n|分区全站榜|BV1xwnE6jEUZ / 42850847108|3840×2160 AV1 / AAC，44.1kHz双声道|14590、34484、54829|501|\n|每周必看|BV1HCpS6iEXh / 42931064048|1920×1080 AV1 / AAC，48kHz双声道|13995、33182、52614|537|\n|入站必刷|BV1MN4y177PB / 783037295|1920×1080 AV1 / AAC，44.1kHz双声道|51715、72848、94928|686|\n\n全部状态读到OfficialPlayer，无回退和首次定位超时，native策略与控制器一致，输出路由类型2（扬声器）。实际视频路由时长200毫秒且带来源图；系统减少动态效果标志为false。返回原列表后详情State为0、查询到的入口截图全部释放。summarize.py保留对应断言，analysis.json列出每轮位置和驻留恢复日志。\n\n全站榜使用ZonePage默认普通视频分支；这三轮不能替代番剧榜的PgcRankItem测试。每周必看与入站必刷显式传入coverKey，以及sourceType、mediaId等播放列表参数，本轮核验这些参数下的进入和返回；同一播放列表内连续切集另按对应测试范围。\n\n## 录像与连续性缺口\n\n三份录像均核对设备与本地SHA，按画内时钟和PTS对齐。全站榜锚点18:53:24.199，对应解码帧125、PTS2.002秒，画内计数126；每周必看为19:01:08.037、帧144、PTS2.000978秒；入站必刷为19:02:36.164、帧124、PTS2.002344秒。选择十八个进入/返回窗口，共二十一张联系表、1724个编码帧，已逐表审阅。所选片段未见明显比例拉伸或返回后旧详情残留；入站必刷首轮仍有数秒静态封面等待。\n\n每周必看tap2-0.jpg中，第三轮卡片从列表位置接近直接出现在播放区。manifest中相邻帧3800→3801的PTS为51.145556→51.296956秒，间隔151.4毫秒，entry-gap.json记录原始数值。录屏本身无法区分Flutter生成帧停顿、Android呈现延后与录制链漏帧。本轮未采集对应FrameTimeline，因此原因保持未知，下一步先用相同入口和素材采集呈现时间线，并做关闭录屏的对照。分开报告生成帧、提交和呈现后，再决定修改哪一层；暂不扩大入口矩阵。\n\n## 配置前提与恢复\n\n首次包装17436完成全站榜后，在热门页连续查询不到精选入口而终止。静态代码与UI一致：showHotRcmd默认false，“其它设置”的“显示热门推荐”开关决定这些按钮是否出现，需重启生效。这是测试准备遗漏，保留flow.log、setup/03至09界面及hidden-entry-note.md，未计为产品失败。\n\n后续featured包装91483先保存原始设置字节，经真实设置页面打开开关、重启，再完成两个精选列表测试。finally通过原字节恢复并与全量设置比较，系统动画值及日志属性核验恢复，普通438重新安装后回到桌面。两次包装均有terminal.json，无播放器、录屏和ADB端口，私有快照已删除。\n\n清理navigation523-cleanup和navigation523-settings共1031472678字节；当时根分区剩112.51GiB、数据盘140.58GiB。已验证稳定、回退及研究APK哈希保持，详见cleanup.json。本轮没有上传云盘，稳定交付保持普通438。\n\n## 后续范围\n\n优先查明第三轮动画缺帧的来源，保留本次反例。其后补齐历史标签、完整合集及可用备用列表、稍后再看有数据入口、番剧/订阅/音乐/离线主列表、无来源过渡和可用返回手势；最终当前候选与357各十次进入、十次返回的呈现对照仍待完成。真实LMK和协调器回收证据继续独立保留，原goal保持进行中。\n"
     }
   ],
   "current_preload_validation": {
@@ -9361,6 +9371,138 @@
       ],
       "selectedEncodedFrames": 1775,
       "independentVideoSearch": "not applicable: SearchType.video absent from actives",
+      "physicalPresentationFPS": "not measured",
+      "stableDelivery": false
+    },
+    "rankEntries438": {
+      "evidence": "E523",
+      "sourceCommit": "08bd4a5",
+      "candidate": {
+        "apk": "artifacts/piliplus-worker-exit-test438-20261025/piliplus-worker-exit-test438-arm64.apk",
+        "sha256": "100180651570af6f9d16d7f70e8d05bad8ad9c6d93393701075692d2323bdfba",
+        "bytes": 250430325,
+        "stableDelivery": false,
+        "versionCode": 438,
+        "runtimeAssetsUnchanged": 14
+      },
+      "entries": [
+        {
+          "entry": "rank-all",
+          "bvid": "BV1xwnE6jEUZ",
+          "cid": 42850847108,
+          "videoCodec": "av01.0.12M.08.0.110.01.01.01.0",
+          "audioCodec": "aac",
+          "size": [
+            3840,
+            2160
+          ],
+          "outputSampleRate": 44100,
+          "outputChannels": 2,
+          "actualRouteType": 2,
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 5223,
+              "playingMs": 14590
+            },
+            {
+              "round": 1,
+              "entryMs": 24699,
+              "playingMs": 34484
+            },
+            {
+              "round": 2,
+              "entryMs": 44581,
+              "playingMs": 54829
+            }
+          ],
+          "retainedRestores": [
+            19240,
+            39080
+          ],
+          "sheets": 6,
+          "selectedEncodedFrames": 501,
+          "screenSha256": "77ee088ad0a0e9c5e4289bbfbcd82e5b4a008013a2e3f2b794c095b29a7c5117"
+        },
+        {
+          "entry": "featured/weekly",
+          "bvid": "BV1HCpS6iEXh",
+          "cid": 42931064048,
+          "videoCodec": "av01.0.08M.08.0.110.01.01.01.0",
+          "audioCodec": "aac",
+          "size": [
+            1920,
+            1080
+          ],
+          "outputSampleRate": 48000,
+          "outputChannels": 2,
+          "actualRouteType": 2,
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 4935,
+              "playingMs": 13995
+            },
+            {
+              "round": 1,
+              "entryMs": 23716,
+              "playingMs": 33182
+            },
+            {
+              "round": 2,
+              "entryMs": 42894,
+              "playingMs": 52614
+            }
+          ],
+          "retainedRestores": [
+            18280,
+            37520
+          ],
+          "sheets": 7,
+          "selectedEncodedFrames": 537,
+          "screenSha256": "d97cdb872c9b8458e6b85f441f784855e3fa63549095c3c2f313aacd90d1340e"
+        },
+        {
+          "entry": "featured/precious",
+          "bvid": "BV1MN4y177PB",
+          "cid": 783037295,
+          "videoCodec": "av01.0.08M.08.0.110.01.01.01.0",
+          "audioCodec": "aac",
+          "size": [
+            1920,
+            1080
+          ],
+          "outputSampleRate": 44100,
+          "outputChannels": 2,
+          "actualRouteType": 2,
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 40767,
+              "playingMs": 51715
+            },
+            {
+              "round": 1,
+              "entryMs": 62438,
+              "playingMs": 72848
+            },
+            {
+              "round": 2,
+              "entryMs": 83978,
+              "playingMs": 94928
+            }
+          ],
+          "retainedRestores": [
+            56588,
+            78108
+          ],
+          "sheets": 8,
+          "selectedEncodedFrames": 686,
+          "screenSha256": "2c75d273d97f1f05b81b25f0235e6ea14d81e8c5903e6bfcc9c84433edb8b0ce"
+        }
+      ],
+      "selectedEncodedFrames": 1724,
+      "continuityStatus": "pending: weekly third entry 151.4ms recorded PTS gap; rendering/presentation versus capture not isolated",
       "physicalPresentationFPS": "not measured",
       "stableDelivery": false
     }
