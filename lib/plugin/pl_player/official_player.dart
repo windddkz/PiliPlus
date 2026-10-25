@@ -101,10 +101,15 @@ class OfficialPlayer extends PlatformPlayer {
     String token,
     int position, {
     bool completed = false,
+    bool settled = false,
   }) {
-    _resumeCheckpoints.remove(token);
+    final previous = _resumeCheckpoints.remove(token);
     if (!completed) {
-      _resumeCheckpoints[token] = position;
+      // A page may already hold the departure target when the settled reply arrives.
+      _resumeCheckpoints[token] = (
+        departure: settled ? previous?.departure ?? position : position,
+        settled: position,
+      );
       while (_resumeCheckpoints.length > 30) {
         _resumeCheckpoints.remove(_resumeCheckpoints.keys.first);
       }
@@ -330,7 +335,7 @@ class OfficialPlayer extends PlatformPlayer {
   static String _preloadScope = '${DateTime.now().microsecondsSinceEpoch}_0';
   static String? _preloadCacheScope;
   static final _checkpointOwners = <(int, int), (String, String)>{};
-  static final _resumeCheckpoints = <String, int>{};
+  static final _resumeCheckpoints = <String, ({int departure, int settled})>{};
 
   static void invalidatePreloads({String? cacheScope}) {
     _checkpointOwners.clear();
@@ -739,6 +744,7 @@ class OfficialPlayer extends PlatformPlayer {
           if (token != null) {
             _registerCheckpointOwner(token);
           }
+          final checkpoint = _resumeCheckpoints[token];
           await _send('open', {
             'load': load,
             'retainPrevious':
@@ -746,8 +752,9 @@ class OfficialPlayer extends PlatformPlayer {
             'previousLoad': departingLoad,
             'previousPosition': departingPosition,
             'resumeFromCheckpoint':
-                token != null &&
-                _resumeCheckpoints[token] == (position?.inMilliseconds ?? 0),
+                checkpoint != null &&
+                (checkpoint.departure == (position?.inMilliseconds ?? 0) ||
+                    checkpoint.settled == (position?.inMilliseconds ?? 0)),
             'frameKey': frameKey,
             'windowKey': windowKey,
             'audioOnly': audioOnly,
@@ -829,7 +836,7 @@ class OfficialPlayer extends PlatformPlayer {
         return;
       }
       _checkpointOwners.remove((originSession, originLoad));
-      _rememberCheckpoint(token, position);
+      _rememberCheckpoint(token, position, settled: true);
       return;
     }
     if (raw.containsKey('load') && raw['load'] != _load) return;

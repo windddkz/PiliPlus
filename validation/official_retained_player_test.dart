@@ -209,6 +209,55 @@ void main() {
     await returning;
   });
 
+  for (final (position, allowed) in [
+    (4500, true),
+    (4726, true),
+    (4501, false),
+  ]) {
+    test('settled reply preserves exact departure target $position: $allowed', () async {
+      final token = 'settled_alias_$position';
+      await prepare(token);
+      final origin = Map.of(getOpen());
+      await prepare('${token}_next');
+      // The page captured its target before the native pause finished settling.
+      await emit(finalCheckpoint(origin, 4726));
+      final returning = open(token, position: position);
+      await Future<void>.delayed(Duration.zero);
+      final resume = getOpen()['resumeFromCheckpoint'];
+      await emit({
+        'event': 'retained_prepared',
+        'target': position,
+        'position': 4726,
+        'duration': 14001,
+      });
+      await returning;
+      expect(resume, allowed);
+    });
+  }
+
+  test('a later departure replaces both previous resume targets', () async {
+    await prepare('alias_revisit');
+    var origin = Map.of(getOpen());
+    await prepare('alias_other');
+    await emit(finalCheckpoint(origin, 4726));
+    await prepare('alias_revisit');
+    origin = Map.of(getOpen());
+    checkpoint = 9000;
+    await prepare('alias_other_again');
+    await emit(finalCheckpoint(origin, 9200));
+    final returning = open('alias_revisit', position: 4500);
+    await Future<void>.delayed(Duration.zero);
+    final resume = getOpen()['resumeFromCheckpoint'];
+    await emit({
+      'event': 'retained_prepared',
+      'target': 4500,
+      'position': 4500,
+      'duration': 14001,
+    });
+    await returning;
+    expect(resume, false);
+  });
+
   test(
     'new visit rejects an older visit checkpoint for the same video',
     () async {
