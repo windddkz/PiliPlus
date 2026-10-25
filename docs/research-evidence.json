@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-25T16:55:09+08:00",
+  "as_of": "2026-10-25T17:33:52+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -7201,6 +7201,16 @@
       "public_text_sha256": "88cf822d0bd92aa06627a88018f2eaec7c8dcd018cbd0ff5fb283e4ddcbca20c",
       "redacted": false,
       "text": "# 驻留播放器的前后台、回收与故障恢复\n\n## 测试范围与结论\n\n正常研究候选135bd2d4在小米14、Android16上完成三次播放中退桌面再进入、一次协调器RUNNING_CRITICAL通知，以及后台worker、活动worker、协调器三类实际进程异常退出。前三类功能路径能继续播放或恢复原进度；活动worker及协调器崩溃后按现有策略回退mpv，前端进程保留。\n\n视觉检查发现一项尚未修复的失败：从竖视频B返回横视频A时，若A的驻留进程已经退出，A的旧画面会先缩成小图，再恢复正常大小。另有静态检查确认的缺口：退出原因识别只匹配旧进程名，尚未适配新worker名称。候选继续保留为研究包，稳定交付仍为普通438。\n\n## 前后台与回收通知\n\nA为BV1VPBYBVEhy/CID34986329628，1080p AVC/AAC、扬声器。三次HOME前后媒体位置分别为151714→157347、161538→169569、173470→181274 ms；前端、协调器及所有已有worker PID保持，实际官方后端、视频身份、策略和播放推进核验通过。录屏对应六个选定窗口，十二张表991个编码帧已审。\n\n回收通知阶段，A进入推荐B（BV1fz2XB8Ect，4K AV1/AAC）后，向自有协调器发送RUNNING_CRITICAL。旧后台worker退出，前台B与协调器PID保持；B从4089推进至10440 ms。返回A恢复至166520 ms，退出后详情State归零、截图引用释放。该通知只验证回调行为，真实系统内存耗尽和LMK仍待测。\n\n回收阶段三个选定窗口、五张表554帧已审。B开头出现黑底中央小头像，独立请求的同CID 480p AVC片头也包含该画面及其后淡入电脑的内容，支持片源解释；实际播放为4K AV1，这份对照只用于判断画面内容。前后台和通知阶段合计十七张表1545个选定帧，重叠窗口可能重复计数。静帧等待保留，编码录像没有用于证明物理屏幕FPS或声画同步。\n\n## 实际进程故障\n\n所有故障命令发送前都核对目标PID、进程名和自有UID10309，再用Android am crash触发真实退出。它与系统因内存不足回收进程属于不同原因。\n\n后台A被终止时，推荐B为1080×1920的BV1MTYbeqEAN，仍由官方内核播放，位置从4288推进至12185 ms；前台B、协调器和前端PID保持。返回A恢复至166892 ms。进入、故障及返回三个窗口共四张表336个编码帧全部审阅，发现下述尺寸失败。\n\n活动A的worker被终止后，协调器退出，前端保留，NativePlayer接管同一视频：位置157069→166300→172467 ms。直接终止协调器时，旧worker也退出，前端同样保留，位置157849→167567→173633 ms。两组回退原因均为“官方播放进程异常”，退出后的页面及截图引用释放。两份录像按5 fps抽样审阅，能看到黑屏加载后恢复播放；本轮只确认恢复可用，尚未满足无缝连续的体验目标。原始录像保留，抽样不能排除短暂闪烁。\n\n## 新发现的尺寸归属问题\n\n`death/lifecycle/frame-778.png`至`frame-790.png`显示，A的旧画面约190×107像素，位于600×338播放区中央；到第792帧恢复满宽。平台窗口的原生缓存确实命中，日志随后才收到A的新首帧，故不能把这段缩图解释为片源内容。\n\n当前OfficialVideo的StreamBuilder初始尺寸直接取共享player.state.width/height。返回A的窗口创建时，共享player仍保留B的1080×1920；在横向播放区按竖比例创建窄窗口，原生FIT_CENTER又将A的横图适配进窄窗口，其结果与实测尺寸吻合。后续需通过真实widget回归固定这个顺序，按页面/帧归属保留正确尺寸，并防止非当前页面的迟到尺寸和viewport回调影响正在播放的页面。\n\n退出原因检查另发现：OfficialPlaybackCoordinator的reply返回活动worker PID，进程名为official_player0/1/2；OfficialPlayerPlugin.exitDiagnostic却只接受精确的旧名official_player。该条件会排除新worker的退出记录，影响崩溃诊断及真实系统回收的识别。修复时需保留PID、会话开始时间、明确回收原因等约束，协调器本身退出与worker退出分别验证。\n\n## 失败记录与收尾\n\n首轮通知脚本误以为只有一个worker，遇到预初始化worker后断言停止，未发通知；改按实际OPEN/RESTORE PID识别活动worker后通过。首个死亡测试包装未显式加载工具链，找不到dart，在安装候选前退出；重新加载既有env-current.sh后执行。首次活动worker死亡夹具沿用官方windowKey判断mpv页面归属，实际已回退播放却触发断言；修正为按视频bvid/cid检查mpv后完成连续播放验证。三项工具失败原样保留。\n\n全部设备任务终态，普通438整包哈希、全量设置和临时日志属性恢复，手机停在桌面，无自有播放器、录屏、转发或私有配置快照。清理navigation518-cleanup共772545639字节；清理回执时根分区117.83GiB、数据盘144.16GiB。稳定、研究及357回退APK均复核并保留。本轮无生产代码改动、无新稳定交付、无云盘上传。证据见analysis.json、death-analysis.json、visual-review.json和cleanup.json；完整目标继续，优先处理上述返回尺寸失败。\n"
+    },
+    {
+      "id": "E519",
+      "source_ref": "execution/20261025-return-frame-geometry438/RESULTS.md",
+      "source_sha256": "1ae685ec170263776bfc94972afbf3cd2ea48078f5fbdf35c527d91a3dead848",
+      "source_bytes": 4159,
+      "title": "返回缓存画面的尺寸归属修复",
+      "public_text_sha256": "1ae685ec170263776bfc94972afbf3cd2ea48078f5fbdf35c527d91a3dead848",
+      "redacted": false,
+      "text": "# 返回缓存画面的尺寸归属修复\n\n## 根因与实现\n\nE518的故障场景已经通过真实OfficialVideo组件复现：横视频A已保存画面，随后共享播放器切到竖视频B；重新创建A窗口时，组件直接采用B的宽高。期望窗口300×150，旧行为实际得到150×300。原生FIT_CENTER再将横向缓存图适配到这个窄窗口，形成真机上看到的小图；A的尺寸事件到达后，窗口才突然恢复满宽。\n\n生产提交495a1f3在现有retainVideoFrame入口保存当前帧所属视频的宽高，最多保留五条尺寸记录，与原生图像缓存的容量相同；页面释放画面时同步移除尺寸记录。返回组件优先使用所属帧的尺寸；正在播放的窗口继续采用当前实际尺寸。同页面切换分P、尚未取得新尺寸时，保留旧像素的几何形态。其他页面的尺寸事件被过滤，其post-frame回调也只能更新自己的缓存画面布局，无法修改当前播放器的viewport。\n\n改动为OfficialPlayer、OfficialVideo两处生产代码及既有official_video_test.dart。尺寸记录只包含两个整数，既有三十项媒体预载池、音轨和音频处理保持原实现。\n\n## 本地验证\n\n有效旧行为红测给出Expected Size(300,150)、Actual Size(150,300)。修复后，播放器、驻留与界面合计116项测试通过。随后扩充同一几何用例，检查其他页面尺寸事件、viewport隔离、原视频重新接管后的尺寸更新，以及释放和第六条记录淘汰；三项完整几何测试再次通过，三文件静态分析无问题。测试夹具首次遗漏NetworkSource必填audioSource参数的编译失败单独保留，未作为产品红测。\n\n统一构建耗时171.83秒，新APK为同包名ARM64 profile版438，SHA256 `5b63e18e2eca7fd3fe7ef7c666e245c1ff3b9414f9df37ca42ace3d9ba8da110`。签名与十四份官方运行资产保持一致，冻结的三份构建输入和提交逐项核对。产物位于 `artifacts/piliplus-return-geometry-test438-20261025/piliplus-return-geometry-test438-arm64.apk`，仍是研究候选。\n\n## 真机验证\n\n小米14、Android16、扬声器，横视频BV1VPBYBVEhy（1920×1080 AVC/AAC）和竖视频BV1MTYbeqEAN（1080×1920 AV1/AAC）互为A/B，各做三轮。每轮先打开A，再经自有应用深链进入B；确认两页仍在导航栈且A已驻留后，核对自有worker PID/UID并实际触发A进程崩溃，再系统返回A。深链用于固定横竖素材，这六轮只验返回窗口和故障后续播，未计入来源卡片进入动画矩阵。\n\n六轮均重新使用官方后端恢复正确视频，原策略一致，没有初始定位超时。横视频返回后位置为40107、40125、41775 ms，继续采样推进至45363、45363、47522 ms；竖视频对应41959、40293、39224 ms，随后推进至47313、45912、44846 ms。每轮最后退出详情页，详情State为零，截图引用释放。\n\n六个返回窗口按录像可见时钟与精确解码帧索引校准，共十二张表、1171个选定编码帧全部审阅。原先缓存图先缩小、再突然放大的现象在这些窗口中未再出现，横竖两种方向均保持正确比例。等待重建播放器时仍有静态画面，首次新内容与旧画面之间也可能有时间推进；本轮没有测物理显示帧率或音频输出同步。\n\n## 收尾与剩余工作\n\n所有构建、设备、录屏和解码任务终态。恢复普通438整包、全部设置、临时日志属性与桌面，无自有播放进程、录屏、转发及私有设置文件。删除测试缓存85918352字节、构建和清理包缓存3081862592字节及四个构建链接，总计约2.95GiB；回执时根分区117.75GiB、数据盘144.03GiB。研究包、稳定包与357回退包保留并校验。\n\n完整目标继续。E518发现的编号worker退出原因识别仍待修复，真实系统内存回收、其他入口和动画设置、357同条件实际呈现对照仍待补齐。该候选未升稳定，本轮没有云盘上传。具体状态、六轮结果、源码哈希、视觉范围和清理回执分别见check-result.json、source438.json、lifecycle/与cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -9095,6 +9105,27 @@
       "staticGap": "exitDiagnostic rejects numbered worker process names",
       "realMemoryPressureTested": false,
       "stableDelivery": false
+    },
+    "returnGeometry438": {
+      "evidence": "E519",
+      "commit": "495a1f394850cdc41540b7e8fc07531e003d270f",
+      "candidate": {
+        "apk": "artifacts/piliplus-return-geometry-test438-20261025/piliplus-return-geometry-test438-arm64.apk",
+        "sha256": "5b63e18e2eca7fd3fe7ef7c666e245c1ff3b9414f9df37ca42ace3d9ba8da110",
+        "bytes": 250430273,
+        "stableDelivery": false,
+        "versionCode": 438,
+        "runtimeAssetsUnchanged": 14
+      },
+      "flutterTests": 116,
+      "returnRounds": 6,
+      "directions": [
+        "portrait to landscape",
+        "landscape to portrait"
+      ],
+      "selectedEncodedFrames": 1171,
+      "stableDelivery": false,
+      "remaining": "Numbered worker exit classification, full entrance/settings matrix and 357 presented-frame pairing; static wait remains"
     }
   }
 }

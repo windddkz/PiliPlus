@@ -2139,6 +2139,17 @@
       ],
       "validation": "E517: failing prior behavior, 113 tests, analysis, normal candidate 10 rounds/9 retained restores",
       "stableDelivery": false
+    },
+    {
+      "commit": "495a1f394850cdc41540b7e8fc07531e003d270f",
+      "title": "fix: preserve retained frame geometry across video pages",
+      "files": [
+        "lib/plugin/pl_player/official_player.dart",
+        "lib/plugin/pl_player/widgets/official_video.dart",
+        "validation/official_video_test.dart"
+      ],
+      "validation": "E519: old widget failure, 116 related tests, capacity/release checks, analysis, 6 real returns after inactive worker crash, 1171 reviewed frames",
+      "stableDelivery": false
     }
   ]
 }
