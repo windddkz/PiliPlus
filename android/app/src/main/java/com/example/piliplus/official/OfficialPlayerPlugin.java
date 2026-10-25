@@ -254,6 +254,7 @@ public final class OfficialPlayerPlugin
                             surfaceGeneration++;
                         }
                         SurfaceHolder.Callback callback = new SurfaceHolder.Callback() {
+                            private int createdWidth, createdHeight;
                             private boolean owns() {
                                 return current && token == session && hostView == view && !closing;
                             }
@@ -261,6 +262,8 @@ public final class OfficialPlayerPlugin
                                 window.captureGeneration++;
                                 if (!owns())
                                     return;
+                                createdWidth = view.getWidth();
+                                createdHeight = view.getHeight();
                                 surface = holder.getSurface();
                                 surfaceGeneration++;
                                 emit(values("session", session, "event", "platform_surface_ready"));
@@ -273,7 +276,12 @@ public final class OfficialPlayerPlugin
                             public void surfaceChanged(
                                     SurfaceHolder holder, int format, int width, int height) {
                                 window.captureGeneration++;
+                                boolean initialSize = createdWidth > 0 && createdHeight > 0
+                                        && width == createdWidth && height == createdHeight;
+                                createdWidth = createdHeight = 0;
                                 if (owns() && remote != null && matchingFrameWindow(frameKey)) {
+                                    // Creation already attached this size; keep its first output intact.
+                                    if (initialSize) return;
                                     Bundle data = windowData(surface);
                                     data.remove("surface");
                                     send("resize", data, null, null);
