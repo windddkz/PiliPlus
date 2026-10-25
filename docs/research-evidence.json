@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-25T17:57:42+08:00",
+  "as_of": "2026-10-25T18:20:54+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -7221,6 +7221,16 @@
       "public_text_sha256": "4e53c2077b9dffcc650b527cbb9b1fdb25dbc7da52fed51af8cfe2fc40f15736",
       "redacted": false,
       "text": "# 编号播放进程的退出原因识别\n\n## 故障机制与修复\n\n驻留播放采用三个子进程，名称为official_player0、official_player1、official_player2。OfficialPlaybackCoordinator.reply返回当前活动播放进程的PID，前端插件据此查询Android的退出记录。插件原先只接受旧名称official_player，因此即使PID、退出时间和系统回收原因都匹配，编号进程的记录仍被过滤，最终显示exit_record_unavailable。\n\n修复在原条件中加入三个精确名称，保留旧进程的兼容分支；PID必须一致，退出时间必须处于当前会话，恢复资格仍由已有ProcessReclaimPolicy决定。只有非主动终止、已进入播放阶段，且记录为LOW_MEMORY或已识别的kill_bg_proc，才允许按系统回收恢复。其他退出原因沿用故障回退。协调器PID、其他包、额外后缀及未知编号均被排除。\n\n## 自动测试\n\n新增validation/process_exit_diagnostic_test.py，直接提取生产exitDiagnostic方法，用受控Android历史记录执行真实过滤逻辑和原有ProcessReclaimPolicy。旧代码首先在official_player0的LOW_MEMORY记录上失败；修正后，三个编号进程和旧名称均通过，同时覆盖错误PID、旧会话、其他进程、崩溃、主动退出、准备阶段、记录缺失、查询异常和旧Android版本。red.log、green.log保留前后输出。\n\n既有coordinator_lifecycle_test.py和resource_recovery_test.py通过，检查子进程死亡后的同步回调顺序、重复通知、页面/账号归属，以及恢复中的暂停、切视频、退出和重复请求。自动测试覆盖分类与控制逻辑；真实低内存回收后的整条恢复链仍待设备证据。\n\n## 构建与真机回归\n\n正常研究APK通过统一构建入口生成，耗时173.94秒，包名com.example.piliplus.audio.dev、versionCode 438、ARM64。签名与普通438一致，十四份官方运行资产逐一一致。构建基于113c5d9及冻结的插件/测试修改，生产提交为fea26380f368e8bf5891594245fb01c03e1c898d；source438.json、candidate.json和apk-identity.log记录完整身份。\n\n小米14、Android16上播放BV1VPBYBVEhy/CID34986329628，1920×1080、AVC/AAC。前端显示官方后端，输出路由策略为扬声器；本轮未测物理音频输出。核对自有UID10309及当前活动PID14328后，使用am crash终止official_player0。Android退出记录为reason=4、APP CRASH(EXCEPTION)，前端进程保持，mpv恢复同一视频。媒体位置从157366 ms推进到166300 ms，再到172067 ms；退出后详情页面State归零、导航图片释放。\n\n20.59秒录像按5 fps抽样，两张表共103帧已审。画面在崩溃后有黑屏加载，再恢复连续内容。本轮确认故障回退可用，连续性仍有等待；抽样结果用于观察恢复过程，物理呈现帧率和音画同步另行验收。\n\n## 收尾与未验证范围\n\n手机已恢复普通稳定438，完整设置一致，临时日志属性恢复，停在桌面；无自有播放器、录屏、端口转发及私有设置快照。构建及清理包装缓存共删除3055649667字节，根分区余118.31 GiB、数据盘余143.78 GiB；源码、原始证据、稳定包、研究包和357回退包均保留。\n\n停止Gradle时曾在android目录误用相对环境脚本路径，默认wrapper开始下载；随即中断，随后通过绝对路径加载既有工具链并成功停止守护进程。两份零字节临时下载文件已按明确路径删除，记录见interrupted-download-cleanup.json，实际构建和设备测试未受影响。\n\n本轮修复的是编号播放进程的记录过滤。协调器自身遭系统回收、退出记录发布晚于Binder死亡通知，以及真实LMK后的恢复仍保留为待测；未知退出继续采用原有回退。研究包未升为稳定交付，也没有上传云盘。完整导航目标的其余入口、动画设置和357同条件呈现对照继续推进。\n"
+    },
+    {
+      "id": "E521",
+      "source_ref": "execution/20261025-motion438/RESULTS.md",
+      "source_sha256": "50da8d603dd99627a3f5ed211d3f147cee58526ea1717a31228cc80a4bf3ad64",
+      "source_bytes": 4161,
+      "title": "驻留播放的动画开关兼容性",
+      "public_text_sha256": "50da8d603dd99627a3f5ed211d3f147cee58526ea1717a31228cc80a4bf3ad64",
+      "redacted": false,
+      "text": "# 驻留播放的动画开关兼容性\n\n## 测试范围\n\n正常研究候选10018065在小米14、Android16上完成应用内禁动画三轮、系统减少动态效果三轮，以及恢复正常动画后一轮，共七轮首页视频进入与系统返回。APK沿用E520，生产代码未变；临时debuggable包装只用于备份和恢复自有设置文件，实际播放均使用正常候选。\n\n测试素材为BV1Popj6UExx/CID42644344820，1920×1080 AV1/AAC，实际OfficialPlayer后端。路由策略显示扬声器，物理音频输出及屏幕呈现帧率留在对应验收项。本轮以同一素材检查设置变化和驻留恢复，其他入口继续按覆盖矩阵执行。\n\n## 开关实际生效值\n\n| 场景 | 操作与观察 | 轮次 | 播放采样位置 |\n|---|---|---|---|\n| 应用禁动画 | 在真实设置页面选择noTransition；LiveVideoRoute控制器时长为0、入口截图为空，系统disableAnimations为false | 3 | 13298、30627、49339 ms |\n| 系统减少动态效果 | 应用设为native，临时将系统三项动画比例设为0；MediaQuery.disableAnimations为true，路由时长为0、入口截图为空 | 3 | 67253、84567、102073 ms |\n| 恢复正常动画 | 恢复系统原值1.0，应用保持native；MediaQuery标志恢复false，路由时长为200000微秒，入口截图恢复 | 1 | 119426 ms |\n\n十四次播放状态采样均为官方后端，视频身份与原生策略一致，位置正常推进。日志记录六次原播放器驻留恢复；七次返回后，详情页State均归零，导航图片均已释放。应用开关通过UI生效，系统设置通过实际Flutter标志核验，结论覆盖这两条独立路径。\n\n## 录像检查\n\n应用禁动画六个窗口359帧、系统禁动画六个窗口309帧、重新开启两个窗口138帧，共十四张表806个选定编码帧全部审阅。禁动画时页面直接替换，返回回到原列表；重新开启后，卡片进入和页面滑动返回恢复。所选窗口未见非等比拉伸、比例跳变或旧页面残留。\n\n关闭动画后，播放器准备和重新挂接阶段仍可出现短暂黑底、加载标志或静帧等待。正常动画对照能看到封面过渡后接替视频。这里记录实际加载表现；本轮验收对象为导航开关、驻留恢复与资源释放。\n\n时间定位沿用录屏叠加时钟与编码PTS的人工校准。应用模式第111帧PTS 2.003967秒对应18:09:42.705；系统模式第101帧PTS 2.025111秒对应18:11:35.882；恢复模式第114帧PTS 2.014311秒对应18:12:56.102。三个anchor.png均已查看，完整选帧清单见各visual/manifest.json，visual-review.json记录已审文件及哈希。\n\n## 采集问题与恢复检查\n\n首次分析脚本未提供包配置，vm_service无法解析，发生在手机操作前；加入指向既有依赖的本地配置后静态检查通过。第一次真机包装把底部导航标签排除在点击范围外，在选择“我的”之前停止，已根据实际UI边界修正。第二次包装读到了预期的空入口截图，但时长字段读为null；当前Dart SDK的Duration直接存储inMicroseconds，读取脚本改用该字段后完成有效测试。两次失败包装均在退出时恢复原设置，原始记录单独保留。\n\n系统模式的早期读数还包含已经销毁、等待GC的旧路由对象，其控制器值为0；后续采样按既有_disposed字段排除。早期记录仍包含值为1的当前路由，禁动画时长均为0。整个采集只使用只读VM接口，未调用evaluate或invoke改变应用状态。\n\n最终安装恢复为普通稳定438，setting.hive原始字节及全部设置值复核一致，系统三项动画值恢复原值，手机停在桌面。无自有播放、录屏、ADB端口及私有设置快照残留。两个临时包装缓存合计删除1031472678字节，清理时根分区118.26 GiB、数据盘143.76 GiB；源码、研究包、稳定包和357回退包保留。\n\n本轮补齐当前候选的首页动画开关验证。完整目标仍保留其他入口、多层及手势边界、357同条件呈现配对与最终稳定候选验收；候选保持研究状态，无云盘上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -9153,6 +9163,63 @@
       "workerCrashCycles": 1,
       "reviewedSamples": 103,
       "genuineLowMemoryRecovery": "not tested",
+      "stableDelivery": false
+    },
+    "motionSettings438": {
+      "evidence": "E521",
+      "sourceCommit": "5a2a05b",
+      "candidate": {
+        "apk": "artifacts/piliplus-worker-exit-test438-20261025/piliplus-worker-exit-test438-arm64.apk",
+        "sha256": "100180651570af6f9d16d7f70e8d05bad8ad9c6d93393701075692d2323bdfba",
+        "bytes": 250430325,
+        "stableDelivery": false,
+        "versionCode": 438,
+        "runtimeAssetsUnchanged": 14
+      },
+      "modes": [
+        {
+          "mode": "app-disabled",
+          "rounds": 3,
+          "routeDurationUs": 0,
+          "systemDisableAnimations": false,
+          "endPositionsMs": [
+            13298,
+            30627,
+            49339
+          ],
+          "retainedRestores": 2,
+          "sheets": 6,
+          "selectedFrames": 359
+        },
+        {
+          "mode": "system-disabled",
+          "rounds": 3,
+          "routeDurationUs": 0,
+          "systemDisableAnimations": true,
+          "endPositionsMs": [
+            67253,
+            84567,
+            102073
+          ],
+          "retainedRestores": 3,
+          "sheets": 6,
+          "selectedFrames": 309
+        },
+        {
+          "mode": "reenabled",
+          "rounds": 1,
+          "routeDurationUs": 200000,
+          "systemDisableAnimations": false,
+          "endPositionsMs": [
+            119426
+          ],
+          "retainedRestores": 1,
+          "sheets": 2,
+          "selectedFrames": 138
+        }
+      ],
+      "selectedEncodedFrames": 806,
+      "physicalPresentationFPS": "not measured",
       "stableDelivery": false
     }
   }
