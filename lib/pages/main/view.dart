@@ -64,7 +64,7 @@ class _MainAppState extends PopScopeState<MainApp>
   void _warmUpOfficial() {
     if (!mounted ||
         !Platform.isAndroid ||
-        ModalRoute.of(context)?.isCurrent != true ||
+        !observedRoute.isCurrent ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
         !Pref.officialAudioBackend ||
         !Pref.preInitPlayer ||

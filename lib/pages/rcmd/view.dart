@@ -34,8 +34,7 @@ class _RcmdPageState extends State<RcmdPage>
         !VideoHttp.prefetchEnabled ||
         !controller.scrollController.hasClients ||
         controller.scrollController.position.isScrollingNotifier.value ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
-        ModalRoute.of(context)?.isCurrent != true) {
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return false;
     }
     final main = Get.find<MainController>();
