@@ -7331,6 +7331,16 @@
       "public_text_sha256": "6d00ba7355a5289ff8b7874edb4031f81c0b69c154a37c57b95e5608ecf4c428",
       "redacted": false,
       "text": "# 无来源视频进入的首帧交接\n\n## 结果\n\n无来源深链重新进入驻留视频时，改为先准备可显示画面，再推进详情页滑入动画。小米14上同一视频连续三轮进入，上一轮约43—59毫秒的初段黑底未再出现；逐帧图显示，页面滑入时播放器已经带有驻留画面。普通卡片进入另测三轮，进入与返回未见明显比例跳变或旧页面残留。\n\n生产提交315270d。六轮官方内核播放、断点推进和退出资源检查通过，五次恢复驻留播放器。共审查13张联系表、1055个选定编码帧。这是驻留命中路径的局部修复验证；冷缓存、加载失败和等待期间返回的真机补测仍需完成，不能据此宣称所有无来源入口均已验收。\n\n## 实现\n\n参照官方9.14.0 Story分支先安装位图、等待预绘制、再启动动画的顺序，协调本项目自己的路由与原生播放窗口。官方分支的既有证据见E347、E512；本次未将其认作小米普通深链或一加设备的完整实现。\n\nVideoDetailController复用既有的首帧回调，提供页面首次画面就绪信号。该回调仍经过PlPlayerController的流代际与播放器实例检查。播放错误、仅音频、非官方后端加载完成或手动播放初始化，也会释放等待。每个页面只完成一次就绪信号，切换分P不会重新拦住已经完成的进入动画。\n\nVideoRouteApp只在没有有效来源卡片、动画开启且路由正在进入时暂缓前进。目标页面继续布局、绘制和创建原生窗口；就绪后等一个Flutter帧，再继续原有200毫秒滑入。等待超时设为120毫秒，实际恢复还受事件循环和下一帧调度影响。超时后展示正常加载页面。已经返回或销毁的路由不会被迟到回调重新推入，被另一页面覆盖的路由仍能完成自身进入，避免返回后停在屏外。\n\n普通卡片过渡、返回截图保护、30项预载池、原生音频时钟、首帧有效性检查及运行库均保持既有实现。本次协调的是页面显示顺序，没有提前宣告连续播放已经开始。\n\n## 真机与测量边界\n\n使用正常profile ARM64 APK，包名com.example.piliplus.audio.dev，版本码438。设备小米14 / Android16。视频BV11toaBkEA5、CID37741659526，1080p80档AV1 / AAC，实际输出48kHz双声道、扬声器route2。对照E530同一设备、同一视频和轨道，播放断点及采样时间不同。\n\n| 测量 | E530 | E531 |\n| --- | --- | --- |\n| 三轮深链进入的初段黑底 | 59.155 / 42.678 / 58.733ms | 三轮均未检出 |\n| 视频区域黑色编码帧数 | 5 / 4 / 6 | 0 / 0 / 0 |\n| 六轮播放及退出检查 | 通过 | 通过 |\n\n黑色帧使用同一右侧播放区20×200像素、灰度小于20的比例超过98%的条件，检测点击后两秒内的区间，并逐张核对完整页面。素材对应片段是明亮图表，因此可以用此条件区分加载黑底；不能用于任意暗色片源。三轮均能看见视频随页面滑入，未出现“暂停动画后原生窗口也无法出画”的问题。录像结果没有测出等待究竟由就绪还是超时释放，因而不报告每轮实际等待毫秒数。原生首帧事件与连续输出仍分开记录。\n\n首次运行旧分析脚本时，因它断言黑色帧必然存在，在空列表上失败。这是分析工具假设失效，dark-analysis.log保留；修正工具以允许零黑色帧后，三轮均为零，完整录像人工检查一致。原始录像、时钟锚点及native日志未修改。\n\n本轮没有采集新的FrameTimeline或物理输出数据，不能将编码帧统计写成120FPS或物理屏幕零黑帧，也没有证明首音、下载或解码更快。来源卡片首次进入仍存在准备等待。\n\n## 自动验证\n\n25项相关widget测试通过，4个修改文件的静态分析通过。新增测试使用真实VideoRouteApp，覆盖画面就绪、就绪错误、超时、等待期间pop、移除、页面覆盖、关闭动画、减少动态效果与依赖变更；超时不会因重复依赖回调重新计时，子树绘制保持进行。既有返回截图、双向移动、多层路由与非Android行为测试一并通过。\n\n这些widget测试不能替代Android窗口行为，因此另跑了上述六轮正常APK真机流程。源码文件哈希与构建快照一致，安装后APK哈希实际读回核验。\n\n## 交付状态与清理\n\n研究APK：artifacts/piliplus-entry-gate-test438-20261026/piliplus-entry-gate-test438-arm64.apk，250431137字节，SHA256 da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454。签名与既有开发版相同，14项运行库资源逐字节一致。APK构建时HEAD为dffce0b，含source438.json列出的四份改动；这些文件已原样提交为315270d。\n\n设备已恢复普通稳定438、原始设置和桌面，采集进程、端口转发、私有配置快照已清理。移除3166303520字节构建缓存，清理后根分区104.54GiB、数据盘140.61GiB；交付、回退和研究APK哈希保留核验。本轮未上传云盘，候选尚未升为稳定交付。\n\n下一步补无来源冷缓存、加载中返回与页面按钮返回的有效真机样本。音乐、离线及稍后再看缺数据的入口保持未测，E523偶发录屏缺口和最终候选交付继续在原目标内。其他机型、HDR色彩和物理音画同步本轮未重测。\n\n证据：PLAN.md、source438.json、candidate.json、comparison.json、candidate-dark.json、device-analysis.json、visual-review.json、widget.log、analyze.log、device/identity.json、device/terminal.json、cleanup.json，以及两组screen.mp4 / native.log / events.json / visual。\n"
+    },
+    {
+      "id": "E532",
+      "source_ref": "execution/20261026-entry-boundaries438/RESULTS.md",
+      "source_sha256": "0ecbbc2d021a94c815e3a9970a4e06b7062d4d228fe55d99b2cb4c67d5f8c890",
+      "source_bytes": 4536,
+      "title": "无驻留进入与返回边界验证",
+      "public_text_sha256": "0ecbbc2d021a94c815e3a9970a4e06b7062d4d228fe55d99b2cb4c67d5f8c890",
+      "redacted": false,
+      "text": "# 无驻留进入与返回边界验证\n\n## 结论\n\n复用生产提交315270d构建的正常438候选da757d17，本轮没有修改应用或重新打包。小米14 / Android16完成七轮播放返回及三轮首帧前快速取消，共十轮有效样本。26张联系表、1733个选定编码帧位置已人工检查；相邻窗口可能重复计入帧位置。\n\n| 场景 | 有效次数 | 结果与范围 |\n| --- | --- | --- |\n| 不带CID的公开深链，无驻留播放器 | 1 | 官方内核播放及退出通过；第二次停在获取分P信息阶段，单列失败 |\n| 带CID的公开深链，无驻留播放器 | 3 | 播放进度持续推进，返回后页面卸载、截图释放；加载黑底仍可见 |\n| 页面返回箭头 | 3 | 点击前截图确认箭头可见，实际返回原列表，未见明显比例跳变或残留 |\n| 带CID深链启动后立即返回 | 3 | 首帧前退出，日志有对应页面截图release；录像保持原列表，资源检查通过 |\n\n“无驻留”通过每轮强制停止并重启应用实现，保留账号、设置和磁盘缓存，日志无RESTORE。它不是清空磁盘缓存的网络冷启动。正常播放样本使用BV11toaBkEA5 / CID37741659526、1080p80档AV1、AAC、48kHz双声道，实际输出route2。带CID公开入口设定resumeLatestPart=false，因此只用于这条单P素材的播放器边界，不能替代多P历史恢复验收。\n\n三轮带CID播放位置分别为509558→517959、524593→532923、4212→12864毫秒。第三轮在片头附近，保留实际位置；本轮未独立验证此前完播历史写入的完整过程。按钮返回两轮位于page-return3，另一轮在page-return-final，不能按目录名或旧工具固定打印的“3 rounds”重复计数。\n\n## 等待与取消的适用范围\n\n无驻留进入时仍出现黑色加载区，随后正常出画；120毫秒有界等待没有把页面卡住。由于本轮没有记录等待释放原因，不能断言每次恰好由超时释放。E531驻留三轮零黑帧的结论继续只适用于驻留命中，不能扩大到所有首次进入。\n\n快速取消三轮在发送深链后很早返回，原生日志只有对应页面的release-pending/release，未记录首帧。三个录像全片仅23、22、25个编码帧，静态列表所占时间较长；这种稀疏记录不能用作帧率。返回后的只读VM样本确认没有mounted或showing的详情页、没有未释放截图。该结果覆盖早期取消，目标窗口已建立、解码尚未完成时的较晚取消还需单独验证。\n\n## 失败样本与工具修正\n\nno-source-cold1在约17秒录像内停留于“获取中...”弹窗，四次只读VM查询均找不到活动播放器，native日志没有播放窗口事件。代码显示，不带CID入口先由SearchHttp.ab2cWithDimension取得分P信息，再导航到详情。现有证据只定位到前置请求未完成，具体网络或接口原因尚未查明；不能归因于本次路由等待，也不能把带CID成功写成此问题已修复。\n\n页面按钮第二轮实际已返回，但旧断言要求堆内State对象总数为零，误报失败。快照中的唯一对象mounted=false、showing=false，两张截图imageReleased=true；采样未请求GC。新检查验证完整采样、页面已卸载、图片已释放，保留旧失败记录，并以自检覆盖活动页面、未释放图片及采样截断。它只能证明这些所有权状态，不能证明全进程没有内存泄漏。\n\n## 版本与收尾\n\nAPK为artifacts/piliplus-entry-gate-test438-20261026/piliplus-entry-gate-test438-arm64.apk，250431137字节，SHA256 da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454。源码、签名与14项运行库沿用E531已核对产物。本轮未改音频算法或30项预载策略，也没有重新测量物理音画同步、HDR色彩或系统FrameTimeline。\n\n三个设备包装均已结束并恢复普通稳定438、原始配置和桌面。采集进程、端口转发和私有配置快照已清理。删除772549265字节可重建缓存，根分区余106.9GiB、数据盘余140.48GiB，交付及回退APK哈希核验保持。本轮未上传，候选尚未升为稳定交付。\n\n下一步完成较晚加载取消及最新候选的验收差异核对。缺数据入口继续标记未测；E523偶发呈现缺口、最终交付及完整目标其余条件保持开放。\n\n证据：analysis.json、visual-review.json、sampling-failure.md、check_resources.py、各组events/native/VM/录像/visual、device*/terminal.json、cleanup.json。\n"
     }
   ],
   "current_preload_validation": {
@@ -9986,6 +9996,50 @@
         "no FrameTimeline or physical output measurement this round",
         "not final stable delivery"
       ]
+    },
+    "entryBoundaries438": {
+      "evidence": "E532",
+      "production": "315270d",
+      "normal_apk_sha256": "da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454",
+      "valid_play_return_rounds": 7,
+      "early_cancel_rounds": 3,
+      "page_button_rounds": 3,
+      "reviewed_sheets": 26,
+      "selected_frame_occurrences": 1733,
+      "limits": [
+        "无驻留时仍有加载黑底；磁盘缓存未清",
+        "前置分P信息请求失败一次，原因未明",
+        "较晚加载取消待测；未重采FrameTimeline"
+      ],
+      "cleanup": {
+        "removedDirs": [
+          "/data/fast/swork-caches/bilibili-analysis/navigation532-cleanup"
+        ],
+        "removedLinks": [],
+        "bytes": 772549265,
+        "freeGiB": {
+          "/": 106.9,
+          "/data/fast": 140.48
+        },
+        "retainedAPKHashes": {
+          "artifacts/piliplus-retry-session438-20261024/piliplus-retry-session438-arm64.apk": "a34c9781bd8e399c374d3da48b6c3b2f17e0ff6d85449ec4ade919c6af626026",
+          "artifacts/piliplus-rollback357-for438-20261024/piliplus-rollback357-for438-arm64.apk": "a71a2119e46aa87e0d5702a9ef82154b290da655f9bd1e5428269a116eec5c14",
+          "artifacts/piliplus-animation-gate-test438-20261025/piliplus-animation-gate-test438-arm64.apk": "cd94b38da34af5e18b7ca663a8f2b149f842032e140c4a7e57395698e5598cfd",
+          "artifacts/piliplus-entry-coverage-test438-20261025/piliplus-entry-coverage-test438-arm64.apk": "01b6ae03505700aad3786c2b6816fd7f9d13aebddf1077d46a2d8881c19937c7",
+          "artifacts/piliplus-retention-miss-test438-20261025/piliplus-retention-miss-test438-arm64.apk": "0f2c0cb1923be13702afdde8c204015d12fa9a427055914b11d144b811e8f581",
+          "artifacts/piliplus-checkpoint-alias-test438-20261025/piliplus-checkpoint-alias-test438-arm64.apk": "135bd2d40ff7a34cb70bdbc7d8a7bfed5829226171070d3a65144f3b9d5052c3",
+          "artifacts/piliplus-return-geometry-test438-20261025/piliplus-return-geometry-test438-arm64.apk": "5b63e18e2eca7fd3fe7ef7c666e245c1ff3b9414f9df37ca42ace3d9ba8da110",
+          "artifacts/piliplus-worker-exit-test438-20261025/piliplus-worker-exit-test438-arm64.apk": "100180651570af6f9d16d7f70e8d05bad8ad9c6d93393701075692d2323bdfba",
+          "artifacts/piliplus-initial-surface-test438-20261025/piliplus-initial-surface-test438-arm64.apk": "dbba77133ee9e9683bf2f7a2c6a0b143403a1d590e2245fa6ba8fc21719d2488",
+          "artifacts/piliplus-entry-gate-test438-20261026/piliplus-entry-gate-test438-arm64.apk": "da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454"
+        },
+        "phoneHome": true,
+        "noOwnedPlayerOrAdbRecording": true,
+        "noPorts": true,
+        "settingsRestored": true,
+        "privateSnapshotsRemoved": true
+      },
+      "status": "partial validation; full goal remains active"
     }
   }
 }
