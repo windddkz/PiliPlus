@@ -2150,6 +2150,16 @@
       ],
       "validation": "E519: old widget failure, 116 related tests, capacity/release checks, analysis, 6 real returns after inactive worker crash, 1171 reviewed frames",
       "stableDelivery": false
+    },
+    {
+      "commit": "fea26380f368e8bf5891594245fb01c03e1c898d",
+      "title": "fix(player): recognize exit records for numbered playback workers",
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "validation/process_exit_diagnostic_test.py"
+      ],
+      "validation": "E520: production-method red/green, lifecycle and recovery tests; actual worker crash fallback on Xiaomi14; real LMK pending",
+      "stableDelivery": false
     }
   ]
 }
