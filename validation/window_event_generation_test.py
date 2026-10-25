@@ -32,18 +32,22 @@ public class Check {
  static class Frames {
   int releases;java.util.function.BooleanSupplier captureGuard;
   void release(String key){releases++;}
-  void capture(Window w,String key,java.util.function.BooleanSupplier guard,Runnable done){captureGuard=guard;done.run();}
+  Window bound;
+  void capture(Window w,String key,java.util.function.BooleanSupplier guard,java.util.function.BiConsumer<Runnable,Runnable> prepare,Runnable done){bound=w;captureGuard=guard;if(prepare==null)done.run();else prepare.accept(done,done);}
  }
  static class Call {
-  String method="retainVideoFrame";
-  @SuppressWarnings("unchecked") <T>T argument(String key){return (T)(key.equals("frameKey")?"A":Long.valueOf(7));}
+  String method="retainVideoFrame";boolean pause;
+  @SuppressWarnings("unchecked") <T>T argument(String key){return (T)(key.equals("pauseBeforeCapture")?Boolean.valueOf(pause):key.equals("frameKey")?"A":Long.valueOf(7));}
  }
- static class Result {void success(Object value){}}
+ static class MethodChannel {interface Result {void success(Object value);void error(String code,String message,Object details);void notImplemented();}}
+ static class Result implements MethodChannel.Result {public void success(Object value){}public void error(String c,String m,Object d){}public void notImplemented(){}}
  static class Plugin {
   int surfaceGeneration=1,frameReadySurfaceGeneration=-1;boolean frameRendered;boolean allowPausedFrame=true;
   long frameLoad=7,session=1;boolean closing;String frameKey="A",lastStage;
   Number number(Call call,String key,int fallback){return call.argument(key);}
   Surface surface=new Surface();HostView hostView=new HostView();Window frameWindow=new Window();Frames videoFrames=new Frames();
+  MethodChannel.Result pauseResult;
+  void send(String op,Bundle data,MethodChannel.Result result,Runnable success){if(!op.equals("pauseForCapture"))throw new AssertionError(op);pauseResult=result;}
   List<Map<String,Object>> forwarded=new ArrayList<>();
   void emit(Map<String,Object> event){forwarded.add(event);}
   // PLUGIN_METHODS
@@ -79,10 +83,18 @@ public class Check {
    n.outputWindow(p.windowData(p.surface));n.emit("first_video_frame");p.receiveEvent(n.event);
    check(p.frameWindow.reveals==1&&p.frameReadySurfaceGeneration==p.surfaceGeneration,"Replacement window not delivered");
    p.retain(new Call(),new Result());check(p.videoFrames.captureGuard.getAsBoolean(),"Current capture rejected");
-   p.surfaceGeneration++;check(!p.videoFrames.captureGuard.getAsBoolean(),"Capture accepted replacement surface before first frame");
+   Window original=p.videoFrames.bound;p.surfaceGeneration++;
+   check(p.videoFrames.captureGuard.getAsBoolean()&&p.videoFrames.bound==original,"New foreground window invalidated bound outgoing capture");
    n.outputWindow(p.windowData(p.surface));n.emit("first_video_frame");p.receiveEvent(n.event);
-   check(!p.videoFrames.captureGuard.getAsBoolean(),"Old capture accepted after replacement rendered");
+   check(p.videoFrames.captureGuard.getAsBoolean(),"Same source lost while window identity is checked by capture owner");
+   p.frameLoad++;check(!p.videoFrames.captureGuard.getAsBoolean(),"Replaced media accepted old capture");p.frameLoad--;
+   p.session++;check(!p.videoFrames.captureGuard.getAsBoolean(),"Replaced session accepted old capture");p.session--;
    p.retain(new Call(),new Result());check(p.videoFrames.captureGuard.getAsBoolean(),"Replacement capture rejected");
+   Call departure=new Call();departure.pause=true;p.retain(departure,new Result());
+   check(p.pauseResult!=null,"Departure did not request native pause");
+   original=p.videoFrames.bound;p.frameWindow=new Window();
+   check(p.videoFrames.bound==original&&p.videoFrames.captureGuard.getAsBoolean(),"Deferred request retargeted incoming window");
+   p.pauseResult.success(null);
    int count=p.forwarded.size();Bundle missing=new Bundle(n.event);missing.remove("surfaceGeneration");p.receiveEvent(missing);
    check(p.forwarded.size()==count,"Missing window identity accepted");
    p.surface=null;p.receiveEvent(n.event);check(p.forwarded.size()==count,"Detached window accepted");

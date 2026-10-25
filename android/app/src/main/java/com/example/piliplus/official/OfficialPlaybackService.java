@@ -179,6 +179,18 @@ public class OfficialPlaybackService extends Service {
                 case "pause":
                     runtime.play(false);
                     break;
+                case "pauseForCapture": {
+                    final long captureSession = session;
+                    final int request = message.arg1;
+                    runtime.pauseForCapture(data.getLong("load", -1), paused -> {
+                        if (session != captureSession || owner == null) return;
+                        Bundle reply = new Bundle();
+                        reply.putBoolean("ok", paused);
+                        if (!paused) reply.putString("error", "capture_pause_unconfirmed");
+                        send(REPLY, request, reply);
+                    });
+                    return;
+                }
                 case "probeEndpoint":
                     runtime.testEndpoint(data.getInt("endpoint"));
                     break;

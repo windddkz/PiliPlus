@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.BiConsumer;
 
 /** UI-only last frames; compressed media, decoders and clocks remain in the player service. */
 final class OfficialVideoFrames implements ComponentCallbacks2 {
@@ -165,6 +166,11 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
     }
 
     void capture(Window window, String key, BooleanSupplier ready, Runnable done) {
+        capture(window, key, ready, null, done);
+    }
+
+    void capture(Window window, String key, BooleanSupplier ready,
+            BiConsumer<Runnable, Runnable> prepare, Runnable done) {
         trace("capture key=" + key + " busy=" + (cancelCapture != null));
         if (!closed && window != null && !window.disposed && key != null
                 && key.equals(window.key) && window.pausedFrame && window.shown != null
@@ -193,8 +199,9 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
             height *= size;
         }
         float scale = Math.min(1f, 640f / Math.max(width, height));
-        Bitmap bitmap = OfficialHdrFrame.bitmap(Math.max(1, Math.round(width * scale)),
-                Math.max(1, Math.round(height * scale)), window.captureSurface != null);
+        int bitmapWidth = Math.max(1, Math.round(width * scale));
+        int bitmapHeight = Math.max(1, Math.round(height * scale));
+        boolean hdr = window.captureSurface != null;
         // A new foreground window may appear while this outgoing window is still valid.
         int generation = window.captureGeneration;
         float[] transform = window.captureTransform;
@@ -212,39 +219,65 @@ final class OfficialVideoFrames implements ComponentCallbacks2 {
         };
         capturingKey = key;
         cancelCapture = finish;
-        ui.postDelayed(finish, 50);
-        try {
-            PixelCopy.request(source, bitmap, result -> {
-                trace("pixel key=" + key + " result=" + result + " finished=" + finished[0] + " generation=" + generation + "/" + window.captureGeneration);
-                if (!finished[0] && !closed && !window.disposed && key.equals(window.key)
-                        && generation == window.captureGeneration
-                        && result == PixelCopy.SUCCESS) {
-                    trace("captured key=" + key);
-                    Bitmap retained = bitmap;
-                    if (transform != null && !OfficialHdrFrame.isHdr(bitmap)) {
-                        retained = OfficialHdrFrame.bitmap(bitmap.getWidth(), bitmap.getHeight(),
-                                OfficialHdrFrame.isHdr(bitmap));
-                        Canvas canvas = new Canvas(retained);
-                        canvas.drawColor(android.graphics.Color.BLACK);
-                        Matrix matrix = new Matrix();
-                        matrix.setScale(transform[0], transform[1]);
-                        matrix.postTranslate(transform[2] * bitmap.getWidth(),
-                                transform[3] * bitmap.getHeight());
-                        canvas.drawBitmap(bitmap, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
+        boolean[] copying = {false};
+        Runnable copy = () -> {
+            if (finished[0] || copying[0]) return;
+            if (closed || window.disposed || !key.equals(window.key)
+                    || generation != window.captureGeneration || !ready.getAsBoolean()
+                    || !source.isValid()) {
+                trace("capture invalidated key=" + key);
+                finish.run();
+                return;
+            }
+            copying[0] = true;
+            trace("copy key=" + key + " prepared=" + (prepare != null)
+                    + " generation=" + generation);
+            ui.removeCallbacks(finish);
+            ui.postDelayed(finish, 50);
+            Bitmap bitmap = OfficialHdrFrame.bitmap(bitmapWidth, bitmapHeight, hdr);
+            try {
+                PixelCopy.request(source, bitmap, result -> {
+                    trace("pixel key=" + key + " result=" + result + " finished=" + finished[0] + " generation=" + generation + "/" + window.captureGeneration);
+                    if (!finished[0] && !closed && !window.disposed && key.equals(window.key)
+                            && generation == window.captureGeneration
+                            && result == PixelCopy.SUCCESS) {
+                        trace("captured key=" + key);
+                        Bitmap retained = bitmap;
+                        if (transform != null && !OfficialHdrFrame.isHdr(bitmap)) {
+                            retained = OfficialHdrFrame.bitmap(bitmap.getWidth(), bitmap.getHeight(),
+                                    OfficialHdrFrame.isHdr(bitmap));
+                            Canvas canvas = new Canvas(retained);
+                            canvas.drawColor(android.graphics.Color.BLACK);
+                            Matrix matrix = new Matrix();
+                            matrix.setScale(transform[0], transform[1]);
+                            matrix.postTranslate(transform[2] * bitmap.getWidth(),
+                                    transform[3] * bitmap.getHeight());
+                            canvas.drawBitmap(bitmap, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
+                            bitmap.recycle();
+                        }
+                        Frame frame = new Frame(retained, transform, flipX, flipY);
+                        frames.put(key, frame);
+                        window.show(frame);
+                        while (frames.size() > 5) release(frames.keySet().iterator().next());
+                    } else {
                         bitmap.recycle();
                     }
-                    Frame frame = new Frame(retained, transform, flipX, flipY);
-                    frames.put(key, frame);
-                    window.show(frame);
-                    while (frames.size() > 5) release(frames.keySet().iterator().next());
-                } else {
-                    bitmap.recycle();
-                }
+                    finish.run();
+                }, ui);
+            } catch (RuntimeException error) {
+                bitmap.recycle();
                 finish.run();
-            }, ui);
-        } catch (RuntimeException error) {
-            bitmap.recycle();
-            finish.run();
+            }
+        };
+        if (prepare == null) {
+            copy.run();
+        } else {
+            ui.postDelayed(finish, 250);
+            try {
+                prepare.accept(copy, finish);
+            } catch (RuntimeException error) {
+                finish.run();
+            }
         }
     }
 

@@ -600,6 +600,49 @@ void main() {
     },
   );
 
+  test('departure binds native capture before disposal starts', () async {
+    final player = await create();
+    final captured = Completer<void>();
+    messenger.setMockMethodCallHandler(commands, (call) async {
+      calls.add(call);
+      if (call.method == 'retainVideoFrame') await captured.future;
+      return null;
+    });
+    final retaining = player.retainVideoFrame(
+      'route-A/video-A',
+      pauseBeforeCapture: true,
+    );
+    final disposal = player.dispose();
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.where((c) => c.method == 'dispose'), isEmpty);
+    expect(calls.where((c) => c.method == 'pause'), isEmpty);
+    final request = calls.singleWhere((c) => c.method == 'retainVideoFrame');
+    expect(request.arguments['pauseBeforeCapture'], isTrue);
+    captured.complete();
+    await retaining;
+    await disposal;
+    expect(calls.where((c) => c.method == 'dispose'), hasLength(1));
+  });
+
+  test('lost departure preparation cannot block disposal', () async {
+    final player = await create();
+    final captured = Completer<void>();
+    messenger.setMockMethodCallHandler(commands, (call) async {
+      calls.add(call);
+      if (call.method == 'retainVideoFrame') await captured.future;
+      return null;
+    });
+    final retaining = player.retainVideoFrame(
+      'route-A/video-A',
+      pauseBeforeCapture: true,
+    );
+    await player.dispose();
+    await retaining;
+    captured.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.where((c) => c.method == 'dispose'), hasLength(1));
+  });
+
   test(
     'source handoff waits for the departing frame and forwards its new owner',
     () async {

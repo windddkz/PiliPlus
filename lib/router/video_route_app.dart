@@ -1,9 +1,16 @@
+import 'dart:async';
+
 import 'package:PiliPlus/router/video_entry_transition.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class VideoRouteApp extends GetMaterialApp {
+  static void holdReturn(BuildContext context, Future<void> ready) {
+    final route = ModalRoute.of(context);
+    if (route is _LiveVideoRoute) unawaited(route.holdReturn(ready));
+  }
+
   const VideoRouteApp({
     super.key,
     super.title,
@@ -66,6 +73,33 @@ class _LiveVideoRoute extends GetPageRoute<dynamic> {
       super.canTransitionTo(nextRoute);
 
   final VideoEntrySnapshot? entry;
+  bool _disposed = false;
+  int _returnEpoch = 0;
+
+  Future<void> holdReturn(Future<void> ready) async {
+    final animation = controller;
+    if (_disposed ||
+        transitionDuration == Duration.zero ||
+        navigator?.userGestureInProgress == true ||
+        animation?.status != AnimationStatus.reverse) {
+      return;
+    }
+    final epoch = ++_returnEpoch;
+    animation!.stop(canceled: false);
+    try {
+      await ready.timeout(const Duration(milliseconds: 400));
+    } catch (_) {
+      // Failed captures must not prevent the page from closing.
+    }
+    if (_disposed || epoch != _returnEpoch) return;
+    // The returning page mounts its cached output after this same capture completes.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!_disposed &&
+        epoch == _returnEpoch &&
+        animation.status == AnimationStatus.reverse) {
+      unawaited(animation.reverse());
+    }
+  }
 
   @override
   Duration get transitionDuration =>
@@ -114,6 +148,7 @@ class _LiveVideoRoute extends GetPageRoute<dynamic> {
 
   @override
   void dispose() {
+    _disposed = true;
     entry?.dispose();
     super.dispose();
   }

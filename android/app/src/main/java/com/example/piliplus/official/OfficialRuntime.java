@@ -132,6 +132,9 @@ final class OfficialRuntime {
     private AtomicInteger resourceUpdates = new AtomicInteger();
     private boolean initAttempted, prepared, graphActive, dspActive, awaitingMediaInfo;
     private volatile boolean wantedPlaying;
+    private int observedPlayerState = -1;
+    private boolean awaitingPlayingState;
+    private java.util.function.Consumer<Boolean> capturePauseReply;
     private OfficialVideoTracks videoPolicy;
     private int actualVideoQuality;
     private boolean automaticVideoActive;
@@ -749,7 +752,8 @@ final class OfficialRuntime {
             worker.post(() -> run(token, () -> {
                 switch (event) {
                     case "state":
-                        if ((Integer) invoke(args[2], "unbox-impl") != 2)
+                        observePlayerState((Integer) invoke(args[2], "unbox-impl"));
+                        if (observedPlayerState != 2)
                             break;
                         // Official state notifications survive an item-dependent prepared callback miss.
                     case "prepared":
@@ -772,8 +776,10 @@ final class OfficialRuntime {
                         invoke(player, "setVolume", volume);
                         if (startPosition > 0)
                             invoke(player, "seekTo", true, startPosition, 5000L);
-                        if (wantedPlaying)
+                        if (wantedPlaying) {
+                            awaitingPlayingState = true;
                             invoke(player, "start");
+                        }
                         emit("prepared");
                         heartbeat(token);
                         break;
@@ -2609,6 +2615,10 @@ final class OfficialRuntime {
     }
     void play(boolean value) throws Exception {
         if (parked) throw new IllegalStateException("Restore the parked session before playback");
+        if (value) {
+            finishCapturePause(false);
+            if (!wantedPlaying) awaitingPlayingState = true;
+        }
         boolean startingRetained = value && !wantedPlaying && retainedResume;
         wantedPlaying = value;
         if (startingRetained) {
@@ -2637,6 +2647,41 @@ final class OfficialRuntime {
             worker.post(initialOutput);
         }
     }
+    private void observePlayerState(int state) {
+        observedPlayerState = state;
+        if (state == 3) awaitingPlayingState = false;
+        if (state == 4 && !awaitingPlayingState && !wantedPlaying)
+            finishCapturePause(true);
+    }
+
+    private void finishCapturePause(boolean paused) {
+        java.util.function.Consumer<Boolean> reply = capturePauseReply;
+        capturePauseReply = null;
+        if (reply != null) reply.accept(paused);
+    }
+
+    void pauseForCapture(long requestedLoad, java.util.function.Consumer<Boolean> reply)
+            throws Exception {
+        finishCapturePause(false);
+        if (requestedLoad != load || !prepared || player == null || parked) {
+            reply.accept(false);
+            return;
+        }
+        // isPaused reports the requested state before the native render loop stops.
+        boolean paused = observedPlayerState == 4 && !awaitingPlayingState && !wantedPlaying;
+        capturePauseReply = reply;
+        try {
+            play(false);
+        } catch (Exception error) {
+            finishCapturePause(false);
+            return;
+        }
+        if (paused) finishCapturePause(true);
+        else worker.postDelayed(() -> {
+            if (capturePauseReply == reply) finishCapturePause(false);
+        }, 220);
+    }
+
     long position(long requestedLoad) throws Exception {
         if (requestedLoad != load || !prepared || player == null)
             throw new IllegalStateException("Position requires the current prepared source");
@@ -2781,6 +2826,9 @@ final class OfficialRuntime {
         }
     }
     private void release(boolean preserveOutput) throws Exception {
+        finishCapturePause(false);
+        observedPlayerState = -1;
+        awaitingPlayingState = false;
         cancelResourceRefresh();
         cancelInitialOutput();
         parked = retainedResume = false;

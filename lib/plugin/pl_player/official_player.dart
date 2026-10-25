@@ -181,15 +181,20 @@ class OfficialPlayer extends PlatformPlayer {
   }
 
   Future<void>? _frameCapture;
+  Future<void>? get pendingFrameCapture => _frameCapture;
 
-  Future<void> retainVideoFrame(String frameKey) {
+  Future<void> retainVideoFrame(
+    String frameKey, {
+    bool pauseBeforeCapture = false,
+  }) {
     if (_disposed || _disposing != null || _dead) return Future.value();
     return _frameCapture ??=
         _send('retainVideoFrame', {
               'load': _load,
               'frameKey': frameKey,
+              'pauseBeforeCapture': pauseBeforeCapture,
             })
-            .timeout(const Duration(milliseconds: 80))
+            .timeout(Duration(milliseconds: pauseBeforeCapture ? 330 : 80))
             .catchError((Object _) {})
             .whenComplete(() => _frameCapture = null);
   }

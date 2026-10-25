@@ -434,15 +434,26 @@ public final class OfficialPlayerPlugin
             long load = number(call, "load", -1).longValue();
             long captureSession = session;
             int captureSurfaceGeneration = surfaceGeneration;
+            boolean presented = frameRendered
+                    && frameReadySurfaceGeneration == captureSurfaceGeneration;
             OfficialVideoFrames.trace("retain key=" + key + " session=" + session + " load=" + load
                     + " activeLoad=" + frameLoad + " rendered=" + frameRendered
                     + " surface=" + surfaceGeneration + " readySurface=" + frameReadySurfaceGeneration
                     + " matches=" + Objects.equals(frameKey, key));
             videoFrames.capture(frameWindow, key,
-                    () -> !closing && session == captureSession && frameRendered
-                            && surfaceGeneration == captureSurfaceGeneration
-                            && frameReadySurfaceGeneration == captureSurfaceGeneration
+                    () -> !closing && session == captureSession && presented
                             && frameLoad == load && Objects.equals(frameKey, key),
+                    Boolean.TRUE.equals(call.argument("pauseBeforeCapture")) ? (copy, cancel) -> {
+                            Bundle pause = new Bundle();
+                            pause.putLong("load", load);
+                            send("pauseForCapture", pause, new MethodChannel.Result() {
+                                @Override public void success(Object ignored) { copy.run(); }
+                                @Override public void error(String code, String message, Object details) {
+                                    cancel.run();
+                                }
+                                @Override public void notImplemented() { cancel.run(); }
+                            }, null);
+                    } : null,
                     () -> result.success(null));
             return;
         }

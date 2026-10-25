@@ -145,6 +145,32 @@ check(PixelCopy.bitmap.recycled&&!shown(outgoing),"replaced source surface accep
 navigation.capture(outgoing,"old",()->active[0],()->{});outgoing.retarget("old");PixelCopy.pending.done(0);
 check(PixelCopy.bitmap.recycled&&!shown(outgoing),"same-page reopen accepted stale copy");
 PixelCopy.delayed=false;navigation.close();
+var deferred=new OfficialVideoFrames(c,h);var old=deferred.new Window(c,52,"old","old-page");
+Runnable[] pending={null,null};int[] completed={0};PixelCopy.bitmap=null;
+deferred.capture(old,"old",()->true,(copy,cancel)->{pending[0]=copy;pending[1]=cancel;},()->completed[0]++);
+check(PixelCopy.bitmap==null&&completed[0]==0,"copy started before preparation completed");
+var next=deferred.new Window(c,53,"new","new-page");pending[0].run();
+check(shown(old)&&!shown(next)&&completed[0]==1,"deferred capture lost original window");
+deferred.release("old");PixelCopy.bitmap=null;
+deferred.capture(old,"old",()->true,(copy,cancel)->pending[0]=copy,()->completed[0]++);
+h.advance(251);pending[0].run();
+check(completed[0]==2&&PixelCopy.bitmap==null&&!shown(old),"late preparation revived timed out capture");
+for(int mode=0;mode<7;mode++){
+ var owner=new OfficialVideoFrames(c,h);var w=owner.new Window(c,80+mode,"A","page-A");
+ boolean[] alive={true};PixelCopy.bitmap=null;int before=completed[0];
+ owner.capture(w,"A",()->alive[0],(copy,cancel)->{pending[0]=copy;pending[1]=cancel;},()->completed[0]++);
+ if(mode==0)w.dispose();else if(mode==1)w.captureGeneration++;else if(mode==2)w.retarget("B");
+ else if(mode==3)owner.close();else if(mode==4)owner.onLowMemory();else if(mode==5)alive[0]=false;else pending[1].run();
+ pending[0].run();pending[0].run();
+ check(completed[0]==before+1&&PixelCopy.bitmap==null&&!shown(w),"invalid preparation started a copy: "+mode);owner.close();
+}
+PixelCopy.delayed=true;PixelCopy.bitmap=null;
+deferred.capture(old,"old",()->true,(copy,cancel)->pending[0]=copy,()->completed[0]++);
+h.advance(200);pending[0].run();check(PixelCopy.bitmap!=null,"valid delayed preparation never copied");
+int beforePixelTimeout=completed[0];h.advance(51);PixelCopy.pending.done(0);
+check(completed[0]==beforePixelTimeout+1&&PixelCopy.bitmap.recycled&&!shown(old),"copy timeout lost cancellation after preparation");
+PixelCopy.delayed=false;deferred.close();
+
 var hdr=new OfficialVideoFrames(c,h);var hw=hdr.new Window(c,60,"hdr","hdr-page");
 var actualHdr=new android.view.Surface();setSource(hw,actualHdr);
 hdr.capture(hw,"hdr",()->true,()->{});

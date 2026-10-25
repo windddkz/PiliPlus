@@ -18,6 +18,7 @@ class Rx<T> {T value;Rx(this.value);}
 class OfficialPlayer {
  String windowKey='route-A',frameKey='frame-A';
  (int,int)? resumableIdentity=(7,1);
+ Future<void>? pendingFrameCapture;
 }
 class Controls {
  bool processing=false,isCloseAll=false,isLive=false,enableBlock=true,preInitPlayer=true;
@@ -110,7 +111,7 @@ Future<void> main() async {
   GStorage.settings='original';scenarios++;
  }
  final p=Page();p.didPushNext();WidgetsBinding.instance.pending=Completer<void>();
- final returning=p.didPopNext();p.isShowing=false;WidgetsBinding.instance.pending!.complete();
+ final returning=p.didPopNext();await Future<void>.delayed(Duration.zero);p.isShowing=false;WidgetsBinding.instance.pending!.complete();
  await returning;WidgetsBinding.instance.pending=null;
  check(p.videoDetailController.opens==0&&p.plPlayerController!.plays==0,'covered again while awaiting frame');
  scenarios++;
@@ -120,6 +121,7 @@ Future<void> main() async {
   if(kind=='paused')q.plPlayerController!.playerStatus=Status.paused;
   q.didPushNext();WidgetsBinding.instance.pending=Completer<void>();
   final first=q.didPopNext();
+  await Future<void>.delayed(Duration.zero);
   q.didPushNext();
   if(kind=='changed') {
    (q.plPlayerController!.videoPlayerController as OfficialPlayer).resumableIdentity=(7,2);
@@ -135,6 +137,34 @@ Future<void> main() async {
  }
  check(failures.isEmpty,'latest return only; preserve play intent: $failures');
 
+ for(final mode in ['ready','covered','disposed','closed']) {
+  final q=Page();q.didPushNext();
+  final capture=Completer<void>();
+  (q.plPlayerController!.videoPlayerController as OfficialPlayer).pendingFrameCapture=capture.future;
+  final returning=q.didPopNext();
+  await Future<void>.delayed(Duration.zero);
+  check(!q.isShowing&&q.plPlayerController!.plays==0&&q.videoDetailController.opens==0,
+      'cached returning window mounted before outgoing capture');
+  if(mode=='covered')q.didPushNext();
+  if(mode=='disposed')q.mounted=false;
+  if(mode=='closed')q.plPlayerController!.isCloseAll=true;
+  capture.complete();await returning;
+  check(q.isShowing==(mode=='ready'),'late capture revived $mode return');
+  check(q.plPlayerController!.plays==(mode=='ready'?1:0),'late capture resumed $mode return');
+  scenarios++;
+ }
+ {
+  final q=Page();q.didPushNext();
+  final returning=q.didPopNext();
+  final capture=Completer<void>();
+  // Flutter RouteObserver calls the covered page before the outgoing page's didPop.
+  (q.plPlayerController!.videoPlayerController as OfficialPlayer).pendingFrameCapture=capture.future;
+  await Future<void>.delayed(Duration.zero);
+  check(!q.isShowing,'didPopNext ran before didPop registered its capture');
+  capture.complete();await returning;
+  check(q.isShowing&&q.plPlayerController!.plays==1,'ordered return never resumed');
+  scenarios++;
+ }
  final expiryFailures=<String>[];
  for(final point in [123250,0]) {
   VideoHttp.prefetchEnabled=true;VideoHttp.checkpoint=point;

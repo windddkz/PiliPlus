@@ -60,6 +60,7 @@ import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/view/view.dart';
+import 'package:PiliPlus/router/video_route_app.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
@@ -154,7 +155,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     final player =
         videoDetailController.plPlayerController.videoPlayerController;
     if (player is OfficialPlayer) {
-      unawaited(player.retainVideoFrame(videoDetailController.frameKey));
+      unawaited(
+        player.retainVideoFrame(
+          videoDetailController.frameKey,
+          pauseBeforeCapture: true,
+        ),
+      );
     }
     _cancelOutputRetention();
     if (animation == null) return;
@@ -535,6 +541,20 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     final returnEpoch = _departureEpoch;
     _returnFramePending = true;
+    // RouteObserver notifies this page before the departing page registers its capture.
+    await Future<void>.value();
+    if (!mounted || returnEpoch != _departureEpoch) return;
+    final outgoing =
+        videoDetailController.plPlayerController.videoPlayerController;
+    if (outgoing is OfficialPlayer && outgoing.pendingFrameCapture != null) {
+      // Mounting the cached HDR window earlier can cover the departing page.
+      await outgoing.pendingFrameCapture;
+      if (!mounted ||
+          returnEpoch != _departureEpoch ||
+          videoDetailController.plPlayerController.isCloseAll) {
+        return;
+      }
+    }
     setState(() => isShowing = true);
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !isShowing || returnEpoch != _departureEpoch) return;
@@ -606,6 +626,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void didPop() {
     _holdOutputDuring(ModalRoute.of(context)?.animation);
+    final player =
+        videoDetailController.plPlayerController.videoPlayerController;
+    if (player is OfficialPlayer) {
+      final ready = player.pendingFrameCapture;
+      if (ready != null) VideoRouteApp.holdReturn(context, ready);
+    }
     setState(() => isShowing = false);
     super.didPop();
   }
