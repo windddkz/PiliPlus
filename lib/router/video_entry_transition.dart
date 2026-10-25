@@ -84,7 +84,6 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
   Rect? _paintedRect;
   Rect? _paintedTargetRect;
   bool _finished = false;
-  bool _revealing = false;
   double? _returnProgress;
 
   @override
@@ -104,7 +103,7 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
 
   void _videoReady() {
     if (widget.animation.isCompleted && mounted && !_finished) {
-      setState(() => _revealing = true);
+      setState(_finish);
     }
   }
 
@@ -155,53 +154,46 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
           ),
           if (!_finished && image != null)
             Positioned.fill(
-              child: AnimatedOpacity(
-                opacity: _revealing ? 0 : 1,
-                duration: const Duration(milliseconds: 120),
-                onEnd: () {
-                  if (_revealing && !_finished) setState(_finish);
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (event) {
+                  if (_paintedRect?.contains(event.localPosition) == true) {
+                    snapshot.revealVideo();
+                  }
                 },
-                child: Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerDown: (event) {
-                    if (_paintedRect?.contains(event.localPosition) == true) {
-                      snapshot.revealVideo();
-                    }
-                  },
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _VideoEntryPainter(
-                        image: image,
-                        radius: 12 * (1 - t),
-                        backgroundColor: Theme.of(context).canvasColor,
-                        target: () => _paintedTargetRect,
-                        repaint: _layoutChanges,
-                        rect: () {
-                          if (_returnProgress != null && _paintedRect != null) {
-                            return _paintedRect!;
-                          }
-                          // Read geometry after layout, including late media dimensions.
-                          final root = context.findRenderObject();
-                          final target = snapshot.targetKey.currentContext
-                              ?.findRenderObject();
-                          final begin = root is RenderBox && root.hasSize
-                              ? root.globalToLocal(snapshot.rect.topLeft) &
-                                    snapshot.rect.size
-                              : snapshot.rect;
-                          final end =
-                              root is RenderBox &&
-                                  target is RenderBox &&
-                                  target.attached &&
-                                  target.hasSize
-                              ? root.globalToLocal(
-                                      target.localToGlobal(Offset.zero),
-                                    ) &
-                                    target.size
-                              : begin;
-                          _paintedTargetRect = end;
-                          return _paintedRect = Rect.lerp(begin, end, t)!;
-                        },
-                      ),
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _VideoEntryPainter(
+                      image: image,
+                      radius: 12 * (1 - t),
+                      backgroundColor: Theme.of(context).canvasColor,
+                      target: () => _paintedTargetRect,
+                      repaint: _layoutChanges,
+                      rect: () {
+                        if (_returnProgress != null && _paintedRect != null) {
+                          return _paintedRect!;
+                        }
+                        // Read geometry after layout, including late media dimensions.
+                        final root = context.findRenderObject();
+                        final target = snapshot.targetKey.currentContext
+                            ?.findRenderObject();
+                        final begin = root is RenderBox && root.hasSize
+                            ? root.globalToLocal(snapshot.rect.topLeft) &
+                                  snapshot.rect.size
+                            : snapshot.rect;
+                        final end =
+                            root is RenderBox &&
+                                target is RenderBox &&
+                                target.attached &&
+                                target.hasSize
+                            ? root.globalToLocal(
+                                    target.localToGlobal(Offset.zero),
+                                  ) &
+                                  target.size
+                            : begin;
+                        _paintedTargetRect = end;
+                        return _paintedRect = Rect.lerp(begin, end, t)!;
+                      },
                     ),
                   ),
                 ),

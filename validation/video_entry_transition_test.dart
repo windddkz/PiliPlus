@@ -142,7 +142,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 250));
           expect(
             entryPaint,
-            findsOneWidget,
+            mode == 'early-frame' ? findsNothing : findsOneWidget,
           );
           if (mode == 'late-target') {
             expect(tester.getSize(find.byKey(snapshot.targetKey)).height, 500);
@@ -151,17 +151,8 @@ void main() {
           if (mode == 'complete' || mode == 'late-target') {
             snapshot.revealVideo();
             await tester.pump();
-            expect(entryPaint, findsOneWidget);
-            await tester.pump(const Duration(milliseconds: 60));
-            final fade = tester.widget<FadeTransition>(
-              find
-                  .ancestor(
-                    of: entryPaint,
-                    matching: find.byType(FadeTransition),
-                  )
-                  .first,
-            );
-            expect(fade.opacity.value, closeTo(.5, .01));
+            expect(entryPaint, findsNothing);
+            expect(snapshot.image, isNull);
           }
           if (mode == 'delayed-frame') {
             await tester.pump(const Duration(seconds: 5));
@@ -188,7 +179,9 @@ void main() {
         if (mode == 'cancel' ||
             mode == 'cancel-loading' ||
             mode == 'cancel-handoff') {
-          final imageSize = paintedBounds(tester).size;
+          final imageSize = mode == 'cancel-handoff'
+              ? null
+              : paintedBounds(tester).size;
           Get.back<dynamic>(result: 42);
           if (mode == 'cancel-loading') updates.value = 2;
           if (mode != 'cancel-handoff') {
@@ -198,7 +191,7 @@ void main() {
             );
             expect(entryPaint, findsOneWidget);
             final returningSize = paintedBounds(tester).size;
-            expect(returningSize.width, closeTo(imageSize.width, 1e-6));
+            expect(returningSize.width, closeTo(imageSize!.width, 1e-6));
             expect(returningSize.height, closeTo(imageSize.height, 1e-6));
             expect(snapshot.image, isNotNull);
           }
@@ -432,7 +425,7 @@ void main() {
     animation.value = 1;
     await tester.pump();
     snapshot.revealVideo();
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(
       (await pixel(700, 100)).toARGB32(),
       Colors.blue.toARGB32(),
