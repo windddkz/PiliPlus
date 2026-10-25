@@ -2118,6 +2118,17 @@
       "title": "fix(player): coordinate paused frame capture with video return animation",
       "source_candidate": "animation-gate-test438",
       "validation": "E511/E512"
+    },
+    {
+      "commit": "1405bbef846fb9bd0711c8f10c2f2ec34992f562",
+      "title": "fix(navigation): capture covers for account video previews",
+      "files": [
+        "lib/pages/mine/widgets/history_item.dart",
+        "lib/pages/mine/widgets/later_item.dart",
+        "validation/mine_video_entry_test.dart"
+      ],
+      "validation": "E513",
+      "stableDelivery": false
     }
   ]
 }
