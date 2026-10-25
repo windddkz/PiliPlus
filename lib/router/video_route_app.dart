@@ -6,6 +6,11 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class VideoRouteApp extends GetMaterialApp {
+  static void holdEntry(BuildContext context, Future<void> ready) {
+    final route = ModalRoute.of(context);
+    if (route is _LiveVideoRoute) unawaited(route.holdEntry(ready));
+  }
+
   static void holdReturn(BuildContext context, Future<void> ready) {
     final route = ModalRoute.of(context);
     if (route is _LiveVideoRoute) unawaited(route.holdReturn(ready));
@@ -74,7 +79,33 @@ class _LiveVideoRoute extends GetPageRoute<dynamic> {
 
   final VideoEntrySnapshot? entry;
   bool _disposed = false;
+  bool _entryHeld = false;
   int _returnEpoch = 0;
+
+  Future<void> holdEntry(Future<void> ready) async {
+    final animation = controller;
+    if (_disposed ||
+        _entryHeld ||
+        entry?.image != null ||
+        transitionDuration == Duration.zero ||
+        animation?.status != AnimationStatus.forward) {
+      return;
+    }
+    _entryHeld = true;
+    animation!.stop(canceled: false);
+    try {
+      await ready.timeout(const Duration(milliseconds: 120));
+    } catch (_) {
+      // Loading failure must not keep the destination page off screen.
+    }
+    if (_disposed || animation.status != AnimationStatus.forward) {
+      return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!_disposed && animation.status == AnimationStatus.forward) {
+      unawaited(animation.forward());
+    }
+  }
 
   Future<void> holdReturn(Future<void> ready) async {
     final animation = controller;

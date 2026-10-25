@@ -1012,6 +1012,13 @@ class VideoDetailController extends GetxController
   }
 
   int _filePlaybackRevision = 0;
+  final _entryFrameReady = Completer<void>();
+  Future<void> get entryFrameReady => _entryFrameReady.future;
+
+  void _revealEntryVideo() {
+    if (!_entryFrameReady.isCompleted) _entryFrameReady.complete();
+    (args['videoEntry'] as VideoEntrySnapshot?)?.revealVideo();
+  }
 
   void _acceptFilePosition(int revision, int sourceCid, Duration position) {
     if (!isClosed &&
@@ -1029,7 +1036,7 @@ class VideoDetailController extends GetxController
     NetworkSource? source,
   }) async {
     final entrySnapshot = args['videoEntry'] as VideoEntrySnapshot?;
-    if (entrySnapshot?.image != null) {
+    if (!_entryFrameReady.isCompleted || entrySnapshot?.image != null) {
       _entryStatusWorker ??= everAll(
         [
           plPlayerController.dataStatus,
@@ -1041,7 +1048,7 @@ class VideoDetailController extends GetxController
               plPlayerController.onlyPlayAudio.value ||
               (plPlayerController.dataStatus.value == .loaded &&
                   plPlayerController.videoPlayerController is NativePlayer)) {
-            entrySnapshot?.revealVideo();
+            _revealEntryVideo();
           }
         },
       );
@@ -1077,14 +1084,14 @@ class VideoDetailController extends GetxController
       seasonId: isUgc ? null : seasonId,
       pgcType: isUgc ? null : pgcType,
       videoType: videoType,
-      onFirstVideoFrame: entrySnapshot?.revealVideo,
+      onFirstVideoFrame: _revealEntryVideo,
       frameKey: frameKey,
       windowKey: heroTag,
       onInit: () {
         if (plPlayerController.videoPlayerController is! OfficialPlayer ||
             plPlayerController.onlyPlayAudio.value ||
             !(autoplay ?? _autoPlay.value)) {
-          entrySnapshot?.revealVideo();
+          _revealEntryVideo();
         }
         videoState.value = true;
         setSubtitle(vttSubtitlesIndex.value);

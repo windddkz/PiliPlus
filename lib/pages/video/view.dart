@@ -639,6 +639,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    VideoRouteApp.holdEntry(context, videoDetailController.entryFrameReady);
     if (videoDetailController.removeSafeArea) {
       padding = .zero;
     } else {
