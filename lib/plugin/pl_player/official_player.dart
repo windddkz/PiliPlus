@@ -125,11 +125,16 @@ class OfficialPlayer extends PlatformPlayer {
     }
   }
 
+  void Function(Duration)? _filePositionCheckpoint;
+
   Future<int?> _checkpointPosition() async {
     final token = _networkSource?.officialPreloadToken;
-    if (token == null ||
-        _sourcePreloadScope != _preloadScope ||
-        onPositionCheckpoint == null ||
+    final fileCheckpoint = _filePositionCheckpoint;
+    final networkCheckpoint =
+        token != null &&
+        _sourcePreloadScope == _preloadScope &&
+        onPositionCheckpoint != null;
+    if ((!networkCheckpoint && fileCheckpoint == null) ||
         _disposed ||
         _dead ||
         !_nativePrepared ||
@@ -141,6 +146,7 @@ class OfficialPlayer extends PlatformPlayer {
       return null;
     }
     final load = _load;
+    final seekTail = _seekTail;
     final completed = state.completed;
     int? position;
     try {
@@ -159,11 +165,17 @@ class OfficialPlayer extends PlatformPlayer {
     if (!_disposed &&
         !_dead &&
         _load == load &&
-        _sourcePreloadScope == _preloadScope &&
+        identical(_seekTail, seekTail) &&
+        (fileCheckpoint != null || _sourcePreloadScope == _preloadScope) &&
+        !_seekUncertain &&
         position != null &&
         position >= 0) {
-      _rememberCheckpoint(token, position, completed: completed);
-      return position;
+      final finalPosition = state.completed ? 0 : position;
+      fileCheckpoint?.call(Duration(milliseconds: finalPosition));
+      if (networkCheckpoint && _sourcePreloadScope == _preloadScope) {
+        _rememberCheckpoint(token, finalPosition, completed: state.completed);
+      }
+      return finalPosition;
     }
     return null;
   }
@@ -674,6 +686,9 @@ class OfficialPlayer extends PlatformPlayer {
     _isLive = isLive;
     final original = source;
     _networkSource = source is NetworkSource ? source : null;
+    _filePositionCheckpoint = source is FileSource
+        ? source.onPositionCheckpoint
+        : null;
     videoQuality = null;
     automaticVideo = false;
     _audioOnly = audioOnly;
@@ -1471,6 +1486,7 @@ class OfficialPlayer extends PlatformPlayer {
     final capture = _frameCapture;
     if (capture != null) await capture;
     final position = await _checkpointPosition();
+    _filePositionCheckpoint = null;
     _onFirstVideoFrame = null;
     ++_subtitleRevision;
     _subtitles = null;

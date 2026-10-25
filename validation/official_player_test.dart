@@ -177,6 +177,146 @@ void main() {
     },
   );
 
+  Future<OfficialPlayer> preparedFile(
+    void Function(Duration) checkpoint,
+  ) async {
+    final player = await create();
+    final opening = player.openSource(
+      FileSource(
+        dir: '/tmp/local-source',
+        isMp4: false,
+        hasDashAudio: true,
+        typeTag: '80',
+        onPositionCheckpoint: checkpoint,
+      ),
+      userAgent: '',
+      referer: '',
+      audioOnly: false,
+    );
+    await Future<void>.delayed(Duration.zero);
+    await emit({'event': 'prepared'});
+    await opening;
+    return player;
+  }
+
+  test('file source replacement saves native progress to its owner', () async {
+    final saved = <Duration>[];
+    final player = await preparedFile(saved.add);
+    player.state.position = const Duration(milliseconds: 8829);
+    messenger.setMockMethodCallHandler(commands, (call) async {
+      calls.add(call);
+      return call.method == 'position' ? 9100 : null;
+    });
+    final opening = player.openSource(
+      ladderSource(),
+      userAgent: '',
+      referer: '',
+      audioOnly: false,
+    );
+    await Future<void>.delayed(Duration.zero);
+    await emit({'event': 'prepared', 'load': 2});
+    await opening;
+    await player.dispose();
+    expect(saved, [const Duration(milliseconds: 9100)]);
+  });
+
+  test(
+    'file source disposal saves progress and completed restarts at zero',
+    () async {
+      for (final completed in [false, true]) {
+        final saved = <Duration>[];
+        final player = await preparedFile(saved.add);
+        player.state.completed = completed;
+        messenger.setMockMethodCallHandler(commands, (call) async {
+          calls.add(call);
+          return switch (call.method) {
+            'availability' => {'available': true},
+            'create' => {'session': 7},
+            'position' => 9100,
+            _ => null,
+          };
+        });
+        await player.dispose();
+        expect(saved, [Duration(milliseconds: completed ? 0 : 9100)]);
+      }
+    },
+  );
+
+  test(
+    'file source checkpoint excludes a seek queued during the query',
+    () async {
+      final saved = <Duration>[];
+      final player = await preparedFile(saved.add);
+      final query = Completer<int>();
+      messenger.setMockMethodCallHandler(commands, (call) async {
+        calls.add(call);
+        return call.method == 'position' ? query.future : null;
+      });
+      final opening = player.openSource(
+        ladderSource(),
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      final seeking = player.seek(const Duration(seconds: 20));
+      await Future<void>.delayed(Duration.zero);
+      await emit({
+        'event': 'seek_complete',
+        'target': 20000,
+        'position': 20000,
+        'duration': 60000,
+        'accurate': true,
+        'timedOut': false,
+      });
+      await seeking;
+      query.complete(9100);
+      await Future<void>.delayed(Duration.zero);
+      await emit({'event': 'prepared', 'load': 2});
+      await opening;
+      await player.dispose();
+      expect(saved, isEmpty);
+    },
+  );
+
+  test(
+    'file source checkpoint cannot update an already replaced source',
+    () async {
+      final saved = <Duration>[];
+      final player = await preparedFile(saved.add);
+      final query = Completer<int>();
+      var count = 0;
+      messenger.setMockMethodCallHandler(commands, (call) async {
+        calls.add(call);
+        if (call.method == 'position') {
+          return ++count == 1 ? query.future : 9200;
+        }
+        return null;
+      });
+      final stale = player.openSource(
+        ladderSource(suffix: '-stale'),
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      final rejected = expectLater(stale, throwsStateError);
+      await Future<void>.delayed(Duration.zero);
+      final latest = player.openSource(
+        ladderSource(suffix: '-latest'),
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await emit({'event': 'prepared', 'load': 2});
+      await latest;
+      query.complete(9100);
+      await rejected;
+      await player.dispose();
+      expect(saved, [const Duration(milliseconds: 9200)]);
+    },
+  );
+
   test(
     'source replacement checkpoints the departing native position',
     () async {

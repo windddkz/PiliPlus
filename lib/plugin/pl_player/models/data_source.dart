@@ -103,10 +103,12 @@ class DashTrack {
 class FileSource extends DataSource {
   final String dir;
   final bool isMp4;
+  final void Function(Duration position)? onPositionCheckpoint;
 
   FileSource({
     required this.dir,
     required this.isMp4,
+    this.onPositionCheckpoint,
     required bool hasDashAudio,
     required String typeTag,
   }) : super(

@@ -1011,6 +1011,17 @@ class VideoDetailController extends GetxController
     );
   }
 
+  int _filePlaybackRevision = 0;
+
+  void _acceptFilePosition(int revision, int sourceCid, Duration position) {
+    if (!isClosed &&
+        isFileSource &&
+        revision == _filePlaybackRevision &&
+        cid.value == sourceCid) {
+      playedTime = position;
+    }
+  }
+
   Future<void> playerInit({
     bool? autoplay,
     bool autoFullScreenFlag = false,
@@ -1040,10 +1051,14 @@ class VideoDetailController extends GetxController
     Duration? seek = defaultST ?? playedTime;
     if (seek == .zero) seek = null;
     seek ??= getFirstSegment();
+    final fileRevision = ++_filePlaybackRevision;
+    final sourceCid = cid.value;
     await plPlayerController.setDataSource(
       isFileSource
           ? FileSource(
               dir: args['dirPath'],
+              onPositionCheckpoint: (position) =>
+                  _acceptFilePosition(fileRevision, sourceCid, position),
               typeTag: entry.typeTag!,
               isMp4: entry.mediaType == 1,
               hasDashAudio: entry.hasDashAudio,
