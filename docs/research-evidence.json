@@ -7231,6 +7231,16 @@
       "public_text_sha256": "50da8d603dd99627a3f5ed211d3f147cee58526ea1717a31228cc80a4bf3ad64",
       "redacted": false,
       "text": "# 驻留播放的动画开关兼容性\n\n## 测试范围\n\n正常研究候选10018065在小米14、Android16上完成应用内禁动画三轮、系统减少动态效果三轮，以及恢复正常动画后一轮，共七轮首页视频进入与系统返回。APK沿用E520，生产代码未变；临时debuggable包装只用于备份和恢复自有设置文件，实际播放均使用正常候选。\n\n测试素材为BV1Popj6UExx/CID42644344820，1920×1080 AV1/AAC，实际OfficialPlayer后端。路由策略显示扬声器，物理音频输出及屏幕呈现帧率留在对应验收项。本轮以同一素材检查设置变化和驻留恢复，其他入口继续按覆盖矩阵执行。\n\n## 开关实际生效值\n\n| 场景 | 操作与观察 | 轮次 | 播放采样位置 |\n|---|---|---|---|\n| 应用禁动画 | 在真实设置页面选择noTransition；LiveVideoRoute控制器时长为0、入口截图为空，系统disableAnimations为false | 3 | 13298、30627、49339 ms |\n| 系统减少动态效果 | 应用设为native，临时将系统三项动画比例设为0；MediaQuery.disableAnimations为true，路由时长为0、入口截图为空 | 3 | 67253、84567、102073 ms |\n| 恢复正常动画 | 恢复系统原值1.0，应用保持native；MediaQuery标志恢复false，路由时长为200000微秒，入口截图恢复 | 1 | 119426 ms |\n\n十四次播放状态采样均为官方后端，视频身份与原生策略一致，位置正常推进。日志记录六次原播放器驻留恢复；七次返回后，详情页State均归零，导航图片均已释放。应用开关通过UI生效，系统设置通过实际Flutter标志核验，结论覆盖这两条独立路径。\n\n## 录像检查\n\n应用禁动画六个窗口359帧、系统禁动画六个窗口309帧、重新开启两个窗口138帧，共十四张表806个选定编码帧全部审阅。禁动画时页面直接替换，返回回到原列表；重新开启后，卡片进入和页面滑动返回恢复。所选窗口未见非等比拉伸、比例跳变或旧页面残留。\n\n关闭动画后，播放器准备和重新挂接阶段仍可出现短暂黑底、加载标志或静帧等待。正常动画对照能看到封面过渡后接替视频。这里记录实际加载表现；本轮验收对象为导航开关、驻留恢复与资源释放。\n\n时间定位沿用录屏叠加时钟与编码PTS的人工校准。应用模式第111帧PTS 2.003967秒对应18:09:42.705；系统模式第101帧PTS 2.025111秒对应18:11:35.882；恢复模式第114帧PTS 2.014311秒对应18:12:56.102。三个anchor.png均已查看，完整选帧清单见各visual/manifest.json，visual-review.json记录已审文件及哈希。\n\n## 采集问题与恢复检查\n\n首次分析脚本未提供包配置，vm_service无法解析，发生在手机操作前；加入指向既有依赖的本地配置后静态检查通过。第一次真机包装把底部导航标签排除在点击范围外，在选择“我的”之前停止，已根据实际UI边界修正。第二次包装读到了预期的空入口截图，但时长字段读为null；当前Dart SDK的Duration直接存储inMicroseconds，读取脚本改用该字段后完成有效测试。两次失败包装均在退出时恢复原设置，原始记录单独保留。\n\n系统模式的早期读数还包含已经销毁、等待GC的旧路由对象，其控制器值为0；后续采样按既有_disposed字段排除。早期记录仍包含值为1的当前路由，禁动画时长均为0。整个采集只使用只读VM接口，未调用evaluate或invoke改变应用状态。\n\n最终安装恢复为普通稳定438，setting.hive原始字节及全部设置值复核一致，系统三项动画值恢复原值，手机停在桌面。无自有播放、录屏、ADB端口及私有设置快照残留。两个临时包装缓存合计删除1031472678字节，清理时根分区118.26 GiB、数据盘143.76 GiB；源码、研究包、稳定包和357回退包保留。\n\n本轮补齐当前候选的首页动画开关验证。完整目标仍保留其他入口、多层及手势边界、357同条件呈现配对与最终稳定候选验收；候选保持研究状态，无云盘上传。\n"
+    },
+    {
+      "id": "E522",
+      "source_ref": "execution/20261025-search-matrix438/RESULTS.md",
+      "source_sha256": "c057472dcde55af0829b616fe869c8ab0657793e499905eee010b8bc6a6ec3d5",
+      "source_bytes": 3729,
+      "title": "搜索列表入口与驻留续播验证",
+      "public_text_sha256": "c057472dcde55af0829b616fe869c8ab0657793e499905eee010b8bc6a6ec3d5",
+      "redacted": false,
+      "text": "# 搜索列表入口与驻留续播验证\n\n## 范围和版本\n\n本轮在小米14、Android16上补齐历史搜索、收藏夹搜索和UP投稿搜索，每个入口完成三次实际卡片点击与系统返回。使用E520正常研究候选10018065，生产代码fea2638、工作树f1ad360保持。运行期间使用正常APK；临时清理包装只在收尾处理自有测试资源。稳定交付仍为普通438。\n\n历史和收藏从“我的”页面进入各自搜索框，分别输入JOJO、Funk。UP搜索先打开20763118空间，再在实际搜索框输入gtx980；深链仅用于准备空间列表，九次视频进入均点击真实结果卡片。完整操作见flow.py、flow.log和各入口start.xml。\n\n## 结果\n\n|入口|素材 / CID|实际轨道|三轮后采样进度（毫秒）|已审编码帧|\n|---|---|---|---|---|\n|历史搜索|BV13AbWz6EsZ / 31716674178|1080p HEVC / AAC，44.1kHz双声道|53596、71210、88632|532|\n|收藏夹搜索|BV1akaQ67EXJ / 42319415486|1080p AV1 / AAC，44.1kHz双声道|1021656、1039120、1056826|608|\n|UP投稿搜索|BV1VPBYBVEhy / 34986329628|1080p AVC / AAC，48kHz双声道|182297、200400、217944|635|\n\n九轮均使用OfficialPlayer，没有回退和首次定位超时；native策略与控制器一致，设备输出路由类型为2（扬声器）。每轮两次位置采样之间均有持续推进，再次进入沿用离开时的进度。每个入口后两次均记录PiliPool RESTORE，共六次驻留播放器恢复。退出后详情State计数为0，查询到的入口截图全部释放。以上为状态和生命周期证据，未重新测量物理扬声器音画同步。\n\n实际路由时长均为200毫秒、带来源卡片，MediaQuery.disableAnimations为false。三份录像通过设备与本地SHA核对，按画内时钟和对应帧PTS对齐事件；锚点分别为18:29:18.615（帧106 / 2.0032秒）、18:31:01.847（帧153 / 2.005444秒）、18:32:43.455（帧136 / 2.0088秒）。十八个进入/返回窗口的二十二张联系表、1775个编码帧均已审阅，未见明显比例拉伸、返回后旧详情残留。静态封面等待仍可见，UP搜索首轮尤为明显；收藏视频本身采用卡通背景，不能仅凭画面不动判断播放器停顿。帧清单和哈希见visual-review.json，状态断言见summarize.py及analysis.json。\n\n该结果仅覆盖选定素材、窗口和正常动画模式。录像编码帧数不代表物理呈现帧率，也不代替当前候选与357的十进十返配对测量。\n\n## 覆盖表修正\n\nSearchType.video虽在枚举中，却未加入SearchType.actives；view.dart只在遍历actives时实例化对应SearchVideoPanel，没有另外的独立调用入口。综合搜索实际使用SearchAllPanel，已在E515测试。原矩阵“独立视频搜索待三轮”因此修正为当前UI不适用，依据见search-entry-audit.txt。保留E516原始矩阵，当前更正与新增三项见本目录COVERAGE.md。\n\n## 收尾与剩余工作\n\n本轮无生产修改，无产品失败。手机恢复普通438、完整设置及两项日志属性，停在桌面；无自有播放器、录屏和ADB端口，私有设置快照已删除。navigation522-cleanup删除772547619字节，清理时根分区剩118.19GiB、数据盘143.73GiB；稳定、回退及各研究APK哈希保持，详见cleanup.json。\n\n完整目标继续。剩余入口包含分区/排行、每周必看、入站必刷、历史标签、完整合集及可用备用投稿列表、稍后再看有数据路径、订阅/音乐/番剧及离线主列表；替代过渡、可用手势及最终357呈现比较按原范围执行。真实低内存回收与协调器死亡来源仍待独立证据。本轮没有构建新生产APK，也没有上传云盘。\n"
     }
   ],
   "current_preload_validation": {
@@ -9219,6 +9229,138 @@
         }
       ],
       "selectedEncodedFrames": 806,
+      "physicalPresentationFPS": "not measured",
+      "stableDelivery": false
+    },
+    "searchMatrix438": {
+      "evidence": "E522",
+      "sourceCommit": "f1ad360",
+      "candidate": {
+        "apk": "artifacts/piliplus-worker-exit-test438-20261025/piliplus-worker-exit-test438-arm64.apk",
+        "sha256": "100180651570af6f9d16d7f70e8d05bad8ad9c6d93393701075692d2323bdfba",
+        "bytes": 250430325,
+        "stableDelivery": false,
+        "versionCode": 438,
+        "runtimeAssetsUnchanged": 14
+      },
+      "entries": [
+        {
+          "entry": "history-search",
+          "bvid": "BV13AbWz6EsZ",
+          "cid": 31716674178,
+          "videoCodec": "hvc1.1.6.L150.90",
+          "audioCodec": "aac",
+          "size": [
+            1920,
+            1080
+          ],
+          "outputSampleRate": 44100,
+          "outputChannels": 2,
+          "actualRouteType": 2,
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 44733,
+              "playingMs": 53596
+            },
+            {
+              "round": 1,
+              "entryMs": 62754,
+              "playingMs": 71210
+            },
+            {
+              "round": 2,
+              "entryMs": 79935,
+              "playingMs": 88632
+            }
+          ],
+          "retainedRestores": [
+            57544,
+            74984
+          ],
+          "sheets": 6,
+          "selectedEncodedFrames": 532,
+          "screenSha256": "4ed50488d2d493c4acf896dc9df579ebefa82b1b8fab5a953d07990c66bd4643"
+        },
+        {
+          "entry": "favorite-search",
+          "bvid": "BV1akaQ67EXJ",
+          "cid": 42319415486,
+          "videoCodec": "av01.0.08M.08.0.110.01.01.01.0",
+          "audioCodec": "aac",
+          "size": [
+            1920,
+            1080
+          ],
+          "outputSampleRate": 44100,
+          "outputChannels": 2,
+          "actualRouteType": 2,
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 1012725,
+              "playingMs": 1021656
+            },
+            {
+              "round": 1,
+              "entryMs": 1030292,
+              "playingMs": 1039120
+            },
+            {
+              "round": 2,
+              "entryMs": 1048001,
+              "playingMs": 1056826
+            }
+          ],
+          "retainedRestores": [
+            1025158,
+            1042958
+          ],
+          "sheets": 8,
+          "selectedEncodedFrames": 608,
+          "screenSha256": "abd37ce8bc4b21aed71a8baf7c17f0a88f7bf2951d443d2f5cfa4507b742723d"
+        },
+        {
+          "entry": "member-search",
+          "bvid": "BV1VPBYBVEhy",
+          "cid": 34986329628,
+          "videoCodec": "avc1.640032",
+          "audioCodec": "aac",
+          "size": [
+            1920,
+            1080
+          ],
+          "outputSampleRate": 48000,
+          "outputChannels": 2,
+          "actualRouteType": 2,
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 173589,
+              "playingMs": 182297
+            },
+            {
+              "round": 1,
+              "entryMs": 191466,
+              "playingMs": 200400
+            },
+            {
+              "round": 2,
+              "entryMs": 209277,
+              "playingMs": 217944
+            }
+          ],
+          "retainedRestores": [
+            186352,
+            204152
+          ],
+          "sheets": 8,
+          "selectedEncodedFrames": 635,
+          "screenSha256": "4d456d943ee2fab337c1ce448b3f94d99606a1de039d5f551d5f03e26b90d062"
+        }
+      ],
+      "selectedEncodedFrames": 1775,
+      "independentVideoSearch": "not applicable: SearchType.video absent from actives",
       "physicalPresentationFPS": "not measured",
       "stableDelivery": false
     }
