@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-25",
+  "as_of": "2026-10-25T13:59:48+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -7151,6 +7151,16 @@
       "public_text_sha256": "3c546fa4d3ac9f56ed7a5589840173a954bd58fdee1595097290ab3067dbd908",
       "redacted": false,
       "text": "# 视频导航入口审计与横向预览修复\n\n当前入口审计发现，“我的”页面中的历史和稍后再看横向预览都有已绘制封面，但MineHistoryItem、MineLaterItem调用共享跳转函数时未传entryCoverKey。完整历史及稍后再看列表已传该参数，因此两种外观相近的入口实际采用不同动画：横向预览走整页平移，缺少来源卡片过渡。\n\n提交1405bbe只为这两个组件的图片加入RepaintBoundary，并把对应GlobalKey交给既有onPushHistory/onPushLater。视频身份、历史进度、稍后再看标记及返回刷新沿用原调用。截图由共享VideoRouteApp管理，正常返回时释放；关闭动画时沿用不捕获封面的路径。公共播放器、音频、预载预算和请求接口均未修改。\n\n实际组件与真实视频路由的四个测试中，旧代码两个启用动画场景失败，videoEntry为空；两个禁用动画场景通过。修复后四个场景通过，检查了BV/cid、12秒历史进度、viewLater标记、180×110来源矩形和返回后截图释放。与既有UP搜索预览、双向路由及暂停截图等待测试合跑，共19项通过；三个文件静态分析无问题。测试不访问真实账号或服务端，使用临时Hive和空图片占位内容来验证来源矩形、路由参数及所有权。初期夹具属性命名错误、Hive真实IO等待和存储初始化遗漏均保留日志；完成初始化后取得有效红测，工具问题未算产品失败。\n\n入口覆盖表见COVERAGE.md，保留47处跳转引用。统一/videoV路由不等于每个入口都已完成真机验收；表中区分已接入的封面来源、预载连接和当前候选实测范围。每周必看、入站必刷、UP备用Web列表及“我的”横向预览的预载连接缺口也单独记录。私信、动态富文本等旁支仍待逐项检查来源条件。\n\n本轮没有构建、安装或上传新APK。新增两个入口需随下一候选真机各至少三轮；原完整入口、生命周期/压力/进程异常和357同条件实际呈现比较继续保留。E512暂停截图模块的测试及研究包不包含本次两个入口改动。稳定交付仍为普通438。\n\n测试任务全部终态，独立entry513-tests缓存及build链接已清理，共175371048字节。源码、有效日志、E512研究包、普通438及357回退保留。手机只读确认停在桌面，无自有播放进程、ADB录屏或转发，本轮未改用户数据和设置。\n"
+    },
+    {
+      "id": "E514",
+      "source_ref": "execution/20261025-entry-device438/RESULTS.md",
+      "source_sha256": "7c0c8ed9e1a009f398a2f135ee183843c27109db29647c147fd622733ccde70b",
+      "source_bytes": 5208,
+      "title": "视频导航入口真机验证",
+      "public_text_sha256": "7c0c8ed9e1a009f398a2f135ee183843c27109db29647c147fd622733ccde70b",
+      "redacted": false,
+      "text": "# 视频导航入口真机验证\n\n## 验证结果\n\n包含横向预览封面修复的候选，在小米14完成“我的”历史预览、首页推荐、热门及完整历史列表各三轮进入、播放和系统返回，共十二轮。实际播放均为OfficialPlayer，未回退mpv，播放策略与控制器一致。每次返回后详情页State数量为零，所有已采集的VideoEntrySnapshot图片引用均已释放。该检查覆盖Dart页面和截图所有权，进程整体内存及预载池资源需要另行验证。\n\n已审阅二十四个进入/返回窗口，共三十三张逐帧拼图、2408个编码帧。所选窗口可见来源卡片放大、封面与视频渐变接替、详情页平移返回原列表，未见明显比例拉伸、返回露黑或旧界面残留。静态封面等待仍然存在：完整历史列表第一次进入时，封面约等待五秒才接上视频，后续两轮明显缩短。本轮没有隔离其网络、预载与解码原因，验收表继续保留这项体验差距。“我的”历史素材在首轮返回前出现短暂蓝色内容切换，尚未与同源片段单独对照，其归因保持未知。\n\n这些结果来自录屏中选定的转场窗口及只读播放状态。整段录像、屏幕物理呈现、声音连续性和音画同步没有在本轮重新测量。稳定交付仍为普通438，候选尚未升级为稳定版。\n\n## 样本与范围\n\n设备为小米14（7a2fba65），Android 16；实际输出路由验证为内置扬声器，AV1视频与AAC音频，采样率48 kHz、双声道。页面为竖屏，覆盖较窄画面和常规横屏画面比例。\n\n| 入口 | 视频及实际画面 | 三轮播放位置或区间 | 录像审阅 |\n|---|---|---|---|\n| “我的”历史横向预览 | BV1ZgYP6oEuX，1920×1080 | 142942、149442、156066 ms | 6窗口，643帧 |\n| 首页推荐 | BV1CzHa6HEC9，982×720 | 4621→10566、16440→22815、29359→35921 ms | 6窗口，515帧 |\n| 热门 | BV12qnt6VEM1，3840×2160 | 4339→11381、18447→25491、32490→39536 ms | 6窗口，550帧 |\n| 完整历史列表“全部” | BV1ZgYP6oEuX，1920×1080 | 157783→164396、171317→178431、185335→191964 ms | 6窗口，700帧 |\n\n历史预览的有效起始界面显示2:20，随后读取的142942 ms与之相符。首个失败工具任务曾看到更早的列表进度，属于另一请求结果，不能与修正后的轮次混合判断。完整历史列表的标签和搜索分支仍待单独覆盖。\n\n“我的”稍后再看已通过本地组件检查，但配置显示该栏后没有可见视频条目，未执行真机三轮。现有UI证据只证明没有可点击条目，账号接口是否为空尚未核实。入口总表见COVERAGE.md，保留缺数据与未测项。\n\n## 构建与测试方式\n\n生产修复提交1405bbe，构建时HEAD为a4bed05，源码工作树干净。统一构建入口耗时170.01秒，产物为同包名com.example.piliplus.audio.dev、versionCode 438的ARM64 profile包，沿用既有调试签名。十四个官方运行资产与普通438一致。\n\n研究APK：`artifacts/piliplus-entry-coverage-test438-20261025/piliplus-entry-coverage-test438-arm64.apk`，250428445字节，SHA256 `01b6ae03505700aad3786c2b6816fd7f9d13aebddf1077d46a2d8881c19937c7`。E513的十九项组件/关联路由测试及静态检查适用于同一生产修改；本轮扩展真机证据，没有更改产品代码。\n\n“我的”页面原配置没有历史和稍后再看预览。按既有自有应用调试机制，临时安装只修改debuggable Manifest属性的同签名包装，备份setting.hive原字节，离线仅设置mineTabs=[1,2]，校验其余设置一致，再安装正常候选进行全部测量。测试结束恢复原setting.hive字节及稳定438，复查全部标量设置一致。临时包装仅用于读写本应用设置和收尾；真机测量使用正常profile候选，VM诊断只读。\n\n第一组工具因错误理解无障碍父节点范围而未找到卡片，在播放前停止；原失败保留于device/terminal.json及entries目录。修正选点后，历史预览与三类核心入口分别通过，回执位于device-corrected/terminal.json、device-core/terminal.json。三组包装均已结束并完成恢复。check-results.py重新核验候选哈希、十二轮播放器/策略、页面释放及三个恢复回执，结果在analysis.json。\n\n## 清理与后续验收\n\nGradle已停止，三个独立构建目录和四个源码构建链接已清理，共3340767613字节；私有设置备份也已删除。普通438、357回退、当前候选及有效证据保留并复核SHA256。清理回执记录根分区118.98 GiB、数据盘144.82 GiB可用；随后预检均满足预留空间。手机停在桌面，无自有播放进程、ADB录屏或端口转发。\n\n下一步覆盖搜索、收藏、UP主页/投稿/合集、分区等有数据入口及旁支链接，随后补关闭/减少动画、生命周期/压力/进程异常和正常357同条件进入/返回各十次呈现对照。E512的五轮多层推荐、三十次快切、SDR和HDR结果对应其原候选；本轮只增加两个预览调用点，仍在表中注明版本范围。整体目标保持进行中，本轮没有新增上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -8972,12 +8982,38 @@
       "remaining": "Full entrance and lifecycle/pressure/death regression, device variants of navigation/settings, final same-condition 357 presented-frame comparison; still-frame waits remain."
     },
     "minePreviewEntry": {
-      "evidence": "E513",
+      "evidence": "E513/E514",
       "commit": "1405bbe",
       "localTestsPassed": 19,
-      "deviceTested": false,
-      "newAPK": false,
-      "stableVersion": 438
+      "deviceTested": {
+        "history": 3,
+        "later": 0
+      },
+      "newAPK": true,
+      "stableVersion": 438,
+      "laterLimitation": "Configured section has no visible items; untested",
+      "candidateSHA256": "01b6ae03505700aad3786c2b6816fd7f9d13aebddf1077d46a2d8881c19937c7",
+      "stableDelivery": false
+    },
+    "entryMatrix438": {
+      "evidence": "E514",
+      "candidate": {
+        "apk": "artifacts/piliplus-entry-coverage-test438-20261025/piliplus-entry-coverage-test438-arm64.apk",
+        "sha256": "01b6ae03505700aad3786c2b6816fd7f9d13aebddf1077d46a2d8881c19937c7",
+        "bytes": 250428445,
+        "stableDelivery": false,
+        "versionCode": 438,
+        "runtimeAssetsUnchanged": 14
+      },
+      "rounds": {
+        "mineHistory": 3,
+        "homepage": 3,
+        "hot": 3,
+        "historyAll": 3
+      },
+      "selectedEncodedFrames": 2408,
+      "matrix": "execution/20261025-entry-device438/COVERAGE.md",
+      "remaining": "Other entrances/settings/lifecycle/pressure/death and same-condition 357 presented-frame comparison; static cover wait remains."
     }
   }
 }

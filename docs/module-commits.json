@@ -2127,7 +2127,7 @@
         "lib/pages/mine/widgets/later_item.dart",
         "validation/mine_video_entry_test.dart"
       ],
-      "validation": "E513",
+      "validation": "E513/E514 (history preview device 3 rounds; later preview lacks visible data)",
       "stableDelivery": false
     }
   ]
