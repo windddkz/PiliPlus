@@ -185,6 +185,17 @@ class OfficialPlayer extends PlatformPlayer {
     return null;
   }
 
+  static final _retainedFrameSizes = <String, (int, int)>{};
+
+  (int, int) videoSizeForFrame(String? key, {String? windowKey}) {
+    if ((windowKey == null || _windowKey == null || windowKey == _windowKey) &&
+        state.width > 0 &&
+        state.height > 0) {
+      return (state.width, state.height);
+    }
+    return _retainedFrameSizes[key] ?? (0, 0);
+  }
+
   Future<void>? _frameCapture;
   Future<void>? get pendingFrameCapture => _frameCapture;
 
@@ -193,6 +204,17 @@ class OfficialPlayer extends PlatformPlayer {
     bool pauseBeforeCapture = false,
   }) {
     if (_disposed || _disposing != null || _dead) return Future.value();
+    if (_frameCapture == null &&
+        frameKey == _frameKey &&
+        state.width > 0 &&
+        state.height > 0) {
+      // The shared player may belong to another page when this image returns.
+      _retainedFrameSizes.remove(frameKey);
+      _retainedFrameSizes[frameKey] = (state.width, state.height);
+      while (_retainedFrameSizes.length > 5) {
+        _retainedFrameSizes.remove(_retainedFrameSizes.keys.first);
+      }
+    }
     return _frameCapture ??=
         _send('retainVideoFrame', {
               'load': _load,
@@ -205,6 +227,7 @@ class OfficialPlayer extends PlatformPlayer {
   }
 
   static Future<void> releaseVideoFrame(String frameKey) async {
+    _retainedFrameSizes.remove(frameKey);
     try {
       await _channel.invokeMethod<void>('releaseVideoFrame', {
         'frameKey': frameKey,

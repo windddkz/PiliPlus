@@ -47,6 +47,118 @@ void main() {
       ..setMockMethodCallHandler(SystemChannels.platform_views, null);
   });
   testWidgets(
+    'return frame keeps its own size while another page owns playback',
+    (
+      tester,
+    ) async {
+      Future<void> event(Map<String, Object?> value) =>
+          messenger.handlePlatformMessage(
+            events.name,
+            const StandardMethodCodec().encodeSuccessEnvelope({
+              'session': 7,
+              ...value,
+            }),
+            (_) {},
+          );
+      Future<void> open(String page, int width, int height) async {
+        await tester.runAsync(() async {
+          final ready = player.openSource(
+            NetworkSource(
+              videoSource: 'https://example.invalid/$page',
+              audioSource: null,
+            ),
+            userAgent: '',
+            referer: '',
+            audioOnly: false,
+            frameKey: page,
+            windowKey: page,
+          );
+          await Future<void>.delayed(Duration.zero);
+          final load = calls
+              .lastWhere((c) => c.method == 'open')
+              .arguments['load'];
+          await event({'load': load, 'event': 'prepared'});
+          await ready;
+          await event({
+            'load': load,
+            'event': 'video_size',
+            'width': width,
+            'height': height,
+          });
+        });
+        await tester.pump();
+      }
+
+      await open('A', 400, 200);
+      await tester.runAsync(() => player.retainVideoFrame('A'));
+      await open('B', 100, 200);
+      calls.clear();
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: const MediaQueryData(),
+            child: Center(
+              child: SizedBox(
+                width: 300,
+                height: 300,
+                child: OfficialVideo(
+                  player: player,
+                  frameKey: 'A',
+                  windowKey: 'A',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester.getSize(find.byType(PlatformViewLink)),
+        const Size(300, 150),
+      );
+      expect(
+        calls.where((c) => c.method == 'viewport'),
+        isEmpty,
+        reason: 'The returning window cannot change the other page renderer',
+      );
+      await tester.runAsync(
+        () => event({'event': 'video_size', 'width': 200, 'height': 300}),
+      );
+      await tester.pump();
+      expect(
+        tester.getSize(find.byType(PlatformViewLink)),
+        const Size(300, 150),
+      );
+      await open('A', 600, 400);
+      expect(
+        tester.getSize(find.byType(PlatformViewLink)),
+        const Size(300, 200),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() => OfficialPlayer.releaseVideoFrame('A'));
+      await open('B', 100, 200);
+      expect(player.videoSizeForFrame('A', windowKey: 'A'), (0, 0));
+      for (var i = 0; i < 6; i++) {
+        await open('frame-$i', 400 + i, 200);
+        await tester.runAsync(() => player.retainVideoFrame('frame-$i'));
+      }
+      await open('B', 100, 200);
+      expect(player.videoSizeForFrame('frame-0', windowKey: 'frame-0'), (0, 0));
+      expect(player.videoSizeForFrame('frame-1', windowKey: 'frame-1'), (
+        401,
+        200,
+      ));
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => OfficialPlayer.releaseVideoFrame('frame-$i'),
+        );
+      }
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  testWidgets(
     'retained layout is available before decode and follows window fit',
     (tester) async {
       Future<void> layout(

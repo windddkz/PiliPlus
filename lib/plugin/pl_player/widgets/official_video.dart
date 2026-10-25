@@ -31,8 +31,13 @@ class OfficialVideo extends StatelessWidget {
     initialData: player.frameKey,
     builder: (context, owner) => StreamBuilder<(int, int)>(
       key: ValueKey((player.session, windowKey ?? owner.data ?? frameKey)),
-      stream: player.knownVideoSizes,
-      initialData: (player.state.width, player.state.height),
+      stream: player.knownVideoSizes.where(
+        (_) =>
+            windowKey == null ||
+            player.windowKey == null ||
+            windowKey == player.windowKey,
+      ),
+      initialData: player.videoSizeForFrame(frameKey, windowKey: windowKey),
       builder: (context, snapshot) {
         // Keep the current output while a newly selected episode is still resolving.
         final frameKey = windowKey == player.windowKey
@@ -86,13 +91,15 @@ class OfficialVideo extends StatelessWidget {
                 frameKey: frameKey,
                 layout: frameLayout,
               );
-              player.updateVideoTransform(
-                scaleX,
-                scaleY,
-                dx,
-                dy,
-                preserveAspect: preserveAspect,
-              );
+              if (windowKey == null || windowKey == player.windowKey) {
+                player.updateVideoTransform(
+                  scaleX,
+                  scaleY,
+                  dx,
+                  dy,
+                  preserveAspect: preserveAspect,
+                );
+              }
             });
             // Keep the native window bounded; the renderer crops the source inside it.
             return Align(
