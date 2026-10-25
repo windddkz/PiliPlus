@@ -2096,6 +2096,28 @@
       ],
       "validation": "E509",
       "stableDelivery": false
+    },
+    {
+      "commit": "0d3bc5f6488555a786a53fc86a0e6d82f40ac05c",
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackService.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialVideoFrames.java",
+        "lib/pages/video/view.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "lib/router/video_route_app.dart",
+        "validation/official_player_test.dart",
+        "validation/video_frame_retention_test.py",
+        "validation/video_route_resume_test.py",
+        "validation/window_event_generation_test.py",
+        "validation/capture_pause_test.py",
+        "validation/video_return_capture_test.dart"
+      ],
+      "stableDelivery": false,
+      "title": "fix(player): coordinate paused frame capture with video return animation",
+      "source_candidate": "animation-gate-test438",
+      "validation": "E511/E512"
     }
   ]
 }

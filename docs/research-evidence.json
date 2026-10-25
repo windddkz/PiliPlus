@@ -7131,6 +7131,16 @@
       "public_text_sha256": "0fa03d19a5d882876c87c970f9e3e337c0dbfab97454f32c7402da8611fb75de",
       "redacted": false,
       "text": "# 暂停回执、截图与返回窗口顺序\n\n## 当前结果\n\n本轮进一步定位了离场倒帧和HDR返回闪动之间的关系。官方pause调用返回及isPaused=true，表示暂停请求已接受；实际VideoRenderLooper仍可能继续输出。等待官方状态回调PAUSED后再截图，五个有效SDR样本未再发现连续可辨画面的倒退。但等待时间也改变了两个页面的图层顺序：返回页HDR缓存会先盖住退出页，退出截图稍后又盖回。\n\n最后一个候选将返回窗口挂载推迟到退出截图完成之后，三轮HDR返回消除了上述穿透和盖回，但其中两轮露出短暂黑底。因此本轮没有新的稳定交付，也没有提交这组生产候选。当前11份生产/测试文件保留在工作树供后续完善，稳定版仍为普通438。完整双向转场目标继续。\n\n## 官方证据与实现范围\n\n官方9.14.0的IJKMediaPlayer已有setOnStateChangedCallback。classes8.dex与官方APK相应条目SHA256一致，DEX常量确认PLAYING=3、PAUSED=4，原件见official-state.dex.txt。首版日志中，截图复制开始于1792896214.138，覆盖于.168，原生视频渲染线程到.187才完成暂停。这解释了命令应答和isPaused不足以保证截图时画面静止。\n\n候选在离场请求进入插件时绑定原Window、Surface和自身代际，再等待实际PAUSED回执。保留会话/load、关闭、换源、窗口变化和迟到回调检查；准备等待250ms、复制50ms，Dart外层330ms。新起播尚未收到PLAYING时，旧PAUSED回调不能放行。HDR留帧及音频处理算法保持原样。\n\n返回挂载的初版另遗漏了Flutter观察者顺序：RouteObserver.didPop先调用返回页didPopNext，再调用退出页didPop。因此必须先让同步通知完成，再读取已经注册的截图Future。SDK原文、旧行为失败及修正后26场景通过，分别保存在window-order/flutter-callback-order.txt、callback-before.log和callback-order/route-after.log。该初版仅构建、没有安装；其源码输入与构建日志保留，生成的可重建输出已清理。\n\n## 三阶段真机结果\n\n设备均为小米14 7a2fba65、Android16；研究包与开发版同包名同签名、ARM64 profile，14项官方运行资产逐字节一致。应用正常页面、生产深链及系统返回参与测试；只读VM用于确认状态。\n\n1. 绑定原窗口、仅等命令应答：首版8de75ddd五轮10/10截图成功，仍有三次离场倒帧。此版只证明解决了E510的窗口代际拒绝。\n2. 等待实际PAUSED：第二候选8b379981完成4轮及独立补1轮，10/10截图成功。共5229个编码帧、1814个编号完整可辨帧，连续可辨区间无倒退。十表457个选定顶部帧和额外27帧交接窗口已审；截图接回实际播放仍有向前跳变，不能称完全无缝。原第五次深链停在“获取中”，尚未进入B；保留失败录像，未计有效样本。该候选随后三轮HDR均持续播放，6/6截图成功，但六表768顶部帧及12完整页样本确认HDR提前穿透旧B弹幕、旧截图随后盖回，视觉验收失败。\n3. 等待截图后挂载返回窗口：最终研究包9fb8bcdc，131.66秒构建、26返回场景及Dart静态检查通过。三轮HDR返回均持续播放，6/6截图成功。288个返回窗口帧及36个完整页样本已审，未见提前穿透或旧图盖回；第0和第2轮出现未被缓存填充的黑色区域，仍未达到连续转场要求。暂停扩大快速导航，也未把前一个候选的五轮SDR结果算作此版回归通过。\n\nSDR为60秒640×360/60fps H264逐帧编号视频与AAC，完整3600源帧校验沿用E508。HDR为60秒1280×720/30fps HEVC Main10、BT.2020/PQ与AAC，实际FileSource及HDR输出层已核验。在线B为BV1yLBQBmE8q的4K AV1视频。录屏只证明对应编码画面的顺序；物理HDR色彩、声音输出和呈现FPS本轮未测。\n\n## 可核验的顺序变化\n\nreturn-window-order.json使用同一份设备日志中的时间。第二候选三次返回窗口创建比退出截图完成早145、45、123ms；最后候选则分别晚21、17、18ms。对应录像从“目标图先穿透再被旧图盖回”变成“旧页正确滑出，但目标位置短暂露黑”。这个结果说明仅延迟返回窗口仍不完整，不能把它包装为视觉修复完成。\n\n此前官方Story快照路径已有参考：UnitedBizDetailsActivity先设置位图和几何，再通过OneShotPreDrawListener启动动画。该路径由E344的JADX及DEX核验支持，属于特定Story入口；官方普通推荐返回E484也存在黑场。后续应沿快照就绪与动画起点的配合调查，并同时覆盖取消、系统返回及手势返回。这里是下一步方案依据，尚未证明可直接适配当前Flutter/HDR层。\n\n## 恢复、保留与下一步\n\n各有效设备包装均恢复普通438、全设置、watchProgress、空下载目录和日志属性，临时离线条目经UI删除。最终手机HOME，无ADB转发；清理前后稳定包、357回退、三份研究包及诊断覆盖文件哈希一致。Gradle已停，v2及后续共用构建缓存与清理包目录删除3360862178字节、四个链接移除；本轮较早另清理3166947146字节。根分区余119.26GiB，数据盘145.68GiB。源码、原始输入、失败和有效录像均保留。\n\n下一步先补齐截图就绪与返回动画之间的连续交接，再回查SDR和快速导航。原完整目标中的全入口、动画设置、驻留生命周期/压力/进程死亡、357同条件呈现比较与最终安装交付继续保留。没有新云盘上传；此前用户上传请求已另行核验远端稳定438。\n"
+    },
+    {
+      "id": "E512",
+      "source_ref": "execution/20261025-animation-gate438/RESULTS.md",
+      "source_sha256": "00dcddeac2d28361d50f0e53ed98cef0c2d8afa3b18d57f879bcefcce42762af",
+      "source_bytes": 5289,
+      "title": "暂停截图与返回动画协调",
+      "public_text_sha256": "00dcddeac2d28361d50f0e53ed98cef0c2d8afa3b18d57f879bcefcce42762af",
+      "redacted": false,
+      "text": "# 暂停截图与返回动画协调\n\n## 修复机制\n\n离开视频页时，截图需要同时满足画面已暂停、原窗口仍有效、退出页能遮住下层输出三个条件。E511已让原生截图等待官方PAUSED回调，并让返回页等待截图完成再挂载窗口；其最后一版三轮HDR返回仍有两轮露黑，原因是返回动画已开始移动，而下层窗口尚未准备好。\n\n本次提交0d3bc5f保留Navigator.pop及路由结果的正常处理，只暂缓视频路由的反向动画。退出页发起绑定原Window和load的截图，官方状态回调确认暂停后复制画面；返回页在观察者同步通知结束后等待同一Future，再挂载窗口。路由等截图和下一次页面构建帧后继续退出。截图调用330 ms、路由400 ms的等待上限用于失败恢复；正常情况随实际完成推进。销毁、换源、迟到回调、旧PAUSED、新起播和窗口代际分别有守卫。\n\n该顺序参考官方9.14.0 Story路径先安装快照、再通过OneShotPreDrawListener启动动画的实现。官方证据为execution/20261018-official-transition/UnitedBizDetailsActivity.java，适用入口为Story；一加普通首页的动画分支仍保持原调查范围。实现没有延迟Navigator.pop本身，避免改变popUntil和返回值语义，也保留已开始的返回手势及关闭/减少动画的处理。\n\n## 自动检查与构建身份\n\n旧路由在测试开始100 ms后已移动386.5逻辑像素，候选在截图就绪前保持覆盖。25个真实widget路由场景和26个返回方法场景通过，覆盖成功、失败、超时、销毁、关闭动画、减少动态效果、手势进行中及两层popUntil。四个Dart文件静态分析通过。原生暂停/截图基础检查及97项播放器测试沿用E511相同文件版本的结果，复用范围见source438.json。首次测试夹具的路由泛型错误单独保存在fixture-type-failure.log。\n\n研究APK为artifacts/piliplus-animation-gate-test438-20261025/piliplus-animation-gate-test438-arm64.apk，SHA256 cd94b38da34af5e18b7ca663a8f2b149f842032e140c4a7e57395698e5598cfd，250428445字节。ARM64 profile、同包名com.example.piliplus.audio.dev、原调试签名、versionCode 438，14个官方运行资产与普通438相同。构建耗时168.79秒；13个冻结源码/测试文件与提交逐项一致。研究包与稳定普通438分开保存。\n\n## 小米14回归\n\n设备7a2fba65，Android 16，实际使用OfficialPlayer。每组测试安装后核对整包身份，结束后恢复普通438、用户设置、临时属性及相应夹具，完整回执在各组terminal.json。\n\n| 场景 | 已完成检查 | 观察范围 |\n|---|---|---|\n| 本地HDR A→在线B→A，3轮 | 6次截图成功；288个选定返回顶部帧和36个完整页面帧已审 | 未再观察到E511的露黑、HDR提前穿透及旧截图盖回；物理HDR颜色未测 |\n| 60 fps编号SDR A→B→A，5轮 | 10次截图；5875编码帧中1728帧编号可辨，连续有效编号无倒退；9表430个顶部帧已审 | 静帧等待及接续时内容向前推进仍可见；本地源走普通重开 |\n| 首页快速点击返回，30次 | 全录像32表2559编码帧已审；最终官方内核播放；31截图引用释放、详情State为0 | 未见明显拉伸、花屏、错误页残留及返回露黑；多数操作属于加载中取消 |\n| 真实推荐A→B→C→B→A，5轮 | 25个轮内播放状态、10次返回；18次原生驻留恢复；3进程各创建一次视频解码器；后台预载最大30项 | 20个转场窗口32表2918帧已审，未见上述异常；存在静帧等待，5段完整录像其余稳态片段未逐帧复审 |\n\n多层素材为BV1QU6oB7EKj、BV1yLBQBmE8q和BV1ct411W78x，前两条实际3840×2160 AV1/AAC，第三条1920×1080 AV1/AAC，音频路由日志值2。返回页身份与轨道策略一致，进度继续推进；10个截图引用全部释放，详情State为0。运行中位置采样晚于恢复调用，精确恢复误差需单独测量。数据见analysis.json、visual-review.json及nested-five原始记录。\n\n录像用于判断图层与内容交接。嵌入时钟只帮助定位导航窗口，编码帧数不能换算为屏幕实际刷新率。多层审阅工具最初假设一次操作只有一个首帧事件，遇到相同身份的多个有效事件后停止；修正为覆盖最后一次匹配事件后继续审阅，原工具失败保留。SDR解码输出的时间基警告也保留，输出数量与ffprobe逐项核验后才用于编号检查。\n\n## 剩余验收与恢复\n\n本轮修复已提交，稳定交付仍为普通438。候选还需完整入口每项至少三轮、驻留架构前后台/压力/进程异常恢复、横竖与不同比例、真机返回方式及动画设置，以及正常357和最终候选同条件进入/返回各至少十次的生成帧与实际呈现对照。现有局部视觉通过可支持继续扩大回归。\n\n四组设备包装均已终态。构建缓存build512-apk、navigation512-cleanup及四个构建链接已清理，删除3167337685字节；清理时根分区119.10 GiB、数据盘145.14 GiB可用。普通438、357回退包和研究APK均保留且哈希核验一致，见cleanup.json。本轮没有上传研究包；用户插入的上传请求只核验了已有稳定438。\n"
     }
   ],
   "current_preload_validation": {
@@ -8940,13 +8950,16 @@
       ]
     },
     "pauseCapture438": {
-      "evidence": "E511",
+      "evidence": "E512",
       "stableVersion": 438,
-      "candidateSHA256": "9fb8bcdc3e8ec682763c2d7d09e1737d26c613642e13584c78686c5d089f494c",
+      "candidateSHA256": "cd94b38da34af5e18b7ca663a8f2b149f842032e140c4a7e57395698e5598cfd",
       "candidateAccepted": false,
-      "stateCallbackSDRValidRounds": 5,
-      "hdrCandidateRounds": 3,
-      "remaining": "Two of three final HDR returns expose a black area after outgoing slide begins; coordinate snapshot readiness with animation start before broader regression. Full original goal remains active."
+      "moduleCommitted": "0d3bc5f6488555a786a53fc86a0e6d82f40ac05c",
+      "hdrRounds": 3,
+      "sdrRounds": 5,
+      "rapidRounds": 30,
+      "nestedRounds": 5,
+      "remaining": "Full entrance and lifecycle/pressure/death regression, device variants of navigation/settings, final same-condition 357 presented-frame comparison; still-frame waits remain."
     }
   }
 }
