@@ -2,6 +2,10 @@ import com.android.build.gradle.internal.api.ApkVariantOutputImpl
 import org.jetbrains.kotlin.konan.properties.Properties
 import com.android.build.api.instrumentation.*
 import org.objectweb.asm.*
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -62,6 +66,44 @@ if (providers.gradleProperty("officialAudio").isPresent) {
     androidComponents.onVariants { variant ->
         variant.instrumentation.transformClassesWith(RootFrameVisitor::class.java, InstrumentationScope.ALL) {}
         variant.instrumentation.setAsmFramesComputationMode(FramesComputationMode.COMPUTE_FRAMES_FOR_INSTRUMENTED_METHODS)
+    }
+}
+
+// shortcut: Validate debug/release engines before extending this ARM64 profile workaround.
+tasks.matching { it.name == "mergeProfileNativeLibs" }.configureEach {
+    val officialAudio = providers.gradleProperty("officialAudio").isPresent
+    inputs.property("officialJavaVsync", officialAudio)
+    doLast {
+        if (!officialAudio) return@doLast
+        val libraries = outputs.files.asFileTree.matching {
+            include("**/arm64-v8a/libflutter.so")
+        }.files
+        if (libraries.isEmpty()) return@doLast
+        check(libraries.size == 1) { "Ambiguous Flutter engine merge output" }
+        val library = libraries.single()
+        val bytes = library.readBytes()
+        fun digest() = MessageDigest.getInstance("SHA-256")
+            .digest(bytes).joinToString("") { "%02x".format(it) }
+        val patched = "610361803d188339e1b84bc83d14550b6ffdad209dbd233303c82bf4b6b0ffcf"
+        if (digest() == patched) return@doLast
+        check(digest() == "299527f5204587af066cb4678c8db696e033bf96cd396ff622870f4f27fc4ceb") {
+            "Flutter profile engine changed; review the Java vsync workaround before building"
+        }
+        // Use the engine's Java Choreographer path to coordinate hybrid-view layout.
+        val offset = 0x522500
+        check(bytes.copyOfRange(offset, offset + 4).contentEquals(byteArrayOf(0x95.toByte(), 0x02, 0x00, 0x36)))
+        byteArrayOf(0x14, 0x00, 0x00, 0x14).copyInto(bytes, offset)
+        check(digest() == patched)
+        // Replace the local output inode so a linked dependency cache stays untouched.
+        val temporary = File.createTempFile("flutter-vsync-", ".so", library.parentFile)
+        try {
+            temporary.writeBytes(bytes)
+            Files.move(temporary.toPath(), library.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            temporary.delete()
+        }
     }
 }
 
