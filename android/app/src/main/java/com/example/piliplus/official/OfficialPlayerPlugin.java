@@ -889,11 +889,15 @@ public final class OfficialPlayerPlugin
             try {
                 ActivityManager manager =
                         (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                String playerProcess = context.getPackageName() + ":official_player";
                 for (ApplicationExitInfo info : manager.getHistoricalProcessExitReasons(
                              context.getPackageName(), nativePid, 4)) {
+                    String process = info.getProcessName();
                     if (info.getPid() != nativePid || info.getTimestamp() < sessionStarted
-                            || !info.getProcessName().equals(
-                                    context.getPackageName() + ":official_player"))
+                            || !(playerProcess.equals(process)
+                                    || (playerProcess + "0").equals(process)
+                                    || (playerProcess + "1").equals(process)
+                                    || (playerProcess + "2").equals(process)))
                         continue;
                     processReclaimed = ProcessReclaimPolicy.canRecover(
                             terminationReason == null && "playback".equals(lastStage),
