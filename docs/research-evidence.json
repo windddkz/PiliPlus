@@ -7321,6 +7321,16 @@
       "public_text_sha256": "388a899cb6d238754c71039ca15710782b2cdac686b1097021af541378fb1858",
       "redacted": false,
       "text": "# 首次播放窗口重复创建修复\n\n## 结论\n\n修复了首次挂接播放窗口时的一次重复 EGL 创建。小米14上的原始日志显示，同一窗口先收到 surfaceCreated，又收到尺寸相同的首次 surfaceChanged，后者触发 native resize，拆掉刚创建的 EGL 窗口再建一次。提交 5b3703f 只跳过这一次重复通知；真实尺寸改变、后续通知以及窗口所有权检查继续执行。\n\n正常候选在卡片进入和无来源深链进入各完成三轮播放、返回检查。六轮均使用官方内核，进度正常推进、退出资源释放，五次恢复驻留播放器。13张联系表中的1053个选定编码帧全部检查，未发现明显比例拉伸或退出后旧页面残留。来源卡片首次进入仍有封面等待；无来源进入仍有短暂黑底，所以本轮只通过窗口重建修复的局部验证。\n\n## 黑底测量\n\n对照使用同一小米14、同一视频 BV11toaBkEA5 / CID37741659526、1080p80档 AV1 / AAC，实际输出48kHz双声道、扬声器 route2。前后均为三次驻留恢复后的深链进入，播放断点不同，测试时间也不同。通过屏幕时钟对齐录像 PTS；在进入页面右侧播放区域取20×200像素，统计灰度小于20的比例超过98%的连续帧，再与整页逐帧图交叉检查。这里测量的是录像编码帧边界，不能作为物理屏幕呈现时间。\n\n| 项目 | 修复前 E529 | 修复后 E530 |\n| --- | --- | --- |\n| 每轮 EGL 创建次数 | 2 / 2 / 2 | 1 / 1 / 1 |\n| 初段黑底，毫秒 | 67.889 / 59.445 / 51.912 | 59.155 / 42.678 / 58.733 |\n| 样本均值，毫秒 | 59.749 | 53.522 |\n\n重复创建已消除；黑底仍约43—59毫秒，三轮小样本的均值变化不足以证明普遍提速，更不能宣称黑屏问题解决。它发生在新页面已开始滑入、播放窗口尚未显示驻留输出的间隙。当前无来源路由直接移动新页面，没有可用的来源卡片快照。\n\n## 首帧通知的区别\n\n本轮出现了较早和较晚的两次匹配首帧通知。源码存在两条路径：恢复驻留播放器但尚未播放时，watchResumedOutput 可以提交暂停预览帧；随后开始播放，InitialOutput 继续等待断点后的有效画面和 AudioTrack 输出恢复，再提交连续播放的首帧。原来的重复 resize 会重设输出监听，修复后暂停预览通知可以较早到达。\n\n新组三轮较早通知与录像首次明亮画面相差12.8、-1.345、16.8毫秒，较晚通知仍在 OUTPUT_WINDOW 后到达。现有日志没有输出 pausedPreview 字段，因而“较早通知来自暂停预览”是调用链支持的解释，尚非该字段的运行时实读。不能以较早通知计算连续播放提速。本次没有改动音频时钟保护、驻留池容量、路由时长、帧缓存所有权和媒体缓冲策略。\n\n## 官方参照及适用范围\n\n复用已验证的 E347 / E512 官方9.14.0分析：Story分支先安装位图，再通过预绘制回调启动动画；小米上的普通详情路线是约200毫秒滑入。这说明应将过渡画面准备与动画启动顺序一起检查，但Story分支不能直接代表所有深链，也不能据此确认一加的实际分支。\n\n本轮另尝试官方原包实际对照。设备版本为9.14.0 / 9140400，进入详情后持续显示骨架和黑色播放区，native报告连接超时及读取文件头失败。该录像保留为无效参考，未计入时间比较。已停止官方应用并返回桌面，未修改代理、账号或网络配置。\n\n## 验证与产物\n\n生产回调测试先在旧实现上失败，确认捕获到了 surface、resize 两次调用，再验证新实现通过。覆盖初次同尺寸、首次尺寸不同、后续旋转、后续同尺寸、初始尺寸未知、窗口重建，以及旧会话、旧视图、关闭中、来源不匹配。窗口代际与帧保留检查同时通过。\n\n候选APK为 artifacts/piliplus-initial-surface-test438-20261025/piliplus-initial-surface-test438-arm64.apk，版本码438，profile ARM64，250430393字节，SHA256为 dbba77133ee9e9683bf2f7a2c6a0b143403a1d590e2245fa6ba8fc21719d2488。签名与既有开发版一致，14项运行库资源保持一致。它仍是研究候选。\n\n设备检查与清理已完成，恢复普通稳定438、原设置和桌面，端口转发及私有快照已清理。删除3055651180字节构建缓存，清理后根分区107.37GiB、数据盘141.12GiB；交付包、研究包和357回退包哈希已核验。本轮未上传云盘。\n\n## 后续缺口\n\n继续处理无来源页面动画启动与首个可显示画面的衔接；如采用等待机制，应保持有界、可取消，并核对没有驻留画面时的退路。页面返回按钮仍需有效真机样本。音乐、离线及稍后再看有数据入口尚缺样本，E523偶发录屏缺口仍保留未知；全场景完成声明和最终候选交付继续留在原目标中。本轮未重新测量物理音画同步、HDR色彩或其他机型。\n\n证据：comparison.json、analysis.json、candidate-dark.json、device-analysis.json、visual-review.json、source-audit.json；两组 events.json / native.log / screen.mp4 / visual；resize-before.log / resize-after.log、window-generation.log、frame-retention.log；candidate.json、source438.json、device/terminal.json、official-terminal.json、cleanup.json。\n"
+    },
+    {
+      "id": "E531",
+      "source_ref": "execution/20261026-entry-gate438/RESULTS.md",
+      "source_sha256": "6d00ba7355a5289ff8b7874edb4031f81c0b69c154a37c57b95e5608ecf4c428",
+      "source_bytes": 5694,
+      "title": "无来源视频进入的首帧交接",
+      "public_text_sha256": "6d00ba7355a5289ff8b7874edb4031f81c0b69c154a37c57b95e5608ecf4c428",
+      "redacted": false,
+      "text": "# 无来源视频进入的首帧交接\n\n## 结果\n\n无来源深链重新进入驻留视频时，改为先准备可显示画面，再推进详情页滑入动画。小米14上同一视频连续三轮进入，上一轮约43—59毫秒的初段黑底未再出现；逐帧图显示，页面滑入时播放器已经带有驻留画面。普通卡片进入另测三轮，进入与返回未见明显比例跳变或旧页面残留。\n\n生产提交315270d。六轮官方内核播放、断点推进和退出资源检查通过，五次恢复驻留播放器。共审查13张联系表、1055个选定编码帧。这是驻留命中路径的局部修复验证；冷缓存、加载失败和等待期间返回的真机补测仍需完成，不能据此宣称所有无来源入口均已验收。\n\n## 实现\n\n参照官方9.14.0 Story分支先安装位图、等待预绘制、再启动动画的顺序，协调本项目自己的路由与原生播放窗口。官方分支的既有证据见E347、E512；本次未将其认作小米普通深链或一加设备的完整实现。\n\nVideoDetailController复用既有的首帧回调，提供页面首次画面就绪信号。该回调仍经过PlPlayerController的流代际与播放器实例检查。播放错误、仅音频、非官方后端加载完成或手动播放初始化，也会释放等待。每个页面只完成一次就绪信号，切换分P不会重新拦住已经完成的进入动画。\n\nVideoRouteApp只在没有有效来源卡片、动画开启且路由正在进入时暂缓前进。目标页面继续布局、绘制和创建原生窗口；就绪后等一个Flutter帧，再继续原有200毫秒滑入。等待超时设为120毫秒，实际恢复还受事件循环和下一帧调度影响。超时后展示正常加载页面。已经返回或销毁的路由不会被迟到回调重新推入，被另一页面覆盖的路由仍能完成自身进入，避免返回后停在屏外。\n\n普通卡片过渡、返回截图保护、30项预载池、原生音频时钟、首帧有效性检查及运行库均保持既有实现。本次协调的是页面显示顺序，没有提前宣告连续播放已经开始。\n\n## 真机与测量边界\n\n使用正常profile ARM64 APK，包名com.example.piliplus.audio.dev，版本码438。设备小米14 / Android16。视频BV11toaBkEA5、CID37741659526，1080p80档AV1 / AAC，实际输出48kHz双声道、扬声器route2。对照E530同一设备、同一视频和轨道，播放断点及采样时间不同。\n\n| 测量 | E530 | E531 |\n| --- | --- | --- |\n| 三轮深链进入的初段黑底 | 59.155 / 42.678 / 58.733ms | 三轮均未检出 |\n| 视频区域黑色编码帧数 | 5 / 4 / 6 | 0 / 0 / 0 |\n| 六轮播放及退出检查 | 通过 | 通过 |\n\n黑色帧使用同一右侧播放区20×200像素、灰度小于20的比例超过98%的条件，检测点击后两秒内的区间，并逐张核对完整页面。素材对应片段是明亮图表，因此可以用此条件区分加载黑底；不能用于任意暗色片源。三轮均能看见视频随页面滑入，未出现“暂停动画后原生窗口也无法出画”的问题。录像结果没有测出等待究竟由就绪还是超时释放，因而不报告每轮实际等待毫秒数。原生首帧事件与连续输出仍分开记录。\n\n首次运行旧分析脚本时，因它断言黑色帧必然存在，在空列表上失败。这是分析工具假设失效，dark-analysis.log保留；修正工具以允许零黑色帧后，三轮均为零，完整录像人工检查一致。原始录像、时钟锚点及native日志未修改。\n\n本轮没有采集新的FrameTimeline或物理输出数据，不能将编码帧统计写成120FPS或物理屏幕零黑帧，也没有证明首音、下载或解码更快。来源卡片首次进入仍存在准备等待。\n\n## 自动验证\n\n25项相关widget测试通过，4个修改文件的静态分析通过。新增测试使用真实VideoRouteApp，覆盖画面就绪、就绪错误、超时、等待期间pop、移除、页面覆盖、关闭动画、减少动态效果与依赖变更；超时不会因重复依赖回调重新计时，子树绘制保持进行。既有返回截图、双向移动、多层路由与非Android行为测试一并通过。\n\n这些widget测试不能替代Android窗口行为，因此另跑了上述六轮正常APK真机流程。源码文件哈希与构建快照一致，安装后APK哈希实际读回核验。\n\n## 交付状态与清理\n\n研究APK：artifacts/piliplus-entry-gate-test438-20261026/piliplus-entry-gate-test438-arm64.apk，250431137字节，SHA256 da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454。签名与既有开发版相同，14项运行库资源逐字节一致。APK构建时HEAD为dffce0b，含source438.json列出的四份改动；这些文件已原样提交为315270d。\n\n设备已恢复普通稳定438、原始设置和桌面，采集进程、端口转发、私有配置快照已清理。移除3166303520字节构建缓存，清理后根分区104.54GiB、数据盘140.61GiB；交付、回退和研究APK哈希保留核验。本轮未上传云盘，候选尚未升为稳定交付。\n\n下一步补无来源冷缓存、加载中返回与页面按钮返回的有效真机样本。音乐、离线及稍后再看缺数据的入口保持未测，E523偶发录屏缺口和最终候选交付继续在原目标内。其他机型、HDR色彩和物理音画同步本轮未重测。\n\n证据：PLAN.md、source438.json、candidate.json、comparison.json、candidate-dark.json、device-analysis.json、visual-review.json、widget.log、analyze.log、device/identity.json、device/terminal.json、cleanup.json，以及两组screen.mp4 / native.log / events.json / visual。\n"
     }
   ],
   "current_preload_validation": {
@@ -9953,6 +9963,27 @@
         "source-less initial black interval remains",
         "paused preview distinguished from continuous playback",
         "official runtime comparison invalid due to network",
+        "not final stable delivery"
+      ]
+    },
+    "sourceLessReady438": {
+      "evidence": "E531",
+      "productionCommit": "315270d",
+      "candidateSha256": "da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454",
+      "status": "partial",
+      "rounds": 6,
+      "retainedRestores": 5,
+      "reviewedEncodedFrames": 1055,
+      "reviewedSheets": 13,
+      "boundedEntryWaitMs": 120,
+      "darkFramesAfter": [
+        0,
+        0,
+        0
+      ],
+      "limitations": [
+        "cold source-less and loading cancel device tests pending",
+        "no FrameTimeline or physical output measurement this round",
         "not final stable delivery"
       ]
     }
