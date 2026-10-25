@@ -7171,6 +7171,16 @@
       "public_text_sha256": "1d7c2f55cd546df9b3243efeeadaee9d0fd8a4e66f40f99c80e72a7c4ae34cba",
       "redacted": false,
       "text": "# 综合搜索与收藏入口验证\n\n## 真机结果\n\n沿用E514候选01b6ae03，小米14完成综合搜索视频结果和收藏夹视频各三轮进入、播放与系统返回。六轮均使用OfficialPlayer，无mpv回退或初始定位超时；原生播放策略与控制器一致。再次点击延续原视频进度，返回后原列表及目标条目仍在。每轮返回的详情页State均为零，已采集过渡截图的图片引用全部释放。\n\n综合搜索使用已有搜索词JOJO，点击普通视频卡片，实际视频BV13AbWz6EsZ，1920×1080 HEVC/AAC。三轮位置区间为4927→11695、17640→25003、32360→39179 ms。此页面同时存在番剧卡片，本次只计普通视频结果入口；独立视频搜索分支、番剧卡片及UP横向预览保留各自未测状态。\n\n收藏夹使用已有默认收藏夹中的BV1Pbpp6wE4v，1920×1080 AV1/AAC，三轮为4350→10731、17159→23550、30500→37289 ms。期间没有创建、删除收藏或修改收藏关系。两条视频实际输出均验证为内置扬声器，页面保持竖屏。\n\n已审阅六进六返的十二个窗口，共十四张逐帧拼图、1083编码帧：综合搜索553帧，收藏夹530帧。可见卡片展开、封面淡出接替视频及返回原列表；所选窗口未见明显比例拉伸、返回露黑或旧界面残留。静态封面等待仍有存在，视频自身内容变化与封面渐变叠加也可见。本轮覆盖选定窗口和播放状态，屏幕实际呈现帧率、音频波形及整段录像尚未重新测量。\n\n## 入口审计\n\n当前搜索综合列表通过SearchAllPanel.withPreloads把普通视频和UP预览交给同一预载scope，来源封面分别经过VideoCardH和SearchAllUserItem传到PageUtils。收藏夹经过FavVideoCardH/onViewFav，UP投稿卡片经过VideoCardHMemberVideo；这些点击路径均传递各自RepaintBoundary的coverKey。完整入口矩阵在COVERAGE.md，实际通过范围按入口单列。\n\n旁支检查确认私信视频分享的三种图片卡片、UP投币卡片、订阅视频与音乐视频卡片也传入封面来源。音乐列表的MV按钮、音频页“看MV”、动态富文本BV链接和合集“播放全部/继续播放”没有独立的视频来源封面，沿共享/videoV路由使用整页替代过渡。失效或已回收的来源由VideoEntrySnapshot.capture返回空值；屏幕尺寸变化、禁动画和资源释放由既有共享实现处理。上述判断来自调用参数和渲染组件，旁支的真实数据、异步退出和显示结果仍需验证。\n\n## 采集与恢复\n\n本轮没有修改产品代码，也没有重新构建正常APK。候选仍为E514的同包438 ARM64 profile包，SHA256 01b6ae03505700aad3786c2b6816fd7f9d13aebddf1077d46a2d8881c19937c7；实装整包哈希及十四个官方资产已核验。恢复包装复用了已验证的诊断overlay，只在收尾阶段安装并清理候选运行目录。测试设置在开始前读取，恢复普通438后逐项对比一致，登录与用户配置保留。VM接口仅用于读取状态。\n\n两组screenrecord文件均按设备端SHA256核对后移除临时副本。收藏录像第一次校准误将画面叠加编号141当作解码序号，断言发现实际序号140后停止生成窗口；随后按精确解码帧140读取同一时钟14:14:50.770，校准后重新生成并审阅全部窗口。原假设失败保留于anchor-assumption-failure.json。这是采集编号差异，现有证据无法据此判断屏幕丢帧。\n\n设备测试包装已终态，普通438整包、设置、日志属性与HOME恢复，无自有播放进程、ADB录屏或端口。临时navigation515-cleanup目录已删除，回收772545168字节；私有设置快照和VM端点已移除。原始录像、有效证据、当前候选、稳定438和357回退包继续保留。清理后根分区118.94 GiB、数据盘144.8 GiB可用。\n\n本轮扩展了两类入口的实际覆盖。其余搜索分支、UP页面、历史和收藏搜索、分区等入口及禁动画/生命周期/压力/进程异常、正常357同条件呈现对照仍在总目标中。候选尚未升级稳定，本轮没有上传。\n"
+    },
+    {
+      "id": "E516",
+      "source_ref": "execution/20261025-member-entry438/RESULTS.md",
+      "source_sha256": "ae954b36d85ee49165378db5125743508ea36ffbb8ac179c16f775dcb06b8a3b",
+      "source_bytes": 4209,
+      "title": "UP 视频入口与搜索横向预览验证",
+      "public_text_sha256": "ae954b36d85ee49165378db5125743508ea36ffbb8ac179c16f775dcb06b8a3b",
+      "redacted": false,
+      "text": "# UP 视频入口与搜索横向预览验证\n\n## 版本与测试范围\n\n本轮沿用 E514 的正常研究候选，APK SHA256 为 `01b6ae03505700aad3786c2b6816fd7f9d13aebddf1077d46a2d8881c19937c7`，包含生产提交 1405bbe。四类入口各完成三次真实触控进入、持续播放、系统返回及再次进入，共十二轮。设备为小米 14（7a2fba65、Android 16），实际后端均为 OfficialPlayer，音频路由核验为设备扬声器（type=2）。本轮没有修改生产代码或重新构建正常 APK；普通 438 继续作为稳定交付。\n\n列表准备使用自有应用的空间及搜索深链，视频播放由屏幕卡片点击触发。UP 主页明确选择“主页”；投稿选择“投稿/视频”；合集使用空间内“【原神剧情】2.8海岛剧情主线”列表。搜索“波士顿圆脸”后选择 UP 卡片中的横向视频预览，避开其下方普通搜索结果。测试沿用账号现有数据。\n\n## 播放与返回结果\n\n| 入口 | 素材 | 实际视频/音频 | 三轮进入后的采样位置（毫秒） | 原生打开路径 |\n|---|---|---|---|---|\n| UP 主页 | BV1VPBYBVEhy / CID 34986329628 | 1920×1080 AVC / AAC | 697696、710717、722724 | 预载接管、驻留恢复、重新打开 |\n| UP 投稿 | 同上 | 1920×1080 AVC / AAC | 735823、748444、761373 | 三次驻留恢复 |\n| UP 内嵌合集 | BV1Ee4y197NE / CID 778290132 | 1920×1080 AVC / AAC | 73975、87574、101784 | 重新打开、两次驻留恢复 |\n| 搜索 UP 横向预览 | BV1tcHK6pEZo / CID 43016454708 | 1920×1080 AV1 / AAC | 3361、17597、32061 | 重新打开、两次驻留恢复 |\n\n十二轮视频身份、音视频策略、播放状态及位置推进检查通过，未发生 mpv 回退或初始定位超时。每次返回原列表后，详情页 State 数量为零，入口截图的图片引用均已释放。采样位置取自进入后状态读取，与原生打开命令的位置分开保存；两者之间已经发生实际播放。\n\n日志共确认八次 `RESTORE`、一次 `OPEN retained=true`、三次 `OPEN retained=false`。UP 主页第三轮虽然先前有 PARK，随后仍走了重新打开；本轮确认其续播成功，驻留未命中的原因仍待单独定位。完整路径见 `playback-paths.json`，检查代码和状态见 `check-results.py`、`analysis.json`、各组 `native.log`。`r*-pool.json` 记录 Dart 对象释放状态；原生 READY 的 retained 数量是单个运行时的缓存数量，这两类数据均没有被当作全局三十项容量证明。\n\n## 画面交接审查\n\n四份录屏分别依据精确解码帧中的设备时钟与动作时间对齐，定位信息保存在各组 `anchor-index.json`、`visual/anchor.json`。二十四个进入/返回窗口共生成二十八张逐帧联系表、2144 个编码帧，已全部审阅：UP 主页 511 帧、投稿 429 帧、合集 586 帧、搜索横向预览 618 帧。\n\n受测窗口可见卡片扩展、封面向实际视频渐变及返回原列表；未见明显比例跳变或旧页面残留。封面等待依然可见，合集和搜索预览首轮尤其明显。合集首轮退出及第二轮进入出现带中央小字的暗色视频，搜索预览首轮也有暗色片头展开；这些片段尚未与独立源视频逐帧比较，视频区域的黑场归因保持待确认。联系表及范围见 `visual-review.json`，录像编码帧用于观察画面交接，实际屏幕呈现帧率留待性能对照。\n\n## 恢复与后续验证\n\n设备包装终态成功，普通 438、全部设置、临时日志属性和桌面状态已恢复；自有播放器、ADB 录屏及端口转发均已退出，私有设置快照和 VM 端点已清除。独立清理包缓存删除 772545168 字节，根分区剩余 118.83 GiB，数据盘剩余 144.99 GiB；候选、稳定包和回退包哈希复核通过，见 `cleanup.json`、`device/terminal.json`。\n\nE514—E516 在同一候选上累计覆盖十类入口、三十轮往返及 5635 个选定编码帧。其余搜索分支、分区排行、无动画/减少动态效果、驻留生命周期与异常恢复，以及 357 同条件实际呈现比较仍待完成。当前矩阵见 `COVERAGE.md`，研究候选继续保持待验收状态。\n"
     }
   ],
   "current_preload_validation": {
@@ -9006,7 +9016,7 @@
       "stableDelivery": false
     },
     "entryMatrix438": {
-      "evidence": "E514/E515",
+      "evidence": "E514/E515/E516",
       "candidate": {
         "apk": "artifacts/piliplus-entry-coverage-test438-20261025/piliplus-entry-coverage-test438-arm64.apk",
         "sha256": "01b6ae03505700aad3786c2b6816fd7f9d13aebddf1077d46a2d8881c19937c7",
@@ -9021,11 +9031,15 @@
         "hot": 3,
         "historyAll": 3,
         "searchAllVideo": 3,
-        "favorite": 3
+        "favorite": 3,
+        "memberHome": 3,
+        "memberPosts": 3,
+        "memberEmbeddedSeries": 3,
+        "searchUpPreview": 3
       },
-      "selectedEncodedFrames": 3491,
-      "matrix": "execution/20261025-search-entry438/COVERAGE.md",
-      "remaining": "Other entrances/settings/lifecycle/pressure/death and same-condition 357 presented-frame comparison; static cover wait remains."
+      "selectedEncodedFrames": 5635,
+      "matrix": "execution/20261025-member-entry438/COVERAGE.md",
+      "remaining": "Other entrances/settings/lifecycle/pressure/death and same-condition 357 presented-frame comparison; static cover wait remains. E516 dark title/video regions need independent source attribution; member-home third-round retained miss not root-caused."
     }
   }
 }
