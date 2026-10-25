@@ -15,9 +15,11 @@ class MineHistoryItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     final hasDuration = item.hasDuration;
     return GestureDetector(
-      onTap: () => onPushHistory(item).whenComplete(onPop),
+      onTap: () =>
+          onPushHistory(item, entryCoverKey: coverKey).whenComplete(onPop),
       behavior: .opaque,
       child: Column(
         crossAxisAlignment: .start,
@@ -25,10 +27,13 @@ class MineHistoryItem extends StatelessWidget {
           Stack(
             clipBehavior: .none,
             children: [
-              NetworkImgLayer(
-                src: item.cover,
-                width: 180,
-                height: 110,
+              RepaintBoundary(
+                key: coverKey,
+                child: NetworkImgLayer(
+                  src: item.cover,
+                  width: 180,
+                  height: 110,
+                ),
               ),
               if (hasDuration)
                 ...item.progressIndicator(ColorScheme.of(context)),

@@ -16,8 +16,10 @@ class MineLaterItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final coverKey = GlobalKey();
     return GestureDetector(
-      onTap: () => onPushLater(item).whenComplete(onPop),
+      onTap: () =>
+          onPushLater(item, entryCoverKey: coverKey).whenComplete(onPop),
       behavior: .opaque,
       child: Column(
         crossAxisAlignment: .start,
@@ -25,10 +27,13 @@ class MineLaterItem extends StatelessWidget {
           Stack(
             clipBehavior: .none,
             children: [
-              NetworkImgLayer(
-                src: item.pic,
-                width: 180,
-                height: 110,
+              RepaintBoundary(
+                key: coverKey,
+                child: NetworkImgLayer(
+                  src: item.pic,
+                  width: 180,
+                  height: 110,
+                ),
               ),
               ?item.label,
               ...item.progressIndicator(ColorScheme.of(context)),
