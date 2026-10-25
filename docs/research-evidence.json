@@ -7251,6 +7251,16 @@
       "public_text_sha256": "689ceace3e18f5f522a1c181b5a564b6508673e14ed4a0e1c4271e70a1459b51",
       "redacted": false,
       "text": "# 分区排行及精选列表的转场验证\n\n## 结论\n\n正常研究候选10018065在小米14、Android16上完成分区全站榜、每周必看、入站必刷各三轮真实卡片进入和系统返回。九轮播放身份、进度推进、断点续播与退出资源核验通过，六次再次进入均恢复驻留播放器。每周必看第三轮进入的录屏却缺少一段卡片展开过程，相邻编码帧PTS间隔151.4毫秒；这一轮的动画连续性保留待查，不能将九轮功能通过写成整体顺滑通过。\n\n生产代码仍为fea2638，测试前文档HEAD为08bd4a5。APK沿用E520正常候选，无新增生产构建。临时debuggable包装仅备份与恢复自有设置文件，实际播放始终使用正常候选。\n\n## 样本与状态\n\n|入口|素材 / CID|实际轨道|三轮播放采样位置（毫秒）|已审编码帧|\n|---|---|---|---|---|\n|分区全站榜|BV1xwnE6jEUZ / 42850847108|3840×2160 AV1 / AAC，44.1kHz双声道|14590、34484、54829|501|\n|每周必看|BV1HCpS6iEXh / 42931064048|1920×1080 AV1 / AAC，48kHz双声道|13995、33182、52614|537|\n|入站必刷|BV1MN4y177PB / 783037295|1920×1080 AV1 / AAC，44.1kHz双声道|51715、72848、94928|686|\n\n全部状态读到OfficialPlayer，无回退和首次定位超时，native策略与控制器一致，输出路由类型2（扬声器）。实际视频路由时长200毫秒且带来源图；系统减少动态效果标志为false。返回原列表后详情State为0、查询到的入口截图全部释放。summarize.py保留对应断言，analysis.json列出每轮位置和驻留恢复日志。\n\n全站榜使用ZonePage默认普通视频分支；这三轮不能替代番剧榜的PgcRankItem测试。每周必看与入站必刷显式传入coverKey，以及sourceType、mediaId等播放列表参数，本轮核验这些参数下的进入和返回；同一播放列表内连续切集另按对应测试范围。\n\n## 录像与连续性缺口\n\n三份录像均核对设备与本地SHA，按画内时钟和PTS对齐。全站榜锚点18:53:24.199，对应解码帧125、PTS2.002秒，画内计数126；每周必看为19:01:08.037、帧144、PTS2.000978秒；入站必刷为19:02:36.164、帧124、PTS2.002344秒。选择十八个进入/返回窗口，共二十一张联系表、1724个编码帧，已逐表审阅。所选片段未见明显比例拉伸或返回后旧详情残留；入站必刷首轮仍有数秒静态封面等待。\n\n每周必看tap2-0.jpg中，第三轮卡片从列表位置接近直接出现在播放区。manifest中相邻帧3800→3801的PTS为51.145556→51.296956秒，间隔151.4毫秒，entry-gap.json记录原始数值。录屏本身无法区分Flutter生成帧停顿、Android呈现延后与录制链漏帧。本轮未采集对应FrameTimeline，因此原因保持未知，下一步先用相同入口和素材采集呈现时间线，并做关闭录屏的对照。分开报告生成帧、提交和呈现后，再决定修改哪一层；暂不扩大入口矩阵。\n\n## 配置前提与恢复\n\n首次包装17436完成全站榜后，在热门页连续查询不到精选入口而终止。静态代码与UI一致：showHotRcmd默认false，“其它设置”的“显示热门推荐”开关决定这些按钮是否出现，需重启生效。这是测试准备遗漏，保留flow.log、setup/03至09界面及hidden-entry-note.md，未计为产品失败。\n\n后续featured包装91483先保存原始设置字节，经真实设置页面打开开关、重启，再完成两个精选列表测试。finally通过原字节恢复并与全量设置比较，系统动画值及日志属性核验恢复，普通438重新安装后回到桌面。两次包装均有terminal.json，无播放器、录屏和ADB端口，私有快照已删除。\n\n清理navigation523-cleanup和navigation523-settings共1031472678字节；当时根分区剩112.51GiB、数据盘140.58GiB。已验证稳定、回退及研究APK哈希保持，详见cleanup.json。本轮没有上传云盘，稳定交付保持普通438。\n\n## 后续范围\n\n优先查明第三轮动画缺帧的来源，保留本次反例。其后补齐历史标签、完整合集及可用备用列表、稍后再看有数据入口、番剧/订阅/音乐/离线主列表、无来源过渡和可用返回手势；最终当前候选与357各十次进入、十次返回的呈现对照仍待完成。真实LMK和协调器回收证据继续独立保留，原goal保持进行中。\n"
+    },
+    {
+      "id": "E524",
+      "source_ref": "execution/20261025-weekly-frame438/RESULTS.md",
+      "source_sha256": "57a9c4fceedbc1d5423d8c68611113399f446b7f42d133cec3d1ca2018b25931",
+      "source_bytes": 6575,
+      "title": "每周必看转场的绘制与呈现对照",
+      "public_text_sha256": "57a9c4fceedbc1d5423d8c68611113399f446b7f42d133cec3d1ca2018b25931",
+      "redacted": false,
+      "text": "# 每周必看转场的绘制与呈现对照\n\n## 结论\n\nE523每周必看第三轮出现的151.4毫秒录制帧间隔，本轮尚未复现。正常研究候选10018065在同一小米14、Android16上，分别开启和关闭录屏，各完成三次进入、三次返回。有效采样窗口中的Flutter Frame和Raster事件最长分别为14.308、11.375毫秒，进入仍有迟呈和显示丢帧；目前没有依据将原缺口归因于Flutter长任务、录屏开销或某个播放器分支。\n\n六个录屏转场窗口共484个编码帧已逐表审查，三次卡片展开和返回过程可见，未见明显拉伸或旧页面残留。进入后仍有静态画面等待。原问题继续保留为偶发连续性缺口，生产代码fea2638保持，研究候选暂未升级为稳定交付版。\n\n## 实验范围与状态\n\n假设是原缺口可能来自应用绘制、系统呈现或录制链路。使用同一每周素材BV1HCpS6iEXh、CID42931064048，预热一次后先开录屏三轮、再关录屏三轮；同时采集Dart时间线和Perfetto FrameTimeline。若真实绘制任务超过150毫秒，优先追调用；若呈现连续而编码缺失，继续查录制；若未复现，保留原故障并停止同条件三轮重复。发生身份变化、播放失败或资源未释放则停止该组。\n\n实际播放均为官方后端、1920×1080 AV1、AAC、48kHz双声道，路由类型2，1倍速。六轮身份、进度推进、native策略与控制器一致、200毫秒来源卡片路由、返回后详情State为0及截图释放核验通过。进入/后续位置见analysis.json。本轮只打开PiliFrames诊断，未启用PiliPreload日志；缺少RESTORE行无法据以统计驻留接管次数。\n\n录屏开关固定先后次序，播放位置持续向前，样本各三轮。两组用于辨识明显故障信号，现有差异不足以估算录屏的因果影响，也不是新旧版本性能对照。\n\n## 有效测量结果\n\n下表均取每组的三个200毫秒窗口。进入从Dart实际指针事件计时，返回从导航回调后的Frame事件计时；原始边界保存在animation-timing.json。Frame为框架事件，Raster为GPURasterizer::Draw事件，分别统计，不能相加为物理屏幕帧耗时。\n\n|窗口|Frame最长ms|Raster最长ms|应用根事务数/迟呈|显示事件数/迟呈/丢弃|\n|---|---:|---:|---:|---:|\n|录屏开启，进入|14.308|11.375|28 / 8|46 / 0 / 3|\n|录屏关闭，进入|10.180|11.153|28 / 11|46 / 2 / 3|\n|录屏开启，返回|2.657|8.762|71 / 1|68 / 0 / 0|\n|录屏关闭，返回|9.430|7.409|71 / 1|68 / 0 / 0|\n\n应用根层在本机以TX事务记录，显示事件还包含视频和合成器工作，两者都不能直接换算为独立Flutter动画画面数量或屏幕FPS。当前窗口说明返回较平稳、进入仍存在迟呈；原151.4毫秒事件没有同步系统轨迹，因此本轮数据无法回溯解释它。\n\n录屏按画内19:52:14.134、解码帧2、PTS2.769667校准。原events.json的tap时间实际是发送ADB CANCEL和150毫秒swipe之前，距实际指针事件约344—352毫秒。它用于截取较宽视觉窗口，系统帧分析始终使用实际指针事件；后续calibrated-visual-input.json明确校正这一语义。三次实际输入后400毫秒内、两端均落在该区间的相邻编码帧最大间隔分别44.133、51.600、32.633毫秒。静态列表跨点击的稀疏编码间隔另计，不能作为动画停顿。\n\n最后一次返回录像仅到PTS71.3096，覆盖返回命令后约510毫秒。第一次审查脚本因申请更长窗口而断言停止；最终按实际尾帧缩短窗口，requestedHi和实际范围均保存在visual-window-limits.json。审查结论限于这六个窗口，录像之外的尾段未测。\n\n## 采集失败与数据边界\n\n本轮保留三组采样。根目录的轻量组采用进入后1.8秒即返回，与E523停留节奏不同；matched-cadence组延长停留后，Dart环形时间线覆盖了早期输入事件，Perfetto也出现52,690,944字节覆盖，完整配对分析被断言拒绝。这些数据保留为工具失败和不同条件样本。\n\nstreamed-cadence组在点击后1秒及时提取Dart事件，Perfetto改为持续写文件，64+16MiB缓冲、512MiB文件上限。六个进入/返回测量窗口均包含对应输入或导航标记、Flutter帧、应用根层和显示事件；未记录测试缓冲覆盖或丢弃。时钟快照的MONOTONIC/REALTIME校准见trace-integrity-qualified.json，微秒以下波动远小于本次毫秒级比较。\n\n该组仍有两个采集诊断，最初的宽泛断言将其全部视为失败，原trace-integrity.json予以保留。全局traced_chunks_discarded为55/56，属于服务提交到缓冲前的丢弃计数，与每缓冲的traced_buf_chunks_discarded不同；具体被丢弃内容尚未定位，完整流无损性保持未知。config_write_into_file_no_flush的描述是解析器需要将整段轨迹载入内存，增加分析端内存开销。按已保存窗口和缓冲统计，当前数据可用于上述局部比较。\n\n计数含义依据Perfetto官方[TraceStats定义](https://github.com/google/perfetto/blob/main/protos/perfetto/common/trace_stats.proto)与[解析映射](https://github.com/google/perfetto/blob/main/src/trace_processor/importers/proto/proto_trace_reader.cc)交叉核对；写文件及刷新配置参见[TraceConfig文档](https://perfetto.dev/docs/reference/trace-config-proto)。后续长采集使用周期刷新，保留窗口完整性检查；无需只为消除分析端内存提示重跑已完成样本。\n\n## 后续验收与收尾\n\n这一轮已经完成同素材录屏开关对照，继续机械重复三轮不会自动增加根因证据。下一阶段沿用有效采集方式，完成原目标的当前候选与357各至少十次进入、返回配对；保留每周入口作为复现探针，出现超过100毫秒的动画内间隔时回查同次Flutter与FrameTimeline，再决定是否改代码。其余入口、真实低内存回收和最终交付验收仍按原目标保留。\n\n三个设备包装均已终态并恢复普通438、设置原始字节、系统动画值和日志属性。手机停在桌面，无自有播放器、录屏或端口转发。清理两个navigation524临时构建目录共1,031,472,678字节，根分区余量约110.31GiB、数据盘141.23GiB，源码、证据、各研究包、稳定438及357回退包保留并核对哈希。原始结果、分析断言、视觉审查哈希及清理凭据分别见analysis.json、summarize.py、visual-review.json和cleanup.json。本轮无生产修改、无云盘上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -9504,6 +9514,157 @@
       "selectedEncodedFrames": 1724,
       "continuityStatus": "pending: weekly third entry 151.4ms recorded PTS gap; rendering/presentation versus capture not isolated",
       "physicalPresentationFPS": "not measured",
+      "stableDelivery": false
+    },
+    "weeklyPresentation438": {
+      "evidence": "E524",
+      "candidateSha256": "100180651570af6f9d16d7f70e8d05bad8ad9c6d93393701075692d2323bdfba",
+      "conditions": "Xiaomi14 Android16; recording on/off, three enter and return rounds each, fixed order",
+      "metrics": [
+        {
+          "mode": "recording-on",
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 214310,
+              "playingMs": 223114
+            },
+            {
+              "round": 1,
+              "entryMs": 233105,
+              "playingMs": 242821
+            },
+            {
+              "round": 2,
+              "entryMs": 253989,
+              "playingMs": 263667
+            }
+          ],
+          "observedRestoreLogPositions": [],
+          "restoreLogLimit": "PiliPreload DEBUG was not enabled; empty log list does not establish whether retained player was reused",
+          "frameMaxMs": 14.308,
+          "rasterMaxMs": 11.375,
+          "rootCount": 28,
+          "rootLate": 8,
+          "displayCount": 46,
+          "displayLate": 0,
+          "displayDropped": 3,
+          "track": [
+            "av01.0.08M.08.0.110.01.01.01.0",
+            "aac",
+            48000,
+            2
+          ]
+        },
+        {
+          "mode": "recording-on-return",
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 214310,
+              "playingMs": 223114
+            },
+            {
+              "round": 1,
+              "entryMs": 233105,
+              "playingMs": 242821
+            },
+            {
+              "round": 2,
+              "entryMs": 253989,
+              "playingMs": 263667
+            }
+          ],
+          "observedRestoreLogPositions": [],
+          "restoreLogLimit": "PiliPreload DEBUG was not enabled; empty log list does not establish whether retained player was reused",
+          "frameMaxMs": 2.657,
+          "rasterMaxMs": 8.762,
+          "rootCount": 71,
+          "rootLate": 1,
+          "displayCount": 68,
+          "displayLate": 0,
+          "displayDropped": 0,
+          "track": [
+            "av01.0.08M.08.0.110.01.01.01.0",
+            "aac",
+            48000,
+            2
+          ]
+        },
+        {
+          "mode": "recording-off",
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 274290,
+              "playingMs": 283505
+            },
+            {
+              "round": 1,
+              "entryMs": 293446,
+              "playingMs": 302930
+            },
+            {
+              "round": 2,
+              "entryMs": 312752,
+              "playingMs": 321957
+            }
+          ],
+          "observedRestoreLogPositions": [],
+          "restoreLogLimit": "PiliPreload DEBUG was not enabled; empty log list does not establish whether retained player was reused",
+          "frameMaxMs": 10.18,
+          "rasterMaxMs": 11.153,
+          "rootCount": 28,
+          "rootLate": 11,
+          "displayCount": 46,
+          "displayLate": 2,
+          "displayDropped": 3,
+          "track": [
+            "av01.0.08M.08.0.110.01.01.01.0",
+            "aac",
+            48000,
+            2
+          ]
+        },
+        {
+          "mode": "recording-off-return",
+          "rounds": [
+            {
+              "round": 0,
+              "entryMs": 274290,
+              "playingMs": 283505
+            },
+            {
+              "round": 1,
+              "entryMs": 293446,
+              "playingMs": 302930
+            },
+            {
+              "round": 2,
+              "entryMs": 312752,
+              "playingMs": 321957
+            }
+          ],
+          "observedRestoreLogPositions": [],
+          "restoreLogLimit": "PiliPreload DEBUG was not enabled; empty log list does not establish whether retained player was reused",
+          "frameMaxMs": 9.43,
+          "rasterMaxMs": 7.409,
+          "rootCount": 71,
+          "rootLate": 1,
+          "displayCount": 68,
+          "displayLate": 0,
+          "displayDropped": 0,
+          "track": [
+            "av01.0.08M.08.0.110.01.01.01.0",
+            "aac",
+            48000,
+            2
+          ]
+        }
+      ],
+      "selectedEncodedFrames": 484,
+      "status": "151.4ms prior gap not reproduced; root cause unresolved; entry late/dropped events persist",
+      "fullStreamLossless": "not established; global service discard counter retained",
       "stableDelivery": false
     }
   }
