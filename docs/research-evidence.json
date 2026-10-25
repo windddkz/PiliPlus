@@ -7441,6 +7441,16 @@
       "public_text_sha256": "ec43255dd523d4086810d0cfd8fcf9f5bb68dd09b87c095be2d7eccf3be74f7a",
       "redacted": false,
       "text": "# 根表面异步合成的对照与视觉回归\n\n## 判定\n\n全局关闭`synchronizeToNativeViewHierarchy`会破坏当前卡片动画的图层一致性，E542已排除该方案。异步组第二次进入竖屏视频时，原生视频和Flutter卡片同时显示在不同位置：`async-a/detail-review/64.png`、`65.png`中，一块人脸横跨首页与详情，另一块仍位于右侧详情窗口；66帧突然跳到最终几何位置。同步组相近页面位置的60、61帧没有这块额外横跨图像。\n\n两组最终官方播放、页面退出和资源释放均通过，但异步合成的视觉回归已经触发停止条件。原计划的async-b和sync-b未执行；当前生产f89714b及正常候选49669125保持。诊断包没有作为稳定版交付。\n\n## 实验设计与实际执行\n\nE541已确认，根表面切换的Java直接执行最多约3ms，较长等待发生在其后、Android traversal之前。E450及本地Flutter 3.47.7源码表明，关闭层级同步会保留FlutterTextureView，跳过根ImageReader转换，同时允许平台视图在同步图像未全部就绪时可见。E347/E350官方普通Activity由系统移动窗口，Story分支采用独立快照并在结束/取消时移除；两种架构的合成时序各有条件。\n\n本轮在自有诊断包中增加临时Intent→MethodChannel入口，调用SDK平台通道的同步开关。Dart参数只接受bool，收到SDK成功应答后才进入采集；切换发生在上一组已退出页面、图片释放并回到首页后。没有VM eval/invoke、官方APP注入或持久化设置。Dart静态检查通过，整体构建187.80秒成功，临时Dart/Kotlin源码随即恢复。\n\n诊断包`artifacts/piliplus-hybrid-sync-diagnostic438-20261026/piliplus-hybrid-sync-diagnostic438-arm64.apk`，SHA-256 `63fa2c9e2b037e47eb5cd434d545bfe886c55c48f9185b54d15e641c37a31da7`，250432569字节，profile ARM64/versionCode438，与普通版同签名、14项官方运行时资源一致。构建起点66a0b6e，实际源码差异及还原哈希见source438.json、production-restored.json。\n\n小米14同一主进程PID22337、同一APK、同一组四个真实首页卡片，依次完成sync-a=true和async-a=false两组，各12次快速进退及一次最终播放。两次模式应答分别为04:55:45.484和04:56:49.651+08:00，见mode-acks.json。日志中的UI进程根纹理`SurfaceTexture-0-22337-0`断开次数为13对0，支持开关确实改变了根表面路径；播放器子进程的解码纹理日志单独排除。\n\n两组最终素材均为BV14nn66CE7e/CID42934405608，120档3840×2160 AV1、AAC30280，实际扬声器路由2、48kHz双声道，位置分别8.032和18.446秒，官方内核无回退。所有快速输入区间都有指针和Flutter帧；每组资源与全量设置检查通过。第二组继续使用前组推进后的缓存及断点，未完成反序组，性能统计按描述性数据保留。\n\n## 呈现与视觉证据\n\n| 快速区间统计 | 同步sync-a | 异步async-a |\n|---|---:|---:|\n| Frame最大/ms | 19.147 | 18.400 |\n| Raster均值/ms | 6.990 | 6.453 |\n| Raster最大/ms | 25.349 | 17.188 |\n| 根事务迟呈/总数 | 82/424 | 81/433 |\n| 显示迟呈 | 2 | 3 |\n| 显示丢弃 | 19 | 13 |\n\n整个操作区间包含取消与静止等待，上表不是屏幕FPS，也不能由单向两组推出稳定提速比例。各60秒Perfetto含`traced_chunks_discarded=77/78`全局提示，未触发本地分析器的ftrace/缓冲错误检查；输入区间和有效根/显示事件均已核验，完整轨迹完好程度按原始统计保留。\n\n两组各审查前260个连续编码帧，其后每24帧抽取一次，共302+302=604个帧位置、12张联系表。随后额外核对同步60/61、异步64/65/66的原尺寸图。异步组的重复图像和突跳已经足以否决该实现；其余未抽取帧、横屏、HDR、多层导航等没有扩展测试。对应记录为visual-review.json、first-async-review.json、两组first-review/manifest.json及原录像。\n\n## 恢复与下一步\n\n构建52637、设备/打包包装7588、同步审阅11842、同步分析74601、异步分析42753、细节提取27671、清理14773均终态0。设备包装按视觉检查结果提前结束反序组并执行finally恢复：普通438/a34c9781、全部原设置、日志属性、HOME、端口均核验，私有快照删除，无自有播放器或录屏进程。清理build542-apk、navigation542-cleanup及四个构建链接共3055686985字节，根104.57GiB、数据139.28GiB；原始证据、源码、诊断包、正常候选与回退包保留。无上传。\n\n后续保留原生层级同步，停止全局关闭同步和重复本对照。已另沿官方SnapshotEnd及当前VideoEntryTransition确认一个独立差距：官方对应快照在结束/取消后移除，而当前实现在视频就绪后仍将封面与实际画面混合120ms。E538/E540/E541及本轮均可见淡出叠影；下一步验证在路由结束且输出已就绪时完成一次性画面交接，保持加载中封面、取消、旋转及图像释放语义。它针对叠影，首次挂接的调度停顿仍按独立问题继续处理。\n"
+    },
+    {
+      "id": "E543",
+      "source_ref": "execution/20261026-entry-reveal438/RESULTS.md",
+      "source_sha256": "4761c628a59ea690e7a6f61f478d0e8b398b143c548d70bcddedc0b622f51941",
+      "source_bytes": 4508,
+      "title": "封面与视频首帧的交接修复",
+      "public_text_sha256": "4761c628a59ea690e7a6f61f478d0e8b398b143c548d70bcddedc0b622f51941",
+      "redacted": false,
+      "text": "# 封面与视频首帧的交接修复\n\n## 结论与适用范围\n\n保留本次修复，生产提交为 `2adbf83`。入口动画结束且视频就绪后，直接撤下封面绘制，随后在帧末释放图片，删除原来持续120毫秒的透明度混合。小米14上三个首页视频及第一条再次进入，共四轮播放、返回和资源释放检查通过；八个转场窗口的721个编码帧、十张联系表全部审阅，未见原来的半透明叠影、整块播放区域黑闪或视频拉伸。\n\n竖屏样本的首页缩略图与视频完整构图存在明显差别，交接时仍会切换内容。放大核查四张原尺寸图片，确认完整竖屏画面的比例稳定；这与把两幅内容混合显示形成的重影分别记录。当前结论覆盖本轮选定窗口，完整录像的其他时段没有逐帧审阅。\n\n快速导航时首次混合合成造成的调度等待仍待解决。本轮没有重新采集系统呈现时间线，也没有测量物理屏幕帧率、音频输出或蓝牙同步。正常候选已经安装验证，但尚未升级为稳定交付版。\n\n## 参照与改动\n\n官方9.14.0的快照动画分支中，`Dt0.i`在结束或取消时移除FrameLayout、ImageView，清空bitmap并继续后续流程。入口见 `execution/20261018-official-transition/SnapshotEnd.java`，对应字节码核查沿用E347/E350。该分支为快照生命周期提供参考，是否在某台手机的普通首页启用，仍由各自运行证据判断。\n\n此前E538、E541录屏中，首页封面与实际视频构图不同时，120毫秒的淡出产生叠影。最小修复只涉及 `VideoEntryTransition`：删除AnimatedOpacity及揭示中间状态，复用已有 `_finish`。200毫秒卡片运动、路由结束与画面就绪条件、加载中取消、手动揭示和帧后释放机制保留。控制器中的官方首帧、错误、mpv及纯音频调用关系已检查，音频算法、30项预载池、原生窗口同步均未修改。\n\n## 本地验证\n\n先将现有像素测试改为检查就绪后的第一绘制帧。旧实现返回封面颜色而非视频颜色，测试按预期失败；修复后通过。两组路由与卡片测试共23项通过，包括提前就绪、延迟就绪、迟到尺寸、取消、旋转、减少动态效果与资源释放。两个修改文件的静态检查通过，日志分别为 `red-test.log`、`tests.log`、`analyze-source.log`。\n\n## 真机验证\n\n小米14，Android16，包名 `com.example.piliplus.audio.dev`，profile ARM64，版本号438。三个素材分别为BV1yYnY6HEjJ、BV1WKHP63Ezp和BV1iwH569E5X，前两条为1920×1080，第三条为1080×1920；随后再次进入第一条。四轮均检查实际官方后端、播放进度推进、返回首页及图片释放，结果见各 `r0-entry.json`、`r0-playing.json` 和资源日志。\n\n再次进入第一条时读取到22.799秒，第一次播放中间采样为13.579秒，两者之间还发生过播放和返回。该结果确认再次进入继续播放；精确离开断点应以原生日志为准，两个采样值之差不能作为恢复误差。\n\n逐帧检查采用录屏时间戳与画面时钟对齐，只用于选取视觉窗口。进入窗口包含实际首帧后的450毫秒，返回窗口包含操作后的1.2秒。721帧的索引、联系表哈希和四张原尺寸图片记录于 `visual-review.json`；原始事件、原生日志与录像保留在四个 `card-*` 目录。\n\n## 构建、恢复与清理\n\n构建从统一入口执行，172.80秒正常结束。APK为 `artifacts/piliplus-entry-reveal-test438-20261026/piliplus-entry-reveal-test438-arm64.apk`，250431049字节，SHA-256为 `79d08c2a4b3f8744f8dc26c885dbdffec99d5936dcd6b8b7b8bdb2ceb31caa1a`。14个官方运行资产及签名保持一致。构建基点为b8320bf，加上 `source438.json` 保存的两个文件；这些文件与提交2adbf83逐字节一致。\n\n构建、设备包装、录屏提取和清理均结束。手机恢复普通438/a34c9781与全部原设置，停在桌面，无自有播放器或采集进程、端口转发和敏感临时快照。清理三个可重建缓存目录及四个构建链接，共3167401715字节；清理后根分区104.56GiB、数据盘138.94GiB可用。源码、证据、正常候选和357回退包保留，本轮没有上传云盘。\n\n后续沿首次混合合成到Android布局之间的调度空档继续定位；全局关闭原生层级同步已由E542的视觉回归排除。完整目标与其他设备、缺数据入口的既有边界保持。\n"
     }
   ],
   "current_preload_validation": {
@@ -7487,14 +7497,14 @@
     "version": 438,
     "source_commit": "2227c49",
     "normal_apk_sha256": "a34c9781bd8e399c374d3da48b6c3b2f17e0ff6d85449ec4ade919c6af626026",
-    "status": "正常候选49669125保持；E542全局关闭原生层级同步出现重复错位图像，已排除。动画调度停顿和封面淡出叠影继续处理。",
+    "status": "生产2adbf83已删除120ms封面混合淡出；正常候选79d08c2a四轮播放返回和721选定编码帧核查通过。快速导航混合合成调度停顿继续处理。",
     "scope": "E475/E476 paused-image handoff/resource retry; E477 paired357/435 ten enter/return each; E478 ordinary nested five rounds25 states,10 exact checkpoint/open pairs,20 windows106 sheets12021 frame appearances reviewed. Geometry/HDR boundaries retain their tested-version scope. E479 three fit/rotation paused HDR returns reviewed (25 sheets2435 recorded frames), native resume differences1/3/3ms. E482 closes SDR mirror recording review (860 frames), rapid436 thirty rounds (2149 frames), and paired357/436 ten enter/return; entry display late7→11 counterexample retained.",
     "rotation_evidence": "E367",
     "additional_entry_validation": "Normal379 combined-search PGC carousel3 and PGC search-tab3; same BV1mU4y167EX/ep675100, official4K HEVC/AAC speaker playback/resume. All12 transition windows with necessary first-frame tails reviewed:52 sheets/1614 recorded frames. Other entrances and latest nested/rapid matrix remain pending. Normal379 timeline3/index3 with1881 recorded frames passed; six same-page switches functional pass but visual fail before380. E377:386 recent-follow/favorite-follow/PGC ranking3 each, official4K HEVC/AAC48k speaker, identity/progress/return pass; all entry-to-video handoffs and returns reviewed,88 sheets3013 frames. PGC query dialog remains; no physical output or new startup-speed claim.",
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "保留原生层级同步；参照官方快照结束时移除的行为，先验证封面到已就绪视频的一次性交接，覆盖早/晚首帧、取消、旋转与资源释放；混合合成调度停顿继续作为独立缺口。",
+    "next": "保留原生层级同步，继续定位首次混合合成提交至Android traversal的调度空档；E543局部交接修复已验证，完整目标继续。",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
     "installed_code_version": 438,
@@ -10237,6 +10247,17 @@
       "productionChanged": false,
       "diagnosticAPK": "63fa2c9e2b037e47eb5cd434d545bfe886c55c48f9185b54d15e641c37a31da7",
       "restoredOrdinary438": true
+    },
+    "latest_entry_reveal_fix": {
+      "evidence": "E543",
+      "source": "2adbf83",
+      "candidate_sha256": "79d08c2a4b3f8744f8dc26c885dbdffec99d5936dcd6b8b7b8bdb2ceb31caa1a",
+      "normalPlayReturns": 4,
+      "reviewedSheets": 10,
+      "selectedEncodedFrames": 721,
+      "widgetTests": 23,
+      "stableDelivery": false,
+      "ordinary438Restored": true
     }
   }
 }
