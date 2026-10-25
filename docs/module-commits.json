@@ -2129,6 +2129,16 @@
       ],
       "validation": "E513/E514 (history preview device 3 rounds; later preview lacks visible data)",
       "stableDelivery": false
+    },
+    {
+      "commit": "3baa410bdbcb21b977f6f221a7bd5a70de9cf5b9",
+      "title": "fix(player): retain departure target when pause checkpoint settles",
+      "files": [
+        "lib/plugin/pl_player/official_player.dart",
+        "validation/official_retained_player_test.dart"
+      ],
+      "validation": "E517: failing prior behavior, 113 tests, analysis, normal candidate 10 rounds/9 retained restores",
+      "stableDelivery": false
     }
   ]
 }

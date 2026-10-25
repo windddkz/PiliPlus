@@ -7181,6 +7181,16 @@
       "public_text_sha256": "ae954b36d85ee49165378db5125743508ea36ffbb8ac179c16f775dcb06b8a3b",
       "redacted": false,
       "text": "# UP 视频入口与搜索横向预览验证\n\n## 版本与测试范围\n\n本轮沿用 E514 的正常研究候选，APK SHA256 为 `01b6ae03505700aad3786c2b6816fd7f9d13aebddf1077d46a2d8881c19937c7`，包含生产提交 1405bbe。四类入口各完成三次真实触控进入、持续播放、系统返回及再次进入，共十二轮。设备为小米 14（7a2fba65、Android 16），实际后端均为 OfficialPlayer，音频路由核验为设备扬声器（type=2）。本轮没有修改生产代码或重新构建正常 APK；普通 438 继续作为稳定交付。\n\n列表准备使用自有应用的空间及搜索深链，视频播放由屏幕卡片点击触发。UP 主页明确选择“主页”；投稿选择“投稿/视频”；合集使用空间内“【原神剧情】2.8海岛剧情主线”列表。搜索“波士顿圆脸”后选择 UP 卡片中的横向视频预览，避开其下方普通搜索结果。测试沿用账号现有数据。\n\n## 播放与返回结果\n\n| 入口 | 素材 | 实际视频/音频 | 三轮进入后的采样位置（毫秒） | 原生打开路径 |\n|---|---|---|---|---|\n| UP 主页 | BV1VPBYBVEhy / CID 34986329628 | 1920×1080 AVC / AAC | 697696、710717、722724 | 预载接管、驻留恢复、重新打开 |\n| UP 投稿 | 同上 | 1920×1080 AVC / AAC | 735823、748444、761373 | 三次驻留恢复 |\n| UP 内嵌合集 | BV1Ee4y197NE / CID 778290132 | 1920×1080 AVC / AAC | 73975、87574、101784 | 重新打开、两次驻留恢复 |\n| 搜索 UP 横向预览 | BV1tcHK6pEZo / CID 43016454708 | 1920×1080 AV1 / AAC | 3361、17597、32061 | 重新打开、两次驻留恢复 |\n\n十二轮视频身份、音视频策略、播放状态及位置推进检查通过，未发生 mpv 回退或初始定位超时。每次返回原列表后，详情页 State 数量为零，入口截图的图片引用均已释放。采样位置取自进入后状态读取，与原生打开命令的位置分开保存；两者之间已经发生实际播放。\n\n日志共确认八次 `RESTORE`、一次 `OPEN retained=true`、三次 `OPEN retained=false`。UP 主页第三轮虽然先前有 PARK，随后仍走了重新打开；本轮确认其续播成功，驻留未命中的原因仍待单独定位。完整路径见 `playback-paths.json`，检查代码和状态见 `check-results.py`、`analysis.json`、各组 `native.log`。`r*-pool.json` 记录 Dart 对象释放状态；原生 READY 的 retained 数量是单个运行时的缓存数量，这两类数据均没有被当作全局三十项容量证明。\n\n## 画面交接审查\n\n四份录屏分别依据精确解码帧中的设备时钟与动作时间对齐，定位信息保存在各组 `anchor-index.json`、`visual/anchor.json`。二十四个进入/返回窗口共生成二十八张逐帧联系表、2144 个编码帧，已全部审阅：UP 主页 511 帧、投稿 429 帧、合集 586 帧、搜索横向预览 618 帧。\n\n受测窗口可见卡片扩展、封面向实际视频渐变及返回原列表；未见明显比例跳变或旧页面残留。封面等待依然可见，合集和搜索预览首轮尤其明显。合集首轮退出及第二轮进入出现带中央小字的暗色视频，搜索预览首轮也有暗色片头展开；这些片段尚未与独立源视频逐帧比较，视频区域的黑场归因保持待确认。联系表及范围见 `visual-review.json`，录像编码帧用于观察画面交接，实际屏幕呈现帧率留待性能对照。\n\n## 恢复与后续验证\n\n设备包装终态成功，普通 438、全部设置、临时日志属性和桌面状态已恢复；自有播放器、ADB 录屏及端口转发均已退出，私有设置快照和 VM 端点已清除。独立清理包缓存删除 772545168 字节，根分区剩余 118.83 GiB，数据盘剩余 144.99 GiB；候选、稳定包和回退包哈希复核通过，见 `cleanup.json`、`device/terminal.json`。\n\nE514—E516 在同一候选上累计覆盖十类入口、三十轮往返及 5635 个选定编码帧。其余搜索分支、分区排行、无动画/减少动态效果、驻留生命周期与异常恢复，以及 357 同条件实际呈现比较仍待完成。当前矩阵见 `COVERAGE.md`，研究候选继续保持待验收状态。\n"
+    },
+    {
+      "id": "E517",
+      "source_ref": "execution/20261025-retention-miss438/RESULTS.md",
+      "source_sha256": "b2f15bacac4737db192f556fc020c10f7866ec4785369c5c9743822dde25f6e5",
+      "source_bytes": 5574,
+      "title": "暂停断点更新导致的驻留恢复未命中",
+      "public_text_sha256": "b2f15bacac4737db192f556fc020c10f7866ec4785369c5c9743822dde25f6e5",
+      "redacted": false,
+      "text": "# 暂停断点更新导致的驻留恢复未命中\n\n## 结论与改动\n\n本轮定位并修复了一处“刚看过的视频再次进入时重新加载”的原因。页面退出时记录的位置与音频真正暂停后的稳定位置可能略有差异；Dart 收到稳定断点后，只保留新值，导致已经取得旧目标的页面失去续播资格。底层虽然保留着正确播放器，仍按普通打开释放并重建。\n\n生产提交 `3baa410` 将每个媒体 token 的记录改为同次离场的两个精确位置：离场位置和稳定位置。收到最终回执时更新稳定值，保留原离场值；新一次离场替换整条记录。恢复请求匹配任一值才能标记续播，原生协调器继续核对实际离场位置，Runtime 继续核对来源、音轨、策略、稳定状态与实际输出。原 session/load、账号范围、单次回执、片尾清除、容量三十项和音频时钟条件保持。\n\n改动集中在 `lib/plugin/pl_player/official_player.dart`，回归测试在 `validation/official_retained_player_test.dart`。临时 Java 诊断日志已经按冻结源码哈希撤回，修复 APK 使用正常代码。\n\n## 真机诊断证据\n\nE516 的 UP 主页第三次进入曾有 PARK 后重新 OPEN。该日志缺少拒绝分支，本轮先构建仅增加诊断日志的 `0f2c0cb1…` 包，保持恢复判定。小米 14（7a2fba65、Android 16）通过 UP 主页真实触控进入 BV1VPBYBVEhy / CID 34986329628，1080p AVC、AAC、设备扬声器。六轮连续进入返回中，首轮接管预载，接着四轮驻留恢复，第六轮重新打开：\n\n```text\nSELECT slot=0 state=true wanted=832591 stable=832781 exit=832591 resume=false\nOPEN ... position=832591 retained=false\n```\n\n页面请求的 832591 ms 与协调器保存的离场值完全相同，稳定位置为 832781 ms；Dart 却传入 `resumeFromCheckpoint=false`。此前四次成功恢复的日志中，三个样本同样存在约 180—188 ms 的离场/稳定位置差异，但续播标志为 true。源码确认 `retained_checkpoint` 用稳定值替换 `_resumeCheckpoints[token]`，而 open 仅接受请求位置与该单值相等。两类结果共同将问题定位到最终回执与页面目标读取的异步顺序。\n\n原始日志、逐轮状态及诊断选择值见 `core-member-home/`、`diagnostic-analysis.json`。这里的 190 ms 是两个媒体位置的差值，未作为点击或物理出画延迟。\n\n## 修复验证\n\n新增测试复现页面先持有 4500 ms 目标、随后收到 4726 ms 稳定回执的顺序。旧行为得到 false，修复后恢复为 true；4726 ms 同样有效，附近的 4501 ms 仍被拒绝。下一次离场更新至 9000/9200 ms 后，旧 4500 ms 也被拒绝。与现有播放器、账号切换、迟到回执、销毁、完成和容量场景合计 113 项通过，静态检查无问题。\n\n正常修复包 SHA256 为 `135bd2d40ff7a34cb70bdbc7d8a7bfed5829226171070d3a65144f3b9d5052c3`，路径为 `artifacts/piliplus-checkpoint-alias-test438-20261025/piliplus-checkpoint-alias-test438-arm64.apk`。构建耗时 135.80 秒，同包名 versionCode 438、ARM64、原调试签名和十四份官方运行资产核验一致。构建时生产及测试文件哈希与提交逐项核对，记录见 `after/source438.json`。\n\n同机、同入口、同视频连续十轮真实进入返回，首轮接管预载，后九轮全部恢复驻留播放器，视频解码器总共创建一次。九个恢复位置为 855498、868378、881138、894018、907498、920498、933618、947098、960218 ms；第一轮采样从 847592 推进至 853868 ms，最后一轮从 965415 推进至 971785 ms。全部视频身份、实际官方后端、位置推进、无初始定位超时和原列表返回检查通过；返回后详情 State 为零，入口图片引用释放。\n\n诊断对照六轮创建两次解码器，修复十轮创建一次。测试按自然进度继续播放，并未强制把两个版本重置到同一媒体位置，所以该结果用于核实错误重开及修复后的恢复路径。录屏设置上限 90 秒，覆盖测试前段；本轮没有声明完整录像视觉验收、物理呈现帧率或扬声器出声同步。完整逐轮结果见 `comparison.json`，可运行断言见 `check-device.py`。\n\n## 工具问题与收尾\n\n首个诊断包的日志语句越过 lambda 作用域引用变量，Java 编译失败后停止，原始输出保存在 `build-failed/`，修正后才打包安装。首版新增红测在失败后的清理阶段又产生准备取消异常；第二版夹具只发送 prepared，缺少非零起点准备结束事件而超时。最终夹具完成实际状态协议后，再检查旧行为，得到单独、明确的 true/false 断言失败。三份记录分别保留。清理脚本第一次把自身命令文本误识别为 Gradle 进程，在删除前停止；随后限定真实 java 进程并完成清理。\n\n两次设备包装均终态成功，恢复普通 438、全部设置、临时日志属性及桌面；没有自有播放器、ADB 录屏、端口转发或私有设置快照残留。最终清理两处缓存及四个软链接共 3472645799 字节，加上先行删除的诊断清理包 772546464 字节，合计约 3.95 GiB。根分区剩余 118.61 GiB，数据盘剩余 144.23 GiB，诊断、修复、稳定和回退 APK 保留并复核哈希。\n\n本轮候选已验证上述断点竞争修复，整体稳定交付仍为普通 438。其余入口、驻留生命周期与进程异常恢复、动画设置及 357 同条件呈现对照继续沿原目标推进。本轮没有上传云盘。\n"
     }
   ],
   "current_preload_validation": {
@@ -9040,6 +9050,26 @@
       "selectedEncodedFrames": 5635,
       "matrix": "execution/20261025-member-entry438/COVERAGE.md",
       "remaining": "Other entrances/settings/lifecycle/pressure/death and same-condition 357 presented-frame comparison; static cover wait remains. E516 dark title/video regions need independent source attribution; member-home third-round retained miss not root-caused."
+    },
+    "checkpointResume438": {
+      "evidence": "E517",
+      "commit": "3baa410bdbcb21b977f6f221a7bd5a70de9cf5b9",
+      "candidate": {
+        "apk": "artifacts/piliplus-checkpoint-alias-test438-20261025/piliplus-checkpoint-alias-test438-arm64.apk",
+        "sha256": "135bd2d40ff7a34cb70bdbc7d8a7bfed5829226171070d3a65144f3b9d5052c3",
+        "bytes": 250428497,
+        "stableDelivery": false,
+        "versionCode": 438,
+        "runtimeAssetsUnchanged": 14
+      },
+      "diagnosticRounds": 6,
+      "diagnosticDecoderCreations": 2,
+      "fixedRounds": 10,
+      "fixedRetainedRestores": 9,
+      "fixedDecoderCreations": 1,
+      "flutterTests": 113,
+      "physicalPresentationMeasured": false,
+      "remaining": "Whole entrance matrix, lifecycle/pressure/death, motion settings and same-condition 357 presentation comparison remain."
     }
   }
 }
