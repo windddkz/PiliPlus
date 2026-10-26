@@ -2549,7 +2549,9 @@ final class OfficialRuntime {
                             worker.post(() -> run(token, () -> {
                                 if (outputSurface != surface) return;
                                 if (retainedResume && !wantedPlaying) {
-                                    pendingFirstVideoFrame = initialOutputReady = true;
+                                    pendingFirstVideoFrame = true;
+                                    // Autoplay preparation precedes the separate play command from Dart.
+                                    initialOutputReady = !waitForInitialOutput();
                                     deliverFirstVideoFrame();
                                 } else if (firstVideoFrameDelivered) emit("first_video_frame");
                             }));
