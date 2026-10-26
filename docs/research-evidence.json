@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-26",
+  "as_of": "2026-10-26T08:55:22+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -7521,6 +7521,16 @@
       "public_text_sha256": "ddb0d7e600812e67139951e8f3537b90e125cf2a450c9d56f59c23790e5ca6bd",
       "redacted": false,
       "text": "# 番剧续播时的片段跳过\n\n## 现象与责任范围\n\n用户反馈《牧神记》第106话“道剑十四篇”（ep6613852）首尾跳过仍不正常。本轮先用正常439、小米14及OfficialPlayer核查片段数据和初始位置，随后在原目标内优先修复可复现的起播漏检。用户随后确认实际异常为“片头没有自动跳过”。本轮已修复其中可复现的非零起播漏检路径，另一台设备上的同一现象仍待用户复测。\n\n439从0秒进入该集，实际位置144.231秒、片头hasSkipped=true，说明正常片头路径可以工作。新进程从60秒进入，实际位置62.559秒、hasSkipped=false，定位已完成且无回退；同一代码从0秒再次进入，位置143.684秒、hasSkipped=true。差异发生在播放器创建前的起播位置选择。\n\n## 数据与官方参照\n\n真实认证`/ogv/player/playview`响应返回片头0–141秒、片尾0–0秒，元数据时长1327253毫秒。现有解析器正确保留片头、拒绝无长度的片尾。另查未登录的官方网页取流接口，返回片头0–141秒，没有片尾项；该响应标记试看。上述两条响应均未提供可安全执行的片尾跳转区间，不能根据固定片尾长度猜测。\n\n官方9.14.0（9140400）在相同集数可见“已为你跳过片头”，同时显示大会员专享、试看。只读UI能够证明本次官方片头触发，不能证明其完整版片尾数据或最终行为。自有应用首次检查时实际时长1327.253秒，后续冷启动检查则为180.133秒；元数据时长与可播放时长必须分别记录。\n\n官方`SkippingOpEdService`使用PGC业务模型的clipInfoList，根据位置、设置、拖动状态和片段触发标记决定跳转，目标来自片段end。JADX部分控制流损坏，已用classes14.dex的dexdump交叉核对：`a`末段确有区间contains及提示标记判断，`c`仅在当前位置小于目标end时提交seek。零值片尾无法在该路径产生有效向前跳转。没有注入官方应用，也没有把反编译结果当成本集完整运行证据。\n\n## 修复\n\n`VideoDetailController.playerInit`原来只在起播位置为空时调用`getFirstSegment()`。恢复观看进度或带时间参数进入时，非零位置直接传给播放器；如果片段到达时播放器尚不存在，`handleSBData`也无法补做跳转。后续监听只检测片段起点附近，所以落在片头中间后会漏检。\n\n生产提交83e13ad让既有片段检查接受实际起播位置，并跳过已位于该位置之前的区间。两个生产改动各一行，复用已有skipOnce、alwaysSkip及手动模式语义，普通播放监听与原生seek算法保持原样。已过区间不再被这一新增调用误记为“跳过一次”。\n\n## 验证\n\n新增15个真实playerInit回归，覆盖0、60、141、200及1250秒，三种跳过模式，以及同集播放器重新打开。测试中片尾1201–1289秒为有效区间夹具，不能冒充本集服务端实际返回。旧实现6项通过、9项失败，修复后15项全部通过；合并现有片段解析、高清恢复用例共36项通过，原生seek及进度显示28项通过，三个相关文件静态检查通过。\n\n首次测试因默认pub解析而停止；第二次把Hive写入放入widget假时钟后等待，已停止并改为普通异步测试；第三次夹具遗漏媒体地址导致失败，补齐后才得到有效产品反例。各失败日志保留，未计入产品失败数量。\n\n440经标准构建完成，耗时180.8秒；同签名、版本、14项官方运行资源核验通过，Flutter引擎哈希与439一致。四次真机冷启动均使用OfficialPlayer，未回退、未留待完成seek，采样时持续播放且无缓冲：\n\n|场景|入口位置|采样位置|片头跳过标记|\n|---|---:|---:|---|\n|牧神记106片头中途进入|60秒|144.990秒|已跳过|\n|牧神记106从头进入|0秒|144.666秒|已跳过|\n|牧神记106片头之后进入|150秒|154.007秒|未误记跳过|\n|凡人修仙传196片头中途进入|60秒|153.872秒|已跳过|\n\n这四轮的实际可播放时长均约180秒，属于当前试看片段。只证明已取得片头区间下的冷启动跳过及正常续播；完整版片尾跳转和其他设备仍未验证；片尾缺数据属于附带发现，用户本次确认的是片头异常。本轮未以截图黑色视频区域判断物理画面，也未重新验收音质或全部动画路径。\n\n440保留在`artifacts/piliplus-pgc-skip440-20261026/piliplus-pgc-skip440-arm64.apk`，SHA256 `6d672615bbe5c275e03bbf6d2176b366b65fcbe4b33a16ae74f9793aba8b4df9`。439的同manifest440覆盖回退包已准备并验证只有manifest不同，本轮无需重复降级安装。首次回退包装脚本替换版本号时误改了预期签名哈希中的数字，校验及时失败，尚未安装；纠正校验常量后原签名验证通过，原失败日志保留。\n\n手机最终留装正常440，应用设置前后一致，回到桌面并停止自有播放；端口及私有快照已清理。删除两处可重建构建/测试缓存共2484754759字节，根分区余102.45GiB、数据盘余137.05GiB。源码、输入、证据与候选/回退产物保留。无云盘上传，完整目标继续。\n\n\n## 证据\n\n- `state-initial.json`、`cold-middle.json`、`reopen-start.json`：439实际内核、片段标记、位置和时长。\n- `episode106-http.json`、`web-clip-metadata.json`：脱敏实际响应；仅保留认证存在性，无凭据或媒体地址。\n- `official-web-entry.png`、`official-version.txt`、`official-skip-dex.txt`：官方UI、版本和字节码；第一次scheme进入首页是工具路径不适用，原结果保留。\n- `cold-start-red.log`、`skip-after.log`、`seek-regression.log`、`analyze.log`：有效反例与回归。\n\n- `device-after-terminal.json`、四份`*-after.json`：440安装哈希、设置保留、四轮实际位置及收尾。\n- `candidate.json`、`restore439-for440-identity.json`、`build440-result.json`、`cleanup.json`：构建、交付和清理。\n"
+    },
+    {
+      "id": "E550",
+      "source_ref": "execution/20261026-navigation-stress439/RESULTS.md",
+      "source_sha256": "5b59219578b3cc98100bf25490534ca09ef4c43d7cee6a731e5b697d5e4cb337",
+      "source_bytes": 4775,
+      "title": "440快速取消与多层返回回归",
+      "public_text_sha256": "5b59219578b3cc98100bf25490534ca09ef4c43d7cee6a731e5b697d5e4cb337",
+      "redacted": false,
+      "text": "# 440快速取消与多层返回回归\n\n## 测试对象与范围\n\n本轮在小米14（Android16）测试正常440，生产提交83e13ad，APK SHA256为6d672615bbe5c275e03bbf6d2176b366b65fcbe4b33a16ae74f9793aba8b4df9。目录名439沿用准备阶段名称，实际测试、版本断言和恢复包均已改为440。运行的14项官方资源与前版一致，播放器实际使用OfficialPlayer。测试阶段没有加入新的产品代码，也没有上传云盘。\n\n本轮检验连续取消及多层导航是否破坏播放身份、断点、轨道选择和快照释放。预期是30次快速进入返回后仍能正常播放，五轮A→B→C→B→A中每次返回恢复原视频与进度，界面没有新增拉伸、整窗黑闪或旧页面残留。前置条件或功能断言失败即停止；设置恢复和普通包恢复由外围脚本负责。\n\n## 功能与资源结果\n\n首页四张实际卡片参与30次快速进入、返回，点击后等待20、60或120毫秒即返回；最后再打开视频并确认播放。最终素材BV1s7JX6gEhF为116档AV1、1080×1920，音频AAC30280、44.1kHz双声道，扬声器输出，采样位置7.571秒。退出时31个快照对象均已释放图片，活动详情State为0。\n\n多层导航完成五轮，共25次状态检查。每轮A、B、C为三个不同视频；返回后身份和播放策略一致，位置相对离开前采样没有超过3秒的回退，原生策略与控制器一致，全部使用官方内核并处于播放状态。素材A为BV1QU6oB7EKj、B为BV1yLBQBmE8q，均为120档3840×2160 AV1/AAC、44.1kHz双声道；C为BV1ct411W78x，116档1920×1080 AV1/AAC、48kHz双声道。三者均使用扬声器。退出时10个快照对象均释放图片，活动详情State为0。\n\n原生日志未记录崩溃或ANR。预载保留项峰值为30，媒体缓存文件条目峰值为42；后者分别计入音视频资源，不能解释为视频池超过30项。资源检查覆盖页面对象和图片所有权，全进程长期内存增长仍属于另一项测量。\n\n## 画面复核\n\n快速导航录像的全部2906个编码帧组成37张联系表，已逐表检查；五轮多层导航的20个进入、返回窗口共3049个编码帧，组成31张联系表，也已全部检查。合计68张表、5955个帧位置。多层录像的其他持续播放片段没有逐帧审查，联系表检查的分辨率也低于原始录像。\n\n所审范围未见新的明显比例拉伸、整块播放区域黑闪或返回后旧页面残留。详情推荐的卡片展开与列表渐变可以观察到，返回时出入视频内容随页面移动交接。首轮仍存在保留图片等待实际视频输出的过程；封面裁切构图与视频完整构图不同，交接时会改变内容。快速导航最后一条竖屏视频在2117帧切入完整画面，其间未见整窗黑帧。\n\n这些结果证明当前产物在所测操作下能够完成导航、续播和释放。录屏编码帧与物理屏幕扫描不同，整体流畅度仍须结合系统呈现记录判断。\n\n## 呈现迟帧的补充分析\n\n本轮同时离线细查E549的负向样本。439与357的800毫秒返回窗口仍保留26比1的合成迟帧结果，其中26帧集中于candidate-a的第0、2轮。两轮首次迟帧附近，SurfaceFlinger的onFrameSignal分别耗时14.673和12.203毫秒；其内包含图层快照更新、显示合成与录屏输出，状态栏也带有同一批迟帧标记。较长的audio_service回调发生在首次迟帧之后，现有时间顺序不足以将其定为起因。\n\nE549没有采集线程调度事件，无法进一步区分这些区间的CPU执行与等待。应用提交模式、系统合成和录屏开销的责任仍未分离。下一步应使用有明确单因素的对照补证，保留原有负向结果；本轮功能回归通过不会覆盖这项待查问题。原始补充数据位于E549目录的late-attribution-initial.json和late-attribution-detail.json。\n\n## 收尾与证据\n\n手机已恢复正常440，设置前后一致，最终只读检查焦点为桌面，自有播放和ADB采集均已停止，端口转发为空。保留系统录屏应用后台进程。删除本轮清理覆盖包缓存772549870字节，最终根分区约101.26GiB、数据盘约136.92GiB可用。440与439同版本覆盖回退包哈希再次通过；完整目标保持进行中。\n\n- candidate.json、source440.json、device/identity.json：源码、产物和运行资源身份。\n- analysis.json、actual-tracks.json、两组状态与resources-exit.json：操作、轨道、续播及资源检查。\n- rapid-visual-review.json、nested-visual-review.json、visual-review.json：已审图片清单、数量、范围和观察。\n- device/result.json、device/terminal.json、cleanup.json：测试终态、恢复与清理。\n"
     }
   ],
   "current_preload_validation": {
@@ -10231,13 +10241,14 @@
       "next": "latest-source coverage audit and rapid/nested regression; final delivery pending"
     },
     "latest_navigation_stress": {
-      "evidence": "E534",
-      "source": "315270d",
-      "apk_sha256": "da757d1759c330eec2ed5323bc3258ba26bf76a8a17f4ae6ec478a45122cb454",
+      "evidence": "E550",
+      "source": "83e13ad",
+      "apk_sha256": "6d672615bbe5c275e03bbf6d2176b366b65fcbe4b33a16ae74f9793aba8b4df9",
       "rapid": 30,
       "nested": 5,
+      "nestedStateChecks": 25,
       "functional": "pass",
-      "visual": "57 sheets/4928 frames reviewed; 110.534ms rapid encoded gap remains unattributed"
+      "visual": "68 sheets/5955 encoded frame occurrences reviewed; rapid full recording and nested20 navigation windows; no obvious new geometric/black-flash/stale-page defects in scope; first-load holds remain. Physical FPS not verified."
     },
     "latest_presentation_validation": {
       "evidence": "E539",
@@ -10365,6 +10376,7 @@
       "rollback_manifest_version": 440
     },
     "final_439_comparison": "E549正常439/357/357/439，每版本10进10返。200ms进入/返回Raster均值439=4.247/4.448ms，357=6.937/9.089ms；返回800ms显示迟帧26比1，显示丢弃0比1。12联系表1090选定位置已审，candidate-b/back4选窗未覆盖完整返回；未宣称全面改善或物理120fps。",
-    "pgc_initial_skip": "E551生产83e13ad：非零起播执行片段检查、忽略已过区间。36片段/画质+28定位用例通过，440实际四轮冷启动通过；片尾0–0/未返回、真机后续仅试看，完整片尾未测。"
+    "pgc_initial_skip": "E551生产83e13ad：非零起播执行片段检查、忽略已过区间。36片段/画质+28定位用例通过，440实际四轮冷启动通过；片尾0–0/未返回、真机后续仅试看，完整片尾未测。",
+    "final_439_late_attribution": "E550补查E549：candidate-a两轮首次迟帧附近SurfaceFlinger回调14.673/12.203ms，包含图层快照/显示合成/录屏输出，状态栏亦迟；长audio_service回调发生在其后。缺线程调度事件，应用提交/系统/录屏责任尚未分离，保留26比1负向结果。"
   }
 }
