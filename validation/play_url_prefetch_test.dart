@@ -24,6 +24,33 @@ void main() {
     cache = PlayUrlPrefetch(now: () => now);
   });
 
+  test('end or stale history starts at zero before media preloading', () async {
+    final model = PlayUrlModel.fromJson({
+      'timelength': 154180,
+      'last_play_time': 271000,
+    }, retainSnapshot: true);
+    expect(model.lastPlayTime, 0);
+    cache.remember(account, key, model);
+    expect((await cache.retain(account, key))!.lastPlayTime, 0);
+    for (final position in [154180, 271000, 150000]) {
+      cache.recordPosition(account, model.officialPreloadToken!, position);
+      final expected = position < 154180 ? position : 0;
+      expect((await cache.take(account, key))!.lastPlayTime, expected);
+      expect((await cache.retain(account, key))!.lastPlayTime, expected);
+    }
+  });
+
+  test('unknown duration preserves history until duration is available', () {
+    final model = fixture(position: 271000);
+    expect(model.lastPlayTime, 271000);
+    model.timeLength = 0;
+    expect(model.lastPlayTime, 271000);
+    model.timeLength = 154180;
+    expect(model.lastPlayTime, 0);
+    model.lastPlayTime = -1;
+    expect(model.lastPlayTime, 0);
+  });
+
   test(
     'restart restores the last watched part without restoring media URLs',
     () async {

@@ -1055,7 +1055,11 @@ class VideoDetailController extends GetxController
     }
     automaticVideo.value = false;
     actualVideoQa.value = null;
-    Duration? seek = defaultST ?? playedTime;
+    Duration? seek = Duration(
+      milliseconds: data.normalizeStartPosition(
+        (defaultST ?? playedTime)?.inMilliseconds ?? 0,
+      ),
+    );
     if (seek == .zero) seek = null;
     seek = getFirstSegment(seek?.inMilliseconds ?? 0) ?? seek;
     final fileRevision = ++_filePlaybackRevision;

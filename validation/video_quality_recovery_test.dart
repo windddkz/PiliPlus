@@ -236,6 +236,47 @@ void main() {
     };
   });
 
+  for (final fromHistory in [false, true]) {
+    test('initial position validates duration, history=$fromHistory', () async {
+      final c = _ColdPgcDetail()
+        ..args = {}
+        ..aid = 1
+        ..heroTag = 'resume-bounds'
+        ..isVertical = false.obs
+        ..bvid = 'BV-resume-bounds'
+        ..cid = 1.obs
+        ..isFileSource = false
+        ..videoType = VideoType.ugc
+        ..autoPlay = false
+        ..data = PlayUrlModel.fromJson({
+          ...response([80]),
+          'timelength': 154180,
+        })
+        ..currentDecodeFormats = VideoDecodeFormatType.HEVC
+        ..preferCodecs = [VideoDecodeFormatType.HEVC];
+      c.currentVideoQa.value = VideoQuality.fromCode(80);
+      c.firstVideo = c.findVideoByQa(80);
+      c.videoUrl = c.firstVideo.baseUrl;
+      c.vttSubtitlesIndex.value = 0;
+      for (final milliseconds in [-1, 0, 150000, 154180, 271000]) {
+        final position = Duration(milliseconds: milliseconds);
+        c
+          ..defaultST = fromHistory ? null : position
+          ..playedTime = fromHistory ? position : null;
+        await c.playerInit(autoplay: false);
+        expect(
+          c.plPlayerController.initialSeek ?? Duration.zero,
+          Duration(
+            milliseconds: milliseconds > 0 && milliseconds < 154180
+                ? milliseconds
+                : 0,
+          ),
+        );
+      }
+      c.onDelete();
+    });
+  }
+
   for (final mode in [
     SkipType.skipOnce,
     SkipType.alwaysSkip,

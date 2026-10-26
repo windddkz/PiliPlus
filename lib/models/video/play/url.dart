@@ -61,7 +61,17 @@ class PlayUrlModel {
   }
 
   late int _lastPlayTime;
-  int get lastPlayTime => _lastPlayTime;
+  int get lastPlayTime => normalizeStartPosition(_lastPlayTime);
+
+  int normalizeStartPosition(int milliseconds) {
+    final duration = timeLength;
+    // An old history entry can outlive a re-edited video's original duration.
+    return milliseconds <= 0 ||
+            (duration != null && duration > 0 && milliseconds >= duration)
+        ? 0
+        : milliseconds;
+  }
+
   set lastPlayTime(int? value) {
     if (value != null && value > 0) {
       _lastPlayTime = value;
