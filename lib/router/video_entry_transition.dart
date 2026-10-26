@@ -128,6 +128,31 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
     super.dispose();
   }
 
+  Rect _entryBounds(BuildContext context, double t) {
+    if (_returnProgress != null && _paintedRect != null) {
+      return _paintedRect!;
+    }
+    // Read geometry after layout, including late media dimensions.
+    final root = context.findRenderObject();
+    final target = widget.snapshot.targetKey.currentContext?.findRenderObject();
+    final begin = root is RenderBox && root.hasSize
+        ? root.globalToLocal(widget.snapshot.rect.topLeft) &
+              widget.snapshot.rect.size
+        : widget.snapshot.rect;
+    final end =
+        root is RenderBox &&
+            target is RenderBox &&
+            target.attached &&
+            target.hasSize
+        ? root.globalToLocal(
+                target.localToGlobal(Offset.zero),
+              ) &
+              target.size
+        : begin;
+    _paintedTargetRect = end;
+    return _paintedRect = Rect.lerp(begin, end, t)!;
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.animation,
@@ -141,68 +166,74 @@ class _VideoEntryTransitionState extends State<VideoEntryTransition> {
         _returnProgress ?? widget.animation.value,
       );
       final image = snapshot.image;
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          // Keep the real player at its final size and paint it during entry.
-          NotificationListener<SizeChangedLayoutNotification>(
-            onNotification: (_) {
-              if (!_finished) _layoutChanges.value++;
-              return false;
-            },
-            child: child!,
-          ),
-          if (!_finished && image != null)
-            Positioned.fill(
-              child: Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (event) {
-                  if (_paintedRect?.contains(event.localPosition) == true) {
-                    snapshot.revealVideo();
-                  }
-                },
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _VideoEntryPainter(
-                      image: image,
-                      radius: 12 * (1 - t),
-                      backgroundColor: Theme.of(context).canvasColor,
-                      target: () => _paintedTargetRect,
-                      repaint: _layoutChanges,
-                      rect: () {
-                        if (_returnProgress != null && _paintedRect != null) {
-                          return _paintedRect!;
-                        }
-                        // Read geometry after layout, including late media dimensions.
-                        final root = context.findRenderObject();
-                        final target = snapshot.targetKey.currentContext
-                            ?.findRenderObject();
-                        final begin = root is RenderBox && root.hasSize
-                            ? root.globalToLocal(snapshot.rect.topLeft) &
-                                  snapshot.rect.size
-                            : snapshot.rect;
-                        final end =
-                            root is RenderBox &&
-                                target is RenderBox &&
-                                target.attached &&
-                                target.hasSize
-                            ? root.globalToLocal(
-                                    target.localToGlobal(Offset.zero),
-                                  ) &
-                                  target.size
-                            : begin;
-                        _paintedTargetRect = end;
-                        return _paintedRect = Rect.lerp(begin, end, t)!;
-                      },
+      return ClipRect(
+        clipper: _VideoEntryClipper(
+          bounds: (size) {
+            if (_finished || image == null || t == 1) {
+              return Offset.zero & size;
+            }
+            final bounds = _entryBounds(context, t);
+            // The card starts on the previous page, outside this sliding page.
+            return Rect.fromLTRB(
+              bounds.left < 0 ? bounds.left : 0,
+              bounds.top.clamp(0.0, _paintedTargetRect?.bottom ?? size.height),
+              bounds.right > size.width ? bounds.right : size.width,
+              size.height,
+            );
+          },
+          reclip: _layoutChanges,
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Keep the real player at its final size and paint it during entry.
+            NotificationListener<SizeChangedLayoutNotification>(
+              onNotification: (_) {
+                if (!_finished) _layoutChanges.value++;
+                return false;
+              },
+              child: child!,
+            ),
+            if (!_finished && image != null)
+              Positioned.fill(
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (event) {
+                    if (_paintedRect?.contains(event.localPosition) == true) {
+                      snapshot.revealVideo();
+                    }
+                  },
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _VideoEntryPainter(
+                        image: image,
+                        radius: 12 * (1 - t),
+                        backgroundColor: Theme.of(context).canvasColor,
+                        target: () => _paintedTargetRect,
+                        repaint: _layoutChanges,
+                        rect: () => _entryBounds(context, t),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       );
     },
   );
+}
+
+class _VideoEntryClipper extends CustomClipper<Rect> {
+  _VideoEntryClipper({required this.bounds, required super.reclip});
+
+  final Rect Function(Size) bounds;
+
+  @override
+  Rect getClip(Size size) => bounds(size);
+
+  @override
+  bool shouldReclip(_VideoEntryClipper oldClipper) => true;
 }
 
 class _VideoEntryPainter extends CustomPainter {
