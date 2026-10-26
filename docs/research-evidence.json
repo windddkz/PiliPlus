@@ -7655,12 +7655,12 @@
     {
       "id": "E564",
       "source_ref": "execution/20261026-loop-yield443/RESULTS.md",
-      "source_sha256": "b1be6cea2bafd7d333d33e55a1d995acca547c82091fc2798a9c67132e283e99",
-      "source_bytes": 4365,
+      "source_sha256": "abd8b28c9d4920c711a61e578b434bf697d34caedb0c12453b30add1706ef89e",
+      "source_bytes": 4691,
       "title": "Android任务分批派发诊断",
-      "public_text_sha256": "b1be6cea2bafd7d333d33e55a1d995acca547c82091fc2798a9c67132e283e99",
+      "public_text_sha256": "abd8b28c9d4920c711a61e578b434bf697d34caedb0c12453b30add1706ef89e",
       "redacted": false,
-      "text": "# Android任务分批派发诊断\n\n## 判定\n\n任务分批让出执行机会，确实缩短了本轮Android布局前的派发等待，但还不足以纳入交付。普通443保持原引擎；诊断APK只用于验证机制。下一步应检查首帧预览与播放输出交接，以及两处显示迟帧的归属，再决定是否值得做可维护的源码实现。\n\n## 对照条件\n\n小米14、Android16，普通443源码17b0de2。以normal-a、single-a、single-b、normal-b顺序，各做三次进入和返回，每组另有一次预热。目标均为UP搜索结果BV1VPBYBVEhy、CID34986329628，实际112档AVC、30280 AAC、48000Hz双声道、扬声器输出。共十二次正式播放，身份、进度及退出资源检查通过。四组前后Thermal Status均为0，但温度、续播位置及推荐列表内容并非完全一致。\n\n普通APK SHA-256为879aa6408c29f32994e2367c20ebbdbc2cf130559c46396f1ffe316bc7f6f50a，诊断APK为7833d4f2f3a5536a0794ca82082f6265639b091e0ecaf69e1a188b263ce0aca9。ZIP中仅lib/arm64-v8a/libflutter.so变化，签名、Dart和官方运行资产相同。\n\n引擎与deb287481e3ce9468f3434937ced4240a70539ca源码匹配。Android定时唤醒改为每次处理一个到期任务，保留观察者、重新唤醒及正常退出的全量清理。二进制只改两条指令、三个字节，通过已保存的返回地址区分两个调用点；全部可执行段与直接调用点已核验，见branch-proof.json。该改动影响Flutter所有Android事件循环，范围大于界面线程，不能作为未经回归的产品补丁。官方播放器进程不加载Flutter。\n\n## 测量结果\n\n共同窗口为动画开始后200毫秒；进入和返回分别计算。下表为两组累加，每个版本各六次。\n\n| 指标 | 普通443 | 分批诊断 |\n|---|---:|---:|\n| 进入：onVsync到doFrame间隔超过8毫秒的记录 | 14 | 1 |\n| 进入：各轮最大派发间隔，毫秒 | 17.931、26.137、9.902、23.401、17.812、15.809 | 2.513、7.325、7.601、7.637、8.384、0.167 |\n| 进入：根窗口迟帧 | 17 | 3 |\n| 进入：显示迟帧 | 0 | 2 |\n| 进入：显示丢帧 | 6 | 1 |\n| 返回：根窗口迟帧／显示迟帧／显示丢帧 | 0／0／0 | 0／0／0 |\n\n各组进入Raster均值：普通3.758、3.390毫秒，诊断3.911、4.112毫秒。分批调度改善的是等待机会，栅格执行本身没有变快。原始分组及时间基准见comparison-final.json、各组dispatch.json和trace-integrity.json。\n\n首次窗口回调平均从192.447变为312.301毫秒，单看此值会得出开片变慢的结论。但普通六轮都收到两次回调，诊断仅一轮收到两次，其余五轮各一次。日志显示普通版早期回调先于AudioEngine Play success，随后在输出时钟就绪后再次resetHasCallFirstFrame；诊断版多数只出现后一个阶段。因此首个回调混合了停帧预览与播放输出，不能直接当作同一指标。\n\n每轮最后一次窗口回调均值为普通428.613、诊断353.301毫秒。AudioEngine Play success普通为215.653～255.771毫秒，诊断167.770～196.983毫秒。结合InitialOutput、watchResumedOutput的代码，这支持恢复播放调度提前的解释；日志未开启PiliPreload的OUTPUT_WINDOW，故最后一次回调仍只是代理指标，不能认定物理首音、准确首画或音画同步改善。早期预览更晚及显示迟帧0→2的负向结果保留。逐轮信号见handoff-final.json和handoff-phases.json。\n\n## 录像与恢复\n\n审阅24个进入、交接及返回窗口，共35张联系表、2305个编码帧位置。未见明显比例拉伸、背景提前覆盖、整窗黑闪或旧页面残留；封面等待和内容切换仍可见。审阅范围及图片哈希见visual-final.json，录屏帧数不代表物理屏幕帧率。\n\n两次设备包装均终态0，device-first/terminal.json和device-second/terminal.json确认普通443恢复、用户设置相同、系统属性恢复、无端口转发。无云盘上传。首轮打包的变量覆盖校验失败保留在package.log，修复后package-final.log通过；失败产物未安装。诊断包、原始轨迹和录像保留，临时打包缓存清理记录见cleanup.json。\n\n完整导航目标继续。当前实验没有覆盖其他设备、长时间调度公平性、后台资源竞争或物理音画同步，不能替代443与357的最终验收。\n"
+      "text": "# Android任务分批派发诊断\n\n## 判定\n\n任务分批让出执行机会，确实缩短了本轮Android布局前的派发等待，但还不足以纳入交付。普通443保持原引擎；诊断APK只用于验证机制。下一步应检查首帧预览与播放输出交接，以及两处显示迟帧的归属，再决定是否值得做可维护的源码实现。\n\n## 对照条件\n\n小米14、Android16，普通443源码17b0de2。以normal-a、single-a、single-b、normal-b顺序，各做三次进入和返回，每组另有一次预热。目标均为UP搜索结果BV1VPBYBVEhy、CID34986329628，实际112档AVC、30280 AAC、48000Hz双声道、扬声器输出。共十二次正式播放，身份、进度及退出资源检查通过。四组前后Thermal Status均为0，但温度、续播位置及推荐列表内容并非完全一致。\n\n普通APK SHA-256为879aa6408c29f32994e2367c20ebbdbc2cf130559c46396f1ffe316bc7f6f50a，诊断APK为7833d4f2f3a5536a0794ca82082f6265639b091e0ecaf69e1a188b263ce0aca9。ZIP中仅lib/arm64-v8a/libflutter.so变化，签名、Dart和官方运行资产相同。\n\n引擎与deb287481e3ce9468f3434937ced4240a70539ca源码匹配。Android定时唤醒改为每次处理一个到期任务，保留观察者、重新唤醒及正常退出的全量清理。二进制只改两条指令、三个字节，通过已保存的返回地址区分两个调用点；全部可执行段与直接调用点已核验，见branch-proof.json。该改动影响Flutter所有Android事件循环，范围大于界面线程，不能作为未经回归的产品补丁。官方播放器进程不加载Flutter。\n\n## 测量结果\n\n共同窗口为动画开始后200毫秒；进入和返回分别计算。下表为两组累加，每个版本各六次。\n\n| 指标 | 普通443 | 分批诊断 |\n|---|---:|---:|\n| 进入：onVsync到doFrame间隔超过8毫秒的记录 | 14 | 1 |\n| 进入：各轮最大派发间隔，毫秒 | 17.931、26.137、9.902、23.401、17.812、15.809 | 2.513、7.325、7.601、7.637、8.384、0.167 |\n| 进入：根窗口迟帧 | 17 | 3 |\n| 进入：显示迟帧 | 0 | 2 |\n| 进入：显示丢帧 | 6 | 1 |\n| 返回：根窗口迟帧／显示迟帧／显示丢帧 | 0／0／0 | 0／0／0 |\n\n两处显示迟帧都发生在single-a第1轮，token为105754609、105754610。它们关联应用主窗口事务，应用帧均on_time_finish=1，显示分类仍为Unknown Jank；即应用已按时提交，后续显示仍迟。见late-surfaces.json。该结果缩小了归属范围，尚不能解释显示层为何迟呈。\n\n各组进入Raster均值：普通3.758、3.390毫秒，诊断3.911、4.112毫秒。分批调度改善的是等待机会，栅格执行本身没有变快。原始分组及时间基准见comparison-final.json、各组dispatch.json和trace-integrity.json。\n\n首次窗口回调平均从192.447变为312.301毫秒，单看此值会得出开片变慢的结论。但普通六轮都收到两次回调，诊断仅一轮收到两次，其余五轮各一次。日志显示普通版早期回调先于AudioEngine Play success，随后在输出时钟就绪后再次resetHasCallFirstFrame；诊断版多数只出现后一个阶段。因此首个回调混合了停帧预览与播放输出，不能直接当作同一指标。\n\n每轮最后一次窗口回调均值为普通428.613、诊断353.301毫秒。AudioEngine Play success普通为215.653～255.771毫秒，诊断167.770～196.983毫秒。结合InitialOutput、watchResumedOutput的代码，这支持恢复播放调度提前的解释；日志未开启PiliPreload的OUTPUT_WINDOW，故最后一次回调仍只是代理指标，不能认定物理首音、准确首画或音画同步改善。早期预览更晚及显示迟帧0→2的负向结果保留。逐轮信号见handoff-final.json和handoff-phases.json。\n\n## 录像与恢复\n\n审阅24个进入、交接及返回窗口，共35张联系表、2305个编码帧位置。未见明显比例拉伸、背景提前覆盖、整窗黑闪或旧页面残留；封面等待和内容切换仍可见。审阅范围及图片哈希见visual-final.json，录屏帧数不代表物理屏幕帧率。\n\n两次设备包装均终态0，device-first/terminal.json和device-second/terminal.json确认普通443恢复、用户设置相同、系统属性恢复、无端口转发。无云盘上传。首轮打包的变量覆盖校验失败保留在package.log，修复后package-final.log通过；失败产物未安装。诊断包、原始轨迹和录像保留，临时打包缓存清理记录见cleanup.json。\n\n完整导航目标继续。当前实验没有覆盖其他设备、长时间调度公平性、后台资源竞争或物理音画同步，不能替代443与357的最终验收。\n"
     }
   ],
   "current_preload_validation": {
@@ -10678,7 +10678,12 @@
       "reviewedSheets": 35,
       "reviewedFrameOccurrences": 2305,
       "decision": "retain ordinary443; mechanism benefit, mixed preview/display effects; diagnostic is not deliverable",
-      "scope": "Xiaomi14/speaker; no physical FPS or AV-sync measurement"
+      "scope": "Xiaomi14/speaker; no physical FPS or AV-sync measurement",
+      "lateSurfaceAttribution": {
+        "appOnTime": 2,
+        "displayJank": "Unknown Jank",
+        "causeUnresolved": true
+      }
     }
   }
 }
