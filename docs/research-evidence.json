@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-26T13:18:11+08:00",
+  "as_of": "2026-10-26T16:00:17+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -7611,6 +7611,46 @@
       "public_text_sha256": "b8a93160fa997ca3fb4db5d6f5729f166c995fc0d0089eb4969e3d414bdc599b",
       "redacted": false,
       "text": "# 442卡片修复候选与357的呈现对照\n\n## 样本与方法\n\n本轮验证069e4e6对应的正常ARM64 profile候选，APK SHA-256为179bda2989e5001387dcea34fe4a0b2385f93d5065f745a14def7f95b44a6e67，安装版本442。该包包含E557崩溃诊断与单次恢复、E558卡片裁剪修复。对照为正常357，仅将manifest安装版本提升至442以允许保留数据覆盖安装，其他非签名条目逐一比较，唯一变化为AndroidManifest.xml；回退包SHA-256为ae6837fd6791653e31f0bbd55e26e21ffcfe2f8ae62a5e9479c057fb6ff7c0fe。\n\n小米14 Android16，固定UP投稿搜索中的BV1VPBYBVEhy、CID34986329628，按候选、357、357、候选四组各五次进入返回。每组先进行一次预热，正式样本两版各十进十返。实际均为OfficialPlayer、112档AVC、AAC 48kHz双声道扬声器，画面1920×1080；播放位置、请求与实际轨道策略、路由时长、退出图片和页面释放均通过检查。四组前后系统热状态均为0。组内播放向前推进，跨版本安装后起播位置不同，推荐内容也变化，因此结果用于导航整体对照，并非同一静止画面的纯渲染基准。\n\n两版Flutter引擎相同，14项运行资产中11项逐字节相同，差异为本项目的audio-bridge-v1.dex、libpiliplus_audio_graph.so与runtime-manifest.json，属于从357到当前实现的自研桥接改动。当前候选与先前442的库集仍相同。本轮没有更换官方库，也没有修改音频算法。\n\n## 生成帧与实际呈现\n\nFlutter Frame记录界面生成，Raster记录栅格绘制；应用主窗口事务、SurfaceFlinger实际显示及显示丢弃分别统计。表中200ms窗口两版相同，另保留357完整300ms路由窗口和返回后800ms窗口，详见paired/comparison.json。\n\n|项目|当前442候选|正常357|\n|---|---:|---:|\n|进入200ms平均Raster|3.748ms|7.139ms|\n|返回200ms平均Raster|4.359ms|8.924ms|\n|进入200ms Frame记录数|177|148|\n|进入200ms主窗口迟呈|27|24|\n|进入200ms显示迟帧／丢弃|6／11|3／9|\n|返回200ms显示迟帧／丢弃|0／1|2／4|\n|返回800ms主窗口迟呈|5|20|\n|返回800ms显示迟帧／丢弃|0／1|6／5|\n\n候选绘制耗时和返回窗口的结果更好，进入窗口仍有较多迟呈及显示丢弃。生成帧数量提高与实际呈现稳定性是两项结果，不能把这些计数折算成物理屏幕帧率。既有E553的441返回七个迟帧、357一个的负向结果保留；本轮为新的候选和样本，尚未证明其差异完全由卡片裁剪造成。进入阶段继续作为后续定位重点。\n\n## 画面与播放核验\n\n四十个进入／返回窗口按均匀位置及最大编码间隔两侧取样，共十二张联系表1110个编码帧位置全部审阅。候选未见新增明显非等比拉伸、整窗黑闪或退出后的旧页残留；卡片到视频的构图切换及静帧等待仍然可见。357进入时有加载黑底，部分返回可见黑底或淡出。全部录像保留，此次审阅范围为选定窗口抽样，未逐帧查看整段录屏。\n\nE558已完成三十次快速进退和三轮多层推荐返回，原先浅色背景提前遮挡及卡片左界裁剪均已验证修正。本轮补足最终候选与357各十进十返的性能对照，多层还需补两轮达到当前产物五轮；已通过的旧版本入口测试在验收表中保留其版本范围。\n\n## 工具失败与收尾\n\n初次前置校验错误地要求357的自研桥接资产也与当前完全一致，断言失败。外层shell未开启fail-fast，仍启动设备包装；发现后中断包装器，并单独结束其遗留的本轮录屏与Perfetto采集，取回原始失败证据。正常442、设置及HOME已恢复，该组未计入正式样本。正式paired目录将核验移入包装器前置条件，明确三项预期差异后重跑，四组及分析均终态0。\n\n最终恢复正常崩溃诊断442（14d4db1f），设置、系统动画值和日志属性保持；自有录屏停止、端口清空、私有快照和VM端点文件已清理。本轮只重新签署回退包，其临时目录自动清除，没有新的Flutter构建缓存。原始证据及两份APK保留，根分区104.8GiB、数据盘146.4GiB可用。没有云盘上传，完整导航目标继续。\n\n主要文件：paired/comparison.json、paired/runtime-identity.json、paired/device/terminal.json、visual-review.json、cleanup.json、rollback.json；原失败见runtime-preflight-failure.json、aborted-cleanup.json及初次run.log。\n"
+    },
+    {
+      "id": "E560",
+      "source_ref": "execution/20261026-nested-final442/RESULTS.md",
+      "source_sha256": "753dcf0848f5b433341abec7b864cca3c3f4b18b926e840745415c3a78784c85",
+      "source_bytes": 1075,
+      "title": "多层补测中的越界续播失败",
+      "public_text_sha256": "753dcf0848f5b433341abec7b864cca3c3f4b18b926e840745415c3a78784c85",
+      "redacted": false,
+      "text": "# 多层补测中的越界续播失败\\n\\nE560原计划为E558校正442补两轮A→B→C→B→A。首轮第三层C即失败，因此两轮均未计通过。A为BV1QU6oB7EKj，B为BV1ehRbY2Eud，C为BV1PoxxzhEC4（CID32840549606）。C总长154.180秒，模型lastPlayTime为271000毫秒；native日志记录目标271000毫秒并将其截到154180毫秒，随后立即完成，未产生视频首帧回调，进入封面仍被保留。失败录像末帧也停在封面。\\n\\n该结果确认了越界开片到立即完成的故障链；原始服务器响应中的历史字段未在本轮脱敏输出中保留，故271秒来自服务器还是本地历史仍未知。后续重新进入时原始响应为0，只能证明后续输入已变化。不能据此认定预载串片或服务器错误。补测与修复见E562。\\n\\n包装器失败后恢复普通442（14d4db1f），设置、系统属性、HOME及无端口转发均经terminal.json确认。没有改动生产代码，也没有把失败样本计作成功回归。原始事件、状态、native日志及failed-round.mp4保留。\\n"
+    },
+    {
+      "id": "E561",
+      "source_ref": "execution/20261026-entry-layers442/RESULTS.md",
+      "source_sha256": "26e6315daa693fde8fdf82a2343ef681afcb78b9117344ac08473616e2feec76",
+      "source_bytes": 1154,
+      "title": "442进入迟帧的图层核查",
+      "public_text_sha256": "26e6315daa693fde8fdf82a2343ef681afcb78b9117344ac08473616e2feec76",
+      "redacted": false,
+      "text": "# 442进入迟帧的图层核查\\n\\n复用E559小米14四组封存轨迹，保留共同200毫秒窗口的候选6个、357基线3个显示迟帧。此次仅离线分析，没有重新采样或修改播放器。\\n\\n候选6个迟帧中，5个同时具备应用关联的Surface帧与锁存记录。其中4个关联Surface按时完成，1个包含未按时完成的应用帧；另1个没有FrameTimeline Surface关联，但回调内存在应用锁存，两类证据不一致，归属标为未知。基线3个均具备两类应用关联，关联Surface均按时完成。上述计数说明候选的进入迟帧不能全部归为系统状态栏，也不能全部解释为Flutter生成帧慢。\\n\\n分析初版沿用E555返回窗口的关联一致性断言，在进入窗口失败。原脚本和日志保留为analyze-before.py、analyze.log；修正版将分歧保存为unknown并保留双方记录，复核迟帧总量6/3后完成。完整图层快照缺失；显示丢弃未纳入这次归属统计。具体回调、Surface与锁存原始数据见layer-attribution.json。当前证据不足以指定一处生产修改，也不能据此宣称进入迟帧已解决。\\n"
+    },
+    {
+      "id": "E562",
+      "source_ref": "execution/20261026-resume-bounds442/RESULTS.md",
+      "source_sha256": "537b702e93f81a59e0b04de3dd33e7a227a33dd202956992c506d84ca9a9e638",
+      "source_bytes": 4588,
+      "title": "越界续播修复与443多层导航验证",
+      "public_text_sha256": "537b702e93f81a59e0b04de3dd33e7a227a33dd202956992c506d84ca9a9e638",
+      "redacted": false,
+      "text": "# 越界续播修复与443多层导航验证\\n\\n## 故障与参照\\n\\nE560中，BV1PoxxzhEC4（CID32840549606）时长154.180秒，却收到271秒起播目标。官方内核按自身边界将目标截到片尾，立即完成播放，没有首帧回调，进入封面一直保留。原失败日志和录像保留。随后使用未修改的普通442独立重进，原始playurl历史已为0，播放正常；原271秒究竟来自服务器历史还是本地覆盖无法追溯。\\n\\n源码确认，服务器历史、预载保存位置及页面显式进度最终都可能把越界位置交给开片。官方9.14.0 Theseus历史保存分支将位置加5秒与时长比较，区分Completed和Partial，DEX的比较和分支与伪代码一致；证据位于execution/20261020-cold-history395/history-bytecode15.txt与对应jadx-2目录。通用HistoryProgressReader直接返回历史值，本轮没有证明官方全部开片分支怎样兜底越界输入。\\n\\n## 实现与自动验证\\n\\n17b0de2在PlayUrlModel提供统一起播位置校验，lastPlayTime读取、预载复制及VideoDetailController.playerInit共用。位置为负、到达或超过已知正时长时从零开始；时长未知时保留合法正位置，正常断点原样保留。提前五秒视为完成的官方规则没有移植，以免重置用户尚未看完的片尾。当前修复不修改缓存容量、存储格式或音频算法。\\n\\n原代码的预载测试实际返回271000而预期0，开片测试也暴露负值直传。修复后73项测试全部通过，覆盖本地与服务器历史、take/retain、未知时长、精确片尾、越界和负值、显式位置与返回断点；原PGC片头跳过和画质恢复测试同时通过。四个修改文件静态检查零问题，diff检查通过。真实初始定位的native未知时长边界仍受播放器现有行为约束。\\n\\n## 小米14结果\\n\\n正常ARM64 profile 443包含17b0de2及069e4e6卡片裁剪修复。同包名com.example.piliplus.audio.dev、原调试签名；14项运行资产与Flutter引擎保持。首先通过同一条BV的实际链接验证：\\n\\n|入口目标|进入后读数|结果|\\n|---|---:|---|\\n|271秒，超过154.180秒总长|3.918秒|从头正常播放|\\n|60秒，有效断点|63.774秒|正常续播|\\n|154.18秒，精确片尾|4.180秒|从头正常播放|\\n\\n三条均OfficialPlayer、无回退、实际轨道策略一致，截图有真实视频画面。这些读数包含采样等待，不是首帧耗时。\\n\\n随后完成五轮A→B→C→B→A，25个页面状态及退出资源检查通过。A=BV1QU6oB7EKj，B=BV1yLBQBmE8q，C=BV1ct411W78x；A/B为120档AV1，C为116档AV1，AAC双声道，实际采样率44.1/48kHz，扬声器type2。三次初始OPEN后共18次驻留播放器RESTORE，返回进度保持，未出现回退、错误视频身份或封面未释放。退出后10张进入图片均释放，活动详情页为零。\\n\\n五轮20个转场及首帧交接窗口共33张联系表、2876个编码帧位置全部审阅，另核对三张原尺寸暗场帧。所审窗口未见明显比例拉伸、背景提前覆盖或退出残留。部分黑底画面仍含视频水印和字幕，离开前与返回时可见同一内容，未另取源文件独立解码。首次B/C加载的封面等待和封面切实际内容仍可见；本轮没有重新进行物理屏幕帧率或音画同步测量。\\n\\n## 产物与剩余工作\\n\\nAPK：artifacts/piliplus-resume-bounds443-20261026/piliplus-resume-bounds443-arm64.apk，SHA256 879aa6408c29f32994e2367c20ebbdbc2cf130559c46396f1ffe316bc7f6f50a，250443749字节。443已留装小米14并返回HOME，自有播放停止。设置、系统属性、签名与安装哈希核验通过，无端口转发或私有快照。442代码及正常357的同manifest443回退包均已核验，未机械执行覆盖降级。\\n\\n所有构建、设备和录像处理任务已结束，清理本轮可重建缓存2484763777字节及四个软链接；根分区约104.5GiB、数据盘145.6GiB可用。没有上传云盘。\\n\\n完整导航目标继续。E559十进十返属于此前442候选；E561进入显示迟帧仍有未解释项。443完成本次边界及多层增量验证，尚未完成最终性能对照与验收复核。原271秒输入来源、其他设备、缺测试数据的入口及真实内存回收限制保持原状态。\\n\\n证据：red.log、open-red.log、tests.log、analyze-final.log、source443.json、runtime-identity.json、validation-device/terminal.json、flow.log、nested-five/state-summary.json、nested-five/events.json、nested-five/native.log、visual-review.json、cleanup.json及两个rollback JSON。\\n"
+    },
+    {
+      "id": "E563",
+      "source_ref": "execution/20261026-entry-deadline443/RESULTS.md",
+      "source_sha256": "41ebc27a5a5669be896da36998682f2b04f45ce55a79ec960b2a263b5590a438",
+      "source_bytes": 2971,
+      "title": "进入迟帧的主线程派发间隔",
+      "public_text_sha256": "41ebc27a5a5669be896da36998682f2b04f45ce55a79ec960b2a263b5590a438",
+      "redacted": false,
+      "text": "# 进入迟帧的主线程派发间隔\\n\\n## 样本与结果\\n\\n本轮只分析E559封存的正常442/357轨迹，手机保留443。四组原始trace哈希与E561一致，共同200毫秒进入窗口仍为候选6处、357基线3处显示迟帧。所有迟帧均已补充预期截止期及SurfaceFlinger回调线程状态，完整记录见comparison.json。\\n\\n候选后一组第4轮的104892072事务同时关联视频Surface与主窗口。其预期起点为662559621402219ns，预期预算13.667ms；实际Android doFrame到662559667551328ns才开始，执行4.682ms，其中traversal为4.256ms。对应onVsync事件结束至doFrame开始相隔31.786ms，线程状态累计为Running 27.339ms、Runnable 0.497ms、Sleeping 3.950ms。这个样本的大段间隔发生在布局执行前，CPU就绪等待只占较小部分。\\n\\n以trace内MONOTONIC偏移对齐Dart时间线，时钟偏移跨度677ns。间隔中有两次Flutter Frame（3.133ms、1.299ms）和两次Raster（8.410ms、7.122ms），后者包含平台视图提交、图像缓冲和GPU同步。还出现官方播放器、音量、亮度插件消息；PlatformChannel ScheduleResult跨越异步调度，不能将其持续时间直接累加为插件CPU成本。邻近帧查询包含12条Surface记录，其中6条按时、6条未按时，多个图层共享事务，不能按图层数当独立迟帧次数。\\n\\n候选其他迟帧多数关联的应用帧按时完成；显示层标签为Display HAL或Unknown Jank。基线也有SurfaceFlinger CPU Deadline Missed和Unknown Jank。当前样本包含应用派发与显示合成两类问题，仍没有一个能解释全部迟帧的修改点。\\n\\n## 源码参照与后续判定\\n\\n官方普通视频详情采用独立Activity和系统动画，Story的消息屏障属于另一分支；参照沿用E347/E350及E541核查。当前Flutter使用混合合成，Dart、栅格与Android窗口任务会在主线程交错。匹配引擎deb2874的MessageLoopAndroid通过ALooper文件描述符执行到期任务，FlushTasks按调用开始时的时间快照处理队列，任务读取时会重新安排唤醒。源码只能提供调度假设，现有trace没有直接标记每次FlushTasks边界。\\n\\n全局切换Java帧回调在E552出现不稳定收益并已撤回；关闭平台/UI合并会触发当前Android入口的强制检查；HCPP/Vulkan替代在E350仍有迟呈且增加渲染兼容范围。这些已有结果继续约束后续方案。下一步如验证任务分批让出执行机会，应使用独立诊断包，先确认任务、观察者和退出清理语义，再与普通443做单因素对照。\\n\\n首次分析脚本名inspect.py遮蔽Python标准库，导入失败，原日志保留；改名后执行成功。邻近Surface查询初稿用了显示进程ID，已修为应用线程对应进程并核验非空。原输入未修改，未生成新APK、操作手机或上传。最新E560—E562报告及十个模块提交已补入现有指南与索引，443完整目标继续。\\n"
     }
   ],
   "current_preload_validation": {
@@ -10442,19 +10482,19 @@
     "rotation_projection_recheck": "E546: normal79d08c2a NDK,3 same-video rotation passes;4 sheets310 frames reviewed; gray frame1716 at06:43:37.333 between physical .325 and recording projection .334; x270 matches physical edge; no player edit; E545 geometry consistent without same-run logs.",
     "refresh_switch_validation": "E547: two attempted display controls left shell-reported mode1/render120.00001; prerequisite rejected before timeline; 60/120 callback change unchecked. Peak setting120 restored exactly; unset per-display sentinel normalized to null; ordinary438/settings/HOME restored.",
     "latest_candidate": {
-      "version": 441,
-      "source_commit": "91513e346aa508fd587aa57fa0ae052d3a6888ef",
-      "apk": "artifacts/piliplus-navigation441-20261026/piliplus-navigation441-arm64.apk",
-      "sha256": "800be71f978875a014243232a19836bc4f5eeb8133cf894bb2b91a278a323db2",
+      "version": 443,
+      "source_commit": "17b0de261b52c7016e60bb92fead21ff4591d274",
+      "apk": "artifacts/piliplus-resume-bounds443-20261026/piliplus-resume-bounds443-arm64.apk",
+      "sha256": "879aa6408c29f32994e2367c20ebbdbc2cf130559c46396f1ffe316bc7f6f50a",
       "stable": false,
-      "evidence": "E552",
+      "evidence": "E562",
       "installed": true,
       "engine_sha256": "f85d598258c42de4cffa06cecc1e8e3bf654b5b038d550045af16fc9fd995415",
       "rollback_code_versions": [
         357,
-        440
+        442
       ],
-      "rollback_manifest_version": 441
+      "rollback_manifest_version": 443
     },
     "final_439_comparison": "E549正常439/357/357/439，每版本10进10返。200ms进入/返回Raster均值439=4.247/4.448ms，357=6.937/9.089ms；返回800ms显示迟帧26比1，显示丢弃0比1。12联系表1090选定位置已审，candidate-b/back4选窗未覆盖完整返回；未宣称全面改善或物理120fps。",
     "pgc_initial_skip": "E551生产83e13ad：非零起播执行片段检查、忽略已过区间。36片段/画质+28定位用例通过，440实际四轮冷启动通过；片尾0–0/未返回、真机后续仅试看，完整片尾未测。",
@@ -10562,6 +10602,45 @@
         "baselineDropped": 9
       },
       "goalComplete": false
+    },
+    "resume_bounds_443": {
+      "evidence": [
+        "E560",
+        "E562"
+      ],
+      "tests": 73,
+      "deep_link_cases": 3,
+      "nested_rounds": 5,
+      "nested_states": 25,
+      "retained_restores": 18,
+      "reviewed_sheets": 33,
+      "reviewed_frame_occurrences": 2876,
+      "scope": "20 selected transition/handoff windows; speaker output; no new physical FPS or AV-sync measurement",
+      "remaining": [
+        "origin of original 271-second input",
+        "final performance acceptance",
+        "other devices and missing-data entries"
+      ]
+    },
+    "entry_layers_442": {
+      "evidence": "E561",
+      "candidate_late": 6,
+      "baseline_late": 3,
+      "candidate_app_associated": 5,
+      "candidate_unknown": 1,
+      "candidate_late_with_app_deadline_miss": 1,
+      "unique_cause_identified": false
+    },
+    "entry_dispatch_442": {
+      "evidence": "E563",
+      "sample": "candidate-b round 4, vsync104892072",
+      "onVsyncToDoFrameMs": 31.786094,
+      "mainRunningMs": 27.339479,
+      "mainRunnableMs": 0.497029,
+      "doFrameMs": 4.681927,
+      "flutterFramesBeforeTraversal": 2,
+      "scope": "one identified app-deadline sample; other display delays unresolved",
+      "productionChanged": false
     }
   }
 }

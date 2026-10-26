@@ -2160,6 +2160,123 @@
       ],
       "validation": "E520: production-method red/green, lifecycle and recovery tests; actual worker crash fallback on Xiaomi14; real LMK pending",
       "stableDelivery": false
+    },
+    {
+      "commit": "5b3703fe37ed84c51bab2fe6a81edd5dd408768d",
+      "title": "fix(player): avoid rebuilding a newly attached same-size surface",
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "validation/initial_surface_resize_test.py"
+      ],
+      "validation": "E530: native callback red/green and six device entries; source-less black gap remained",
+      "stableDelivery": false
+    },
+    {
+      "commit": "315270ddb0a10b00ef2c96d4e58a6937ef577825",
+      "title": "fix: coordinate source-less video entry with first output",
+      "files": [
+        "lib/pages/video/controller.dart",
+        "lib/pages/video/view.dart",
+        "lib/router/video_route_app.dart",
+        "validation/video_entry_ready_test.dart"
+      ],
+      "validation": "E531–E533: 25 widget tests, retained entry, cold/cancel and page-return device checks",
+      "stableDelivery": false
+    },
+    {
+      "commit": "f89714b858b6ea52e04a446db235608f757fa98b",
+      "title": "fix(navigation): avoid redundant home route subscriptions",
+      "files": [
+        "lib/common/widgets/route_aware_mixin.dart",
+        "lib/pages/main/view.dart",
+        "lib/pages/rcmd/view.dart",
+        "validation/route_aware_lifecycle_test.dart"
+      ],
+      "validation": "E538–E540: 26 widget tests and navigation traces; display gaps remained",
+      "stableDelivery": false
+    },
+    {
+      "commit": "2adbf835ac8d25145d0cfe2ba26a769bed5149d6",
+      "title": "fix(player): remove entry snapshot when video is ready",
+      "files": [
+        "lib/router/video_entry_transition.dart",
+        "validation/video_entry_transition_test.dart"
+      ],
+      "validation": "E543: 23 tests and four device playback/return rounds, 721 selected frames",
+      "stableDelivery": false
+    },
+    {
+      "commit": "22f0f4740517b2c35d7f35be0c0cb1dd7d98392e",
+      "title": "fix(android): align profile frame callbacks with hybrid view layout",
+      "files": [
+        "android/app/build.gradle.kts"
+      ],
+      "validation": "E548: guarded build and device identity; reverted by 91513e3 after mixed E549/E552 presentation results",
+      "stableDelivery": false
+    },
+    {
+      "commit": "83e13ad25d56def65ffdc1693edd4c9a08b80c44",
+      "title": "fix(player): apply segment skips to resumed initial playback",
+      "files": [
+        "lib/pages/sponsor_block/block_mixin.dart",
+        "lib/pages/video/controller.dart",
+        "validation/video_quality_recovery_test.dart"
+      ],
+      "validation": "E551: segment/quality/seek tests and four PGC device cases",
+      "stableDelivery": false
+    },
+    {
+      "commit": "91513e346aa508fd587aa57fa0ae052d3a6888ef",
+      "title": "revert(android): keep default frame callbacks after mixed presentation results",
+      "files": [
+        "android/app/build.gradle.kts"
+      ],
+      "validation": "E552–E553: default engine restored and paired presentation checks; late display frames remained",
+      "stableDelivery": false
+    },
+    {
+      "commit": "fa4ec3a9905079a1eb89159f95ef9f26c4bf9cf5",
+      "title": "feat(player): collect native crash reports and retry official playback once",
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialCrashReports.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialCrashTrace.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlaybackCoordinator.java",
+        "android/app/src/main/java/com/example/piliplus/official/OfficialPlayerPlugin.java",
+        "lib/pages/setting/pages/logs.dart",
+        "lib/plugin/pl_player/controller.dart",
+        "lib/plugin/pl_player/official_player.dart",
+        "validation/coordinator_crash_reply_test.py",
+        "validation/coordinator_lifecycle_test.py",
+        "validation/crash_recovery_test.py",
+        "validation/official_crash_reports_test.py",
+        "validation/official_crash_trace_test.py",
+        "validation/official_player_test.dart",
+        "validation/resource_recovery_test.py"
+      ],
+      "validation": "E557: 99 player tests, six controlled exits, diagnostic export/clear on device",
+      "stableDelivery": false
+    },
+    {
+      "commit": "069e4e66e3ef873f4505ed5ee5ffbbb22f81e924",
+      "title": "fix(navigation): reveal the player behind the expanding card",
+      "files": [
+        "lib/router/video_entry_transition.dart",
+        "validation/video_entry_transition_test.dart"
+      ],
+      "validation": "E558–E559: 35 tests, 30 rapid entries, nested and paired presentation checks",
+      "stableDelivery": false
+    },
+    {
+      "commit": "17b0de261b52c7016e60bb92fead21ff4591d274",
+      "title": "fix(player): restart invalid resume positions before preload and open",
+      "files": [
+        "lib/models/video/play/url.dart",
+        "lib/pages/video/controller.dart",
+        "validation/play_url_prefetch_test.dart",
+        "validation/video_quality_recovery_test.dart"
+      ],
+      "validation": "E562: 73 tests, three bounded-position deep links and five nested rounds",
+      "stableDelivery": false
     }
   ]
 }
