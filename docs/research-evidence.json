@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-26T16:00:17+08:00",
+  "as_of": "2026-10-26T16:39:55+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -7620,7 +7620,7 @@
       "title": "多层补测中的越界续播失败",
       "public_text_sha256": "753dcf0848f5b433341abec7b864cca3c3f4b18b926e840745415c3a78784c85",
       "redacted": false,
-      "text": "# 多层补测中的越界续播失败\\n\\nE560原计划为E558校正442补两轮A→B→C→B→A。首轮第三层C即失败，因此两轮均未计通过。A为BV1QU6oB7EKj，B为BV1ehRbY2Eud，C为BV1PoxxzhEC4（CID32840549606）。C总长154.180秒，模型lastPlayTime为271000毫秒；native日志记录目标271000毫秒并将其截到154180毫秒，随后立即完成，未产生视频首帧回调，进入封面仍被保留。失败录像末帧也停在封面。\\n\\n该结果确认了越界开片到立即完成的故障链；原始服务器响应中的历史字段未在本轮脱敏输出中保留，故271秒来自服务器还是本地历史仍未知。后续重新进入时原始响应为0，只能证明后续输入已变化。不能据此认定预载串片或服务器错误。补测与修复见E562。\\n\\n包装器失败后恢复普通442（14d4db1f），设置、系统属性、HOME及无端口转发均经terminal.json确认。没有改动生产代码，也没有把失败样本计作成功回归。原始事件、状态、native日志及failed-round.mp4保留。\\n"
+      "text": "# 多层补测中的越界续播失败\n\nE560原计划为E558校正442补两轮A→B→C→B→A。首轮第三层C即失败，因此两轮均未计通过。A为BV1QU6oB7EKj，B为BV1ehRbY2Eud，C为BV1PoxxzhEC4（CID32840549606）。C总长154.180秒，模型lastPlayTime为271000毫秒；native日志记录目标271000毫秒并将其截到154180毫秒，随后立即完成，未产生视频首帧回调，进入封面仍被保留。失败录像末帧也停在封面。\n\n该结果确认了越界开片到立即完成的故障链；原始服务器响应中的历史字段未在本轮脱敏输出中保留，故271秒来自服务器还是本地历史仍未知。后续重新进入时原始响应为0，只能证明后续输入已变化。不能据此认定预载串片或服务器错误。补测与修复见E562。\n\n包装器失败后恢复普通442（14d4db1f），设置、系统属性、HOME及无端口转发均经terminal.json确认。没有改动生产代码，也没有把失败样本计作成功回归。原始事件、状态、native日志及failed-round.mp4保留。\n"
     },
     {
       "id": "E561",
@@ -7630,7 +7630,7 @@
       "title": "442进入迟帧的图层核查",
       "public_text_sha256": "26e6315daa693fde8fdf82a2343ef681afcb78b9117344ac08473616e2feec76",
       "redacted": false,
-      "text": "# 442进入迟帧的图层核查\\n\\n复用E559小米14四组封存轨迹，保留共同200毫秒窗口的候选6个、357基线3个显示迟帧。此次仅离线分析，没有重新采样或修改播放器。\\n\\n候选6个迟帧中，5个同时具备应用关联的Surface帧与锁存记录。其中4个关联Surface按时完成，1个包含未按时完成的应用帧；另1个没有FrameTimeline Surface关联，但回调内存在应用锁存，两类证据不一致，归属标为未知。基线3个均具备两类应用关联，关联Surface均按时完成。上述计数说明候选的进入迟帧不能全部归为系统状态栏，也不能全部解释为Flutter生成帧慢。\\n\\n分析初版沿用E555返回窗口的关联一致性断言，在进入窗口失败。原脚本和日志保留为analyze-before.py、analyze.log；修正版将分歧保存为unknown并保留双方记录，复核迟帧总量6/3后完成。完整图层快照缺失；显示丢弃未纳入这次归属统计。具体回调、Surface与锁存原始数据见layer-attribution.json。当前证据不足以指定一处生产修改，也不能据此宣称进入迟帧已解决。\\n"
+      "text": "# 442进入迟帧的图层核查\n\n复用E559小米14四组封存轨迹，保留共同200毫秒窗口的候选6个、357基线3个显示迟帧。此次仅离线分析，没有重新采样或修改播放器。\n\n候选6个迟帧中，5个同时具备应用关联的Surface帧与锁存记录。其中4个关联Surface按时完成，1个包含未按时完成的应用帧；另1个没有FrameTimeline Surface关联，但回调内存在应用锁存，两类证据不一致，归属标为未知。基线3个均具备两类应用关联，关联Surface均按时完成。上述计数说明候选的进入迟帧不能全部归为系统状态栏，也不能全部解释为Flutter生成帧慢。\n\n分析初版沿用E555返回窗口的关联一致性断言，在进入窗口失败。原脚本和日志保留为analyze-before.py、analyze.log；修正版将分歧保存为unknown并保留双方记录，复核迟帧总量6/3后完成。完整图层快照缺失；显示丢弃未纳入这次归属统计。具体回调、Surface与锁存原始数据见layer-attribution.json。当前证据不足以指定一处生产修改，也不能据此宣称进入迟帧已解决。\n"
     },
     {
       "id": "E562",
@@ -7640,7 +7640,7 @@
       "title": "越界续播修复与443多层导航验证",
       "public_text_sha256": "537b702e93f81a59e0b04de3dd33e7a227a33dd202956992c506d84ca9a9e638",
       "redacted": false,
-      "text": "# 越界续播修复与443多层导航验证\\n\\n## 故障与参照\\n\\nE560中，BV1PoxxzhEC4（CID32840549606）时长154.180秒，却收到271秒起播目标。官方内核按自身边界将目标截到片尾，立即完成播放，没有首帧回调，进入封面一直保留。原失败日志和录像保留。随后使用未修改的普通442独立重进，原始playurl历史已为0，播放正常；原271秒究竟来自服务器历史还是本地覆盖无法追溯。\\n\\n源码确认，服务器历史、预载保存位置及页面显式进度最终都可能把越界位置交给开片。官方9.14.0 Theseus历史保存分支将位置加5秒与时长比较，区分Completed和Partial，DEX的比较和分支与伪代码一致；证据位于execution/20261020-cold-history395/history-bytecode15.txt与对应jadx-2目录。通用HistoryProgressReader直接返回历史值，本轮没有证明官方全部开片分支怎样兜底越界输入。\\n\\n## 实现与自动验证\\n\\n17b0de2在PlayUrlModel提供统一起播位置校验，lastPlayTime读取、预载复制及VideoDetailController.playerInit共用。位置为负、到达或超过已知正时长时从零开始；时长未知时保留合法正位置，正常断点原样保留。提前五秒视为完成的官方规则没有移植，以免重置用户尚未看完的片尾。当前修复不修改缓存容量、存储格式或音频算法。\\n\\n原代码的预载测试实际返回271000而预期0，开片测试也暴露负值直传。修复后73项测试全部通过，覆盖本地与服务器历史、take/retain、未知时长、精确片尾、越界和负值、显式位置与返回断点；原PGC片头跳过和画质恢复测试同时通过。四个修改文件静态检查零问题，diff检查通过。真实初始定位的native未知时长边界仍受播放器现有行为约束。\\n\\n## 小米14结果\\n\\n正常ARM64 profile 443包含17b0de2及069e4e6卡片裁剪修复。同包名com.example.piliplus.audio.dev、原调试签名；14项运行资产与Flutter引擎保持。首先通过同一条BV的实际链接验证：\\n\\n|入口目标|进入后读数|结果|\\n|---|---:|---|\\n|271秒，超过154.180秒总长|3.918秒|从头正常播放|\\n|60秒，有效断点|63.774秒|正常续播|\\n|154.18秒，精确片尾|4.180秒|从头正常播放|\\n\\n三条均OfficialPlayer、无回退、实际轨道策略一致，截图有真实视频画面。这些读数包含采样等待，不是首帧耗时。\\n\\n随后完成五轮A→B→C→B→A，25个页面状态及退出资源检查通过。A=BV1QU6oB7EKj，B=BV1yLBQBmE8q，C=BV1ct411W78x；A/B为120档AV1，C为116档AV1，AAC双声道，实际采样率44.1/48kHz，扬声器type2。三次初始OPEN后共18次驻留播放器RESTORE，返回进度保持，未出现回退、错误视频身份或封面未释放。退出后10张进入图片均释放，活动详情页为零。\\n\\n五轮20个转场及首帧交接窗口共33张联系表、2876个编码帧位置全部审阅，另核对三张原尺寸暗场帧。所审窗口未见明显比例拉伸、背景提前覆盖或退出残留。部分黑底画面仍含视频水印和字幕，离开前与返回时可见同一内容，未另取源文件独立解码。首次B/C加载的封面等待和封面切实际内容仍可见；本轮没有重新进行物理屏幕帧率或音画同步测量。\\n\\n## 产物与剩余工作\\n\\nAPK：artifacts/piliplus-resume-bounds443-20261026/piliplus-resume-bounds443-arm64.apk，SHA256 879aa6408c29f32994e2367c20ebbdbc2cf130559c46396f1ffe316bc7f6f50a，250443749字节。443已留装小米14并返回HOME，自有播放停止。设置、系统属性、签名与安装哈希核验通过，无端口转发或私有快照。442代码及正常357的同manifest443回退包均已核验，未机械执行覆盖降级。\\n\\n所有构建、设备和录像处理任务已结束，清理本轮可重建缓存2484763777字节及四个软链接；根分区约104.5GiB、数据盘145.6GiB可用。没有上传云盘。\\n\\n完整导航目标继续。E559十进十返属于此前442候选；E561进入显示迟帧仍有未解释项。443完成本次边界及多层增量验证，尚未完成最终性能对照与验收复核。原271秒输入来源、其他设备、缺测试数据的入口及真实内存回收限制保持原状态。\\n\\n证据：red.log、open-red.log、tests.log、analyze-final.log、source443.json、runtime-identity.json、validation-device/terminal.json、flow.log、nested-five/state-summary.json、nested-five/events.json、nested-five/native.log、visual-review.json、cleanup.json及两个rollback JSON。\\n"
+      "text": "# 越界续播修复与443多层导航验证\n\n## 故障与参照\n\nE560中，BV1PoxxzhEC4（CID32840549606）时长154.180秒，却收到271秒起播目标。官方内核按自身边界将目标截到片尾，立即完成播放，没有首帧回调，进入封面一直保留。原失败日志和录像保留。随后使用未修改的普通442独立重进，原始playurl历史已为0，播放正常；原271秒究竟来自服务器历史还是本地覆盖无法追溯。\n\n源码确认，服务器历史、预载保存位置及页面显式进度最终都可能把越界位置交给开片。官方9.14.0 Theseus历史保存分支将位置加5秒与时长比较，区分Completed和Partial，DEX的比较和分支与伪代码一致；证据位于execution/20261020-cold-history395/history-bytecode15.txt与对应jadx-2目录。通用HistoryProgressReader直接返回历史值，本轮没有证明官方全部开片分支怎样兜底越界输入。\n\n## 实现与自动验证\n\n17b0de2在PlayUrlModel提供统一起播位置校验，lastPlayTime读取、预载复制及VideoDetailController.playerInit共用。位置为负、到达或超过已知正时长时从零开始；时长未知时保留合法正位置，正常断点原样保留。提前五秒视为完成的官方规则没有移植，以免重置用户尚未看完的片尾。当前修复不修改缓存容量、存储格式或音频算法。\n\n原代码的预载测试实际返回271000而预期0，开片测试也暴露负值直传。修复后73项测试全部通过，覆盖本地与服务器历史、take/retain、未知时长、精确片尾、越界和负值、显式位置与返回断点；原PGC片头跳过和画质恢复测试同时通过。四个修改文件静态检查零问题，diff检查通过。真实初始定位的native未知时长边界仍受播放器现有行为约束。\n\n## 小米14结果\n\n正常ARM64 profile 443包含17b0de2及069e4e6卡片裁剪修复。同包名com.example.piliplus.audio.dev、原调试签名；14项运行资产与Flutter引擎保持。首先通过同一条BV的实际链接验证：\n\n|入口目标|进入后读数|结果|\n|---|---:|---|\n|271秒，超过154.180秒总长|3.918秒|从头正常播放|\n|60秒，有效断点|63.774秒|正常续播|\n|154.18秒，精确片尾|4.180秒|从头正常播放|\n\n三条均OfficialPlayer、无回退、实际轨道策略一致，截图有真实视频画面。这些读数包含采样等待，不是首帧耗时。\n\n随后完成五轮A→B→C→B→A，25个页面状态及退出资源检查通过。A=BV1QU6oB7EKj，B=BV1yLBQBmE8q，C=BV1ct411W78x；A/B为120档AV1，C为116档AV1，AAC双声道，实际采样率44.1/48kHz，扬声器type2。三次初始OPEN后共18次驻留播放器RESTORE，返回进度保持，未出现回退、错误视频身份或封面未释放。退出后10张进入图片均释放，活动详情页为零。\n\n五轮20个转场及首帧交接窗口共33张联系表、2876个编码帧位置全部审阅，另核对三张原尺寸暗场帧。所审窗口未见明显比例拉伸、背景提前覆盖或退出残留。部分黑底画面仍含视频水印和字幕，离开前与返回时可见同一内容，未另取源文件独立解码。首次B/C加载的封面等待和封面切实际内容仍可见；本轮没有重新进行物理屏幕帧率或音画同步测量。\n\n## 产物与剩余工作\n\nAPK：artifacts/piliplus-resume-bounds443-20261026/piliplus-resume-bounds443-arm64.apk，SHA256 879aa6408c29f32994e2367c20ebbdbc2cf130559c46396f1ffe316bc7f6f50a，250443749字节。443已留装小米14并返回HOME，自有播放停止。设置、系统属性、签名与安装哈希核验通过，无端口转发或私有快照。442代码及正常357的同manifest443回退包均已核验，未机械执行覆盖降级。\n\n所有构建、设备和录像处理任务已结束，清理本轮可重建缓存2484763777字节及四个软链接；根分区约104.5GiB、数据盘145.6GiB可用。没有上传云盘。\n\n完整导航目标继续。E559十进十返属于此前442候选；E561进入显示迟帧仍有未解释项。443完成本次边界及多层增量验证，尚未完成最终性能对照与验收复核。原271秒输入来源、其他设备、缺测试数据的入口及真实内存回收限制保持原状态。\n\n证据：red.log、open-red.log、tests.log、analyze-final.log、source443.json、runtime-identity.json、validation-device/terminal.json、flow.log、nested-five/state-summary.json、nested-five/events.json、nested-five/native.log、visual-review.json、cleanup.json及两个rollback JSON。\n"
     },
     {
       "id": "E563",
@@ -7650,7 +7650,17 @@
       "title": "进入迟帧的主线程派发间隔",
       "public_text_sha256": "41ebc27a5a5669be896da36998682f2b04f45ce55a79ec960b2a263b5590a438",
       "redacted": false,
-      "text": "# 进入迟帧的主线程派发间隔\\n\\n## 样本与结果\\n\\n本轮只分析E559封存的正常442/357轨迹，手机保留443。四组原始trace哈希与E561一致，共同200毫秒进入窗口仍为候选6处、357基线3处显示迟帧。所有迟帧均已补充预期截止期及SurfaceFlinger回调线程状态，完整记录见comparison.json。\\n\\n候选后一组第4轮的104892072事务同时关联视频Surface与主窗口。其预期起点为662559621402219ns，预期预算13.667ms；实际Android doFrame到662559667551328ns才开始，执行4.682ms，其中traversal为4.256ms。对应onVsync事件结束至doFrame开始相隔31.786ms，线程状态累计为Running 27.339ms、Runnable 0.497ms、Sleeping 3.950ms。这个样本的大段间隔发生在布局执行前，CPU就绪等待只占较小部分。\\n\\n以trace内MONOTONIC偏移对齐Dart时间线，时钟偏移跨度677ns。间隔中有两次Flutter Frame（3.133ms、1.299ms）和两次Raster（8.410ms、7.122ms），后者包含平台视图提交、图像缓冲和GPU同步。还出现官方播放器、音量、亮度插件消息；PlatformChannel ScheduleResult跨越异步调度，不能将其持续时间直接累加为插件CPU成本。邻近帧查询包含12条Surface记录，其中6条按时、6条未按时，多个图层共享事务，不能按图层数当独立迟帧次数。\\n\\n候选其他迟帧多数关联的应用帧按时完成；显示层标签为Display HAL或Unknown Jank。基线也有SurfaceFlinger CPU Deadline Missed和Unknown Jank。当前样本包含应用派发与显示合成两类问题，仍没有一个能解释全部迟帧的修改点。\\n\\n## 源码参照与后续判定\\n\\n官方普通视频详情采用独立Activity和系统动画，Story的消息屏障属于另一分支；参照沿用E347/E350及E541核查。当前Flutter使用混合合成，Dart、栅格与Android窗口任务会在主线程交错。匹配引擎deb2874的MessageLoopAndroid通过ALooper文件描述符执行到期任务，FlushTasks按调用开始时的时间快照处理队列，任务读取时会重新安排唤醒。源码只能提供调度假设，现有trace没有直接标记每次FlushTasks边界。\\n\\n全局切换Java帧回调在E552出现不稳定收益并已撤回；关闭平台/UI合并会触发当前Android入口的强制检查；HCPP/Vulkan替代在E350仍有迟呈且增加渲染兼容范围。这些已有结果继续约束后续方案。下一步如验证任务分批让出执行机会，应使用独立诊断包，先确认任务、观察者和退出清理语义，再与普通443做单因素对照。\\n\\n首次分析脚本名inspect.py遮蔽Python标准库，导入失败，原日志保留；改名后执行成功。邻近Surface查询初稿用了显示进程ID，已修为应用线程对应进程并核验非空。原输入未修改，未生成新APK、操作手机或上传。最新E560—E562报告及十个模块提交已补入现有指南与索引，443完整目标继续。\\n"
+      "text": "# 进入迟帧的主线程派发间隔\n\n## 样本与结果\n\n本轮只分析E559封存的正常442/357轨迹，手机保留443。四组原始trace哈希与E561一致，共同200毫秒进入窗口仍为候选6处、357基线3处显示迟帧。所有迟帧均已补充预期截止期及SurfaceFlinger回调线程状态，完整记录见comparison.json。\n\n候选后一组第4轮的104892072事务同时关联视频Surface与主窗口。其预期起点为662559621402219ns，预期预算13.667ms；实际Android doFrame到662559667551328ns才开始，执行4.682ms，其中traversal为4.256ms。对应onVsync事件结束至doFrame开始相隔31.786ms，线程状态累计为Running 27.339ms、Runnable 0.497ms、Sleeping 3.950ms。这个样本的大段间隔发生在布局执行前，CPU就绪等待只占较小部分。\n\n以trace内MONOTONIC偏移对齐Dart时间线，时钟偏移跨度677ns。间隔中有两次Flutter Frame（3.133ms、1.299ms）和两次Raster（8.410ms、7.122ms），后者包含平台视图提交、图像缓冲和GPU同步。还出现官方播放器、音量、亮度插件消息；PlatformChannel ScheduleResult跨越异步调度，不能将其持续时间直接累加为插件CPU成本。邻近帧查询包含12条Surface记录，其中6条按时、6条未按时，多个图层共享事务，不能按图层数当独立迟帧次数。\n\n候选其他迟帧多数关联的应用帧按时完成；显示层标签为Display HAL或Unknown Jank。基线也有SurfaceFlinger CPU Deadline Missed和Unknown Jank。当前样本包含应用派发与显示合成两类问题，仍没有一个能解释全部迟帧的修改点。\n\n## 源码参照与后续判定\n\n官方普通视频详情采用独立Activity和系统动画，Story的消息屏障属于另一分支；参照沿用E347/E350及E541核查。当前Flutter使用混合合成，Dart、栅格与Android窗口任务会在主线程交错。匹配引擎deb2874的MessageLoopAndroid通过ALooper文件描述符执行到期任务，FlushTasks按调用开始时的时间快照处理队列，任务读取时会重新安排唤醒。源码只能提供调度假设，现有trace没有直接标记每次FlushTasks边界。\n\n全局切换Java帧回调在E552出现不稳定收益并已撤回；关闭平台/UI合并会触发当前Android入口的强制检查；HCPP/Vulkan替代在E350仍有迟呈且增加渲染兼容范围。这些已有结果继续约束后续方案。下一步如验证任务分批让出执行机会，应使用独立诊断包，先确认任务、观察者和退出清理语义，再与普通443做单因素对照。\n\n首次分析脚本名inspect.py遮蔽Python标准库，导入失败，原日志保留；改名后执行成功。邻近Surface查询初稿用了显示进程ID，已修为应用线程对应进程并核验非空。原输入未修改，未生成新APK、操作手机或上传。最新E560—E562报告及十个模块提交已补入现有指南与索引，443完整目标继续。\n"
+    },
+    {
+      "id": "E564",
+      "source_ref": "execution/20261026-loop-yield443/RESULTS.md",
+      "source_sha256": "b1be6cea2bafd7d333d33e55a1d995acca547c82091fc2798a9c67132e283e99",
+      "source_bytes": 4365,
+      "title": "Android任务分批派发诊断",
+      "public_text_sha256": "b1be6cea2bafd7d333d33e55a1d995acca547c82091fc2798a9c67132e283e99",
+      "redacted": false,
+      "text": "# Android任务分批派发诊断\n\n## 判定\n\n任务分批让出执行机会，确实缩短了本轮Android布局前的派发等待，但还不足以纳入交付。普通443保持原引擎；诊断APK只用于验证机制。下一步应检查首帧预览与播放输出交接，以及两处显示迟帧的归属，再决定是否值得做可维护的源码实现。\n\n## 对照条件\n\n小米14、Android16，普通443源码17b0de2。以normal-a、single-a、single-b、normal-b顺序，各做三次进入和返回，每组另有一次预热。目标均为UP搜索结果BV1VPBYBVEhy、CID34986329628，实际112档AVC、30280 AAC、48000Hz双声道、扬声器输出。共十二次正式播放，身份、进度及退出资源检查通过。四组前后Thermal Status均为0，但温度、续播位置及推荐列表内容并非完全一致。\n\n普通APK SHA-256为879aa6408c29f32994e2367c20ebbdbc2cf130559c46396f1ffe316bc7f6f50a，诊断APK为7833d4f2f3a5536a0794ca82082f6265639b091e0ecaf69e1a188b263ce0aca9。ZIP中仅lib/arm64-v8a/libflutter.so变化，签名、Dart和官方运行资产相同。\n\n引擎与deb287481e3ce9468f3434937ced4240a70539ca源码匹配。Android定时唤醒改为每次处理一个到期任务，保留观察者、重新唤醒及正常退出的全量清理。二进制只改两条指令、三个字节，通过已保存的返回地址区分两个调用点；全部可执行段与直接调用点已核验，见branch-proof.json。该改动影响Flutter所有Android事件循环，范围大于界面线程，不能作为未经回归的产品补丁。官方播放器进程不加载Flutter。\n\n## 测量结果\n\n共同窗口为动画开始后200毫秒；进入和返回分别计算。下表为两组累加，每个版本各六次。\n\n| 指标 | 普通443 | 分批诊断 |\n|---|---:|---:|\n| 进入：onVsync到doFrame间隔超过8毫秒的记录 | 14 | 1 |\n| 进入：各轮最大派发间隔，毫秒 | 17.931、26.137、9.902、23.401、17.812、15.809 | 2.513、7.325、7.601、7.637、8.384、0.167 |\n| 进入：根窗口迟帧 | 17 | 3 |\n| 进入：显示迟帧 | 0 | 2 |\n| 进入：显示丢帧 | 6 | 1 |\n| 返回：根窗口迟帧／显示迟帧／显示丢帧 | 0／0／0 | 0／0／0 |\n\n各组进入Raster均值：普通3.758、3.390毫秒，诊断3.911、4.112毫秒。分批调度改善的是等待机会，栅格执行本身没有变快。原始分组及时间基准见comparison-final.json、各组dispatch.json和trace-integrity.json。\n\n首次窗口回调平均从192.447变为312.301毫秒，单看此值会得出开片变慢的结论。但普通六轮都收到两次回调，诊断仅一轮收到两次，其余五轮各一次。日志显示普通版早期回调先于AudioEngine Play success，随后在输出时钟就绪后再次resetHasCallFirstFrame；诊断版多数只出现后一个阶段。因此首个回调混合了停帧预览与播放输出，不能直接当作同一指标。\n\n每轮最后一次窗口回调均值为普通428.613、诊断353.301毫秒。AudioEngine Play success普通为215.653～255.771毫秒，诊断167.770～196.983毫秒。结合InitialOutput、watchResumedOutput的代码，这支持恢复播放调度提前的解释；日志未开启PiliPreload的OUTPUT_WINDOW，故最后一次回调仍只是代理指标，不能认定物理首音、准确首画或音画同步改善。早期预览更晚及显示迟帧0→2的负向结果保留。逐轮信号见handoff-final.json和handoff-phases.json。\n\n## 录像与恢复\n\n审阅24个进入、交接及返回窗口，共35张联系表、2305个编码帧位置。未见明显比例拉伸、背景提前覆盖、整窗黑闪或旧页面残留；封面等待和内容切换仍可见。审阅范围及图片哈希见visual-final.json，录屏帧数不代表物理屏幕帧率。\n\n两次设备包装均终态0，device-first/terminal.json和device-second/terminal.json确认普通443恢复、用户设置相同、系统属性恢复、无端口转发。无云盘上传。首轮打包的变量覆盖校验失败保留在package.log，修复后package-final.log通过；失败产物未安装。诊断包、原始轨迹和录像保留，临时打包缓存清理记录见cleanup.json。\n\n完整导航目标继续。当前实验没有覆盖其他设备、长时间调度公平性、后台资源竞争或物理音画同步，不能替代443与357的最终验收。\n"
     }
   ],
   "current_preload_validation": {
@@ -10641,6 +10651,34 @@
       "flutterFramesBeforeTraversal": 2,
       "scope": "one identified app-deadline sample; other display delays unresolved",
       "productionChanged": false
+    },
+    "task_yield_diagnostic_443": {
+      "evidence": "E564",
+      "productionChanged": false,
+      "roundsPerEngine": {
+        "enter": 6,
+        "return": 6
+      },
+      "entry200ms": {
+        "normal": {
+          "rootLate": 17,
+          "displayLate": 0,
+          "displayDrop": 6
+        },
+        "single": {
+          "rootLate": 3,
+          "displayLate": 2,
+          "displayDrop": 1
+        }
+      },
+      "dispatchOver8ms": {
+        "normal": 14,
+        "single": 1
+      },
+      "reviewedSheets": 35,
+      "reviewedFrameOccurrences": 2305,
+      "decision": "retain ordinary443; mechanism benefit, mixed preview/display effects; diagnostic is not deliverable",
+      "scope": "Xiaomi14/speaker; no physical FPS or AV-sync measurement"
     }
   }
 }
