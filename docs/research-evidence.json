@@ -7671,6 +7671,16 @@
       "public_text_sha256": "a6d85ca27bdbc06cf0e005158fd9c3787d6f2f0e010c4b0f12e0836143eb6fc6",
       "redacted": false,
       "text": "# 驻留恢复的预览交接修复\n\n## 故障与修改\n\n恢复驻留视频时，前端先调用openSource，准备完成后才单独发送play。自动播放意图已通过waitForPlaybackOutput传入，此时native的wantedPlaying仍为false。原watchResumedOutput据此把窗口回调当作暂停预览，将pendingFirstVideoFrame和initialOutputReady同时设为true，越过了原有的连续输出等待。Dart收到首个first_video_frame后便消费唯一的交接回调，真正输出就绪时的第二次通知已经太晚。\n\n普通443的三轮日志证实这一顺序：每轮均命中RESTORE，第一次first比OUTPUT_WINDOW分别提前206、200、221毫秒，随后又收到第二次first。此处OUTPUT_WINDOW沿用E497验证的官方swap/glFinish回调，并要求恢复后的AudioTrack时间戳与媒体位置推进。\n\n生产提交b290700只改回调：保留已经到达的预览证据pendingFirstVideoFrame，让initialOutputReady服从waitForInitialOutput。自动播放继续等连续输出；真正暂停或用户取消自动播放时，沿用finishInitialOutputWait放行已到达的预览。音频算法、媒体时钟、原生库、预载容量和Flutter引擎均未改动。\n\n## 回归与候选\n\n新增retained_preview_gate_test.py直接抽取生产回调、deliverFirstVideoFrame、waitForInitialOutput和finishInitialOutputWait执行。旧回调在“暂停预览越过自动播放门控”断言处失败；修改后覆盖待播放、重复预览、输出就绪、预览前后取消、真实暂停、正在恢复、已有输出重挂、换窗口、换代际与释放后的迟到回调。已有窗口代际及暂停确认检查通过。Java整包由标准构建入口编译成功。\n\n首方案只在surface选择阶段拦截预览，忽略取消自动播放需要保留已到达画面的事实。其41c79930候选未安装，源码和构建证据保留，状态标为弃用。最终437a99e83e8894157dc8cb04fc654ced261d2328abfef85c1752bcfea6d99874为同manifest443研究包；官方14项运行资产及Flutter引擎与普通443相同，签名一致。\n\n## 小米14对照\n\nAndroid16、扬声器，UP搜索视频BV1VPBYBVEhy/CID34986329628，实际112 AVC、30280 AAC、48000Hz双声道。普通443和候选各预热一次，再各三次进入、播放、返回；续播位置逐轮推进，推荐列表内容存在差异。六轮均保持官方后端、视频身份、进度推进及退出资源检查。\n\n| 指标 | 普通443三轮 | 修正候选三轮 |\n|---|---|---|\n| first相对OUTPUT_WINDOW，毫秒 | -206、-200、-221 | +3、+4、+10 |\n| 每轮first数量 | 2、2、2 | 1、1、1 |\n| 动画开始至OUTPUT_WINDOW，毫秒 | 413.4、375.1、432.7 | 461.3、424.3、372.4 |\n| 进入200ms显示迟帧／丢帧 | 5／2 | 0／3 |\n| 返回200ms显示迟帧／丢帧 | 2／1 | 2／1 |\n\n修正后，首帧交接遵守了已有的连续输出条件。它没有证明开片更快：输出就绪均值约407.1与419.3毫秒；进入丢帧2→3也保留为负向。三轮及不同媒体位置不足以把显示指标变化归因于这一个条件。详细时间线见handoff.json、comparison-final.json与原始日志。\n\n十二个选定转场及交接窗口、17张联系表、1127个编码帧位置全部审阅，未见明显新增拉伸、背景提前覆盖、整窗黑闪或旧页残留。候选会把进入图片保留到连续播放就绪，构图切换和静态等待仍可见。录屏与回调都不替代物理首音或屏幕帧率测量。\n\n## 收尾与剩余范围\n\n两次构建、设备包装19817及全部离线分析均终态成功。普通443已恢复，device/terminal.json确认用户设置相同、系统属性恢复、无端口转发；手机回桌面，自有播放停止。临时日志开关及私有端点已清理。构建缓存清理见cleanup.json，原始录像、APK和回退保留。\n\n代码修复已提交，候选仍仅作本地验证。准备期取消的边界目前为生产方法测试范围，真机暂停返回、多层恢复及最终版本验收还需补齐；完整导航目标继续。用户当次要求上传的普通443已在execution/20261026-upload443完成核验，本研究包未上传。\n"
+    },
+    {
+      "id": "E566",
+      "source_ref": "execution/20261026-preview-boundaries443/RESULTS.md",
+      "source_sha256": "0b0ebcaa38897b9dc3cef89bc00869e231070b4cb3b8358fb801693b19136acb",
+      "source_bytes": 4701,
+      "title": "驻留预览修复的暂停与快速导航回归",
+      "public_text_sha256": "0b0ebcaa38897b9dc3cef89bc00869e231070b4cb3b8358fb801693b19136acb",
+      "redacted": false,
+      "text": "# 驻留预览修复的暂停与快速导航回归\n\n## 验证范围\n\n本轮复用生产b290700对应的437a99e83e8894157dc8cb04fc654ced261d2328abfef85c1752bcfea6d99874研究包，manifest仍为443。小米14、Android16、扬声器；普通交付443的879aa640保持为恢复版本。本轮未修改产品代码，也未重新构建或上传APK。\n\n测试围绕E565修改的首帧放行条件：自动播放要等待连续输出，真正暂停的返回页面则应显示预览、保持原断点。此前生产方法测试已覆盖准备期间取消的两种顺序，本轮增加真实页面暂停返回、多层恢复和加载中退出。\n\n## 多层导航结果\n\nprepared-fixture完成五轮A→B→C→B→A，25个主要页面状态检查通过。前三轮离开A前点击实际暂停按钮，返回后保持暂停，点击继续后位置推进；后两轮从播放中的A离开，返回后继续播放。三条视频分别为BV1QU6oB7EKj/CID35323383703、BV1yLBQBmE8q/CID34975778117、BV1ct411W78x/CID71094997。实际为1080p，后端始终OfficialPlayer，AAC30280双声道；A/B输出44100Hz，C为48000Hz，轨道策略及页面身份一致。\n\n| 轮次 | A离开时状态 | A离开前位置（秒） | A返回后位置（秒） | 返回状态 |\n|---|---|---:|---:|---|\n| 1 | 暂停 | 164.057 | 164.057 | 暂停，手动继续后推进 |\n| 2 | 暂停 | 182.577 | 182.577 | 暂停，手动继续后推进 |\n| 3 | 暂停 | 201.937 | 201.937 | 暂停，手动继续后推进 |\n| 4 | 播放 | 213.871 | 223.674 | 播放 |\n| 5 | 播放 | 227.949 | 239.290 | 播放 |\n\n表中的播放状态位置包含点击前检查及返回后读取的正常播放时间。日志累计19次驻留RESTORE；退出后活动详情页为零、进入图片已释放，全部设置与开始前相同。数据见prepared-fixture/nested-five/summary.json及原始逐状态JSON。\n\n20个转场与首帧交接窗口共26张联系表、2225个编码帧位置全部审阅。卡片缩放、逐层返回和暂停画面交接未见明显新增非等比拉伸、整窗黑闪或旧页残留。进入时的静态等待、封面与实际视频构图切换仍然存在。\n\n## 快速进入与加载中返回\n\nrapid复用既有四张首页卡片的压力路径，发出30组点击/返回输入，点击后分别等待20、60、120毫秒再提交返回，随后另开一条视频确认正常播放。等待数值属于脚本间隔，adb命令、焦点核查也有耗时，不能当作屏幕上的精确操作间隔。录像包含横向与纵向播放区域。\n\n日志记录30个窗口创建通知（含最终正常播放检查）、30个图片释放通知、19个首帧通知和10次驻留恢复；输入次数与完整打开次数分别保留。最终BV1frJB64EjC/CID42824371306使用官方内核播放至7.074秒，无回退；资源检查、设置一致性检查通过。完整录像27张联系表、2120帧全部审阅。\n\n最终进入时曾观察到从封面切为暗场，再出现逐渐放大的星系。另行通过普通443读取同CID媒体源，直接解码前4秒共120帧。录屏抽取10个对应帧，与源0～3.1秒的内容按顺序匹配，归一化像素均方误差最大0.000161，确认这段暗场及星系变化属于片源。见dark-reference/matches.json、matches.jpg。该比较判断画面内容，时间同步仍需独立测量。\n\n## 未计入通过的运行\n\n最初UI树中找不到暂停按钮，随后中央双击注入也未使播放器暂停；两次都在导航前停止。按实际截图校准按钮后，暂停位置已稳定，但选中的BGM只有11秒剩余，触发素材前置条件。三份原始失败保留，均恢复了普通443及用户设置。最终有效运行先通过正常深链为已知测试视频准备足够剩余时间，再沿实际推荐卡片导航。\n\n## 收尾与后续验收\n\n五轮设备包装67169、快速包装95178、源片段核验56602及离线分析均已终态成功。普通443安装文件完整SHA核验通过，手机回桌面；设置、日志属性恢复，端口转发、录屏、私有媒体地址及VM端点已清理。删除本轮无依赖临时截图和Python字节码2642082字节；没有新增构建缓存，根分区约103.0GiB、数据盘144.7GiB可用。证据和候选APK继续保留。\n\n本轮补齐b290700影响范围内的暂停返回、多层恢复和快速取消增量。准备过程中点击暂停尚只有生产方法测试，加载中返回与取消播放的状态迁移分别记录。最终正式候选构建、与正常357各至少十次同条件呈现对照、完整入口矩阵的当前版本审计仍需完成；其他设备和缺数据入口维持未测。E565进入丢帧2→3等负向结果保持，完整导航目标继续。\n"
     }
   ],
   "current_preload_validation": {
@@ -10714,8 +10724,23 @@
       },
       "reviewedSheets": 17,
       "reviewedFrameOccurrences": 1127,
-      "remaining": "device paused return, nested increment and final candidate acceptance",
+      "remaining": "正式候选构建、357最终呈现对照及完整矩阵当前版本审计；准备期点击暂停真机未测",
       "delivered": false
+    },
+    "retained_preview_boundaries": {
+      "evidence": "E566",
+      "candidateSHA256": "437a99e83e8894157dc8cb04fc654ced261d2328abfef85c1752bcfea6d99874",
+      "nestedRounds": 5,
+      "pausedReturns": 3,
+      "primaryStates": 25,
+      "restores": 19,
+      "rapidInputPairs": 30,
+      "rapidWindowEventsIncludingFinal": 30,
+      "nestedReviewedFrames": 2225,
+      "rapidReviewedFrames": 2120,
+      "sourceMatchedFrames": 10,
+      "delivered": false,
+      "scope": "Xiaomi14, speaker, paused/playing nested returns and rapid back; actual paused-during-prepare remains untested"
     }
   }
 }
