@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-10-26T05:09:41+08:00",
+  "as_of": "2026-10-26",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -7501,6 +7501,26 @@
       "public_text_sha256": "07620db641856ec38975b6197273a08611618be99389923ffe42722d4d3ff7d7",
       "redacted": false,
       "text": "# Java帧回调的受控构建与439候选验证\n\n## 实现与适用范围\n\n生产提交22f0f47将E544/E545已验证的引擎派发改动接入标准Android构建。启用officialAudio时，ARM64 profile的mergeProfileNativeLibs完成后校验整库SHA-256及原始指令，再将AwaitVSync切到引擎已有的Java Choreographer分支。后续剥离符号、打包、对齐和签名仍由正常构建完成。未知引擎立即报错，已修改的正确哈希可重复执行；官方开关登记为任务输入，关闭后恢复原引擎输出。\n\n操作仅针对应用合并目录中的库，通过同目录临时文件原子替换，避免修改可能被链接的共享依赖。改动没有增加播放器参数或用户设置。当前范围为Flutter3.47.7、引擎deb287481e3ce9468f3434937ced4240a70539ca的ARM64 profile；debug、release与其他架构保持原有行为，扩展前需要各自验证。代码中的shortcut注释记录了这一限制。\n\n当前项目实际使用AGP9.1.0，已检查该版本公开MERGED_NATIVE_LIBS接口仍未实现Transformable，因而采用现有合并任务的结束动作。此前E545读取的是缓存中的9.0.1 API；本轮以实际项目配置及9.1.0的javap结果补齐依据，见merged-native-artifact-api.txt。调度收益引用E544的同素材四组对照，旋转与生命周期引用E545/E546；E547的刷新率切换仍缺有效采样条件。\n\n## 构建与产物核验\n\n439通过build-apk.sh完成标准构建，构建耗时171.5秒。首次Gradle Kotlin脚本编译发现java扩展遮蔽包名，改为显式导入后成功；失败目录failed-gradle-imports保留，失败阶段未执行打包或安装。source439.json记录基点865fe53和构建时Gradle文件哈希，文件内容与提交22f0f47一致。\n\n合并阶段原库SHA-256为299527f5204587af066cb4678c8db696e033bf96cd396ff622870f4f27fc4ceb，修改后为610361803d188339e1b84bc83d14550b6ffdad209dbd233303c82bf4b6b0ffcf。最终APK内libflutter.so为33c8ccae3e2185239408b658f8c24e534d30620d5c71853808a43b1adaef4ab1，与E545已测试候选逐字节相同。重复执行、关闭officialAudio、再次开启均得到预期库内容，共享依赖原哈希一直保持。重复任务仍有重建，Gradle日志报告输出目录移除，故本轮只确认重复执行的内容正确，尚未证明任务缓存命中。\n\nAPK位于artifacts/piliplus-java-vsync439-20261026/piliplus-java-vsync439-arm64.apk，250430833字节，SHA-256为4bd9d40b690ab5e21e76cdffe47b475d0f81ed40dbec45c9049b2db56b4bf696。包名com.example.piliplus.audio.dev，versionCode439，签名沿用2efff778f9cf98516e7efb85e973db40b10fe1f03dbdc4393fdbbbe042e05c01。14项官方运行资源与普通438逐字节一致。已安装目录的libflutter.so也核对了同一最终哈希，证据为installed-native-identity.json。\n\n## 真机检查与证据范围\n\n小米14/Android16完成横向BV1WKHP63Ezp/CID43012458967与竖向BV1iwH569E5X/CID43044504650各一次无来源深链接进入、连续播放和返回。两条均实际采用OfficialPlayer、112档AV1、30280 AAC，扬声器路由2、44.1kHz双声道，未回退；位置推进及退出资源检查通过。入口状态位置分别321.073秒、170.874秒，范围是新包安装后的正常播放核验。\n\n四个进退窗口的483个编码帧通过六张联系表全部审阅，未见新增明显拉伸、重复画面或返回黑闪。竖向首次出画又以原尺寸第140、141帧确认：加载黑底后直接显示正确比例的视频。首次无来源加载黑底继续保留，其他录像时段未逐帧审阅。这里复用相同引擎的E545生命周期证据，没有重新执行全入口矩阵或物理音画同步测试。\n\n## 回退与后续验收\n\n已准备438及357代码的同签名、manifest versionCode439回退包，分别位于artifacts/piliplus-rollback438-for439-20261026和artifacts/piliplus-rollback357-for439-20261026。两包只修改各自原包的Manifest版本号，代码和资源逐条一致；沿用已验证的同版本覆盖机制，本轮未机械重复降级安装。原438和357产物均保留。\n\n439当前留装于小米14，清理覆盖包已撤下，用户登录和全部应用设置保持，手机回到桌面。构建、安装、分析与Gradle daemon均结束，无自有播放、采集、端口或私有快照。清理两个缓存目录及四个构建软链接，共3056734704字节；根分区余103.99GiB、数据盘余137.46GiB。候选与证据保留在本地，本轮没有上传夸克。\n\n439仍是候选，完整目标保持进行中。下一步使用当前最终产物完成357的代表性呈现对照与快速进退验收，再决定稳定交付；已有入口、多层导航、资源生命周期记录按其对应版本引用。缺数据入口、其他设备和刷新率切换继续明确列为未测。\n"
+    },
+    {
+      "id": "E549",
+      "source_ref": "execution/20261026-final-presentation439/RESULTS.md",
+      "source_sha256": "7db37405402dd7cd56cc99db372efc6abd109d8450586ed4761e1b776a10922c",
+      "source_bytes": 2923,
+      "title": "439与357的最终呈现对照",
+      "public_text_sha256": "7db37405402dd7cd56cc99db372efc6abd109d8450586ed4761e1b776a10922c",
+      "redacted": false,
+      "text": "# 439与357的最终呈现对照\n\n## 版本与方法\n\n小米14、Android16，439/357/357/439四组，每组一次预热及五次进入返回。两版各十次有效进入、十次返回，固定UP投稿搜索中的BV1VPBYBVEhy / CID34986329628。测量使用正常包，357仅将manifest版本升到439以便同签名覆盖，测试后恢复正常439和原始设置字节。\n\n439生产22f0f47，APK SHA256 4bd9d40b690ab5e21e76cdffe47b475d0f81ed40dbec45c9049b2db56b4bf696。所有播放均实际OfficialPlayer，112档1920×1080 AVC、AAC30280、48kHz双声道扬声器。视频身份、位置推进、轨道策略、退出页面和截图释放均通过；trace无记录的缓冲或轨迹错误。测量脚本及原始数据保存在本目录。\n\n## 耗时与呈现\n\n两版路由实际时长分别200与300ms，因此同时列出共同200ms窗口和357完整300ms数据；返回另观察800ms。绘制耗时为GPURasterizer::Draw，生成Frame、应用根事务与显示FrameTimeline分别统计。\n\n|共同200ms窗口|439|357|\n|---|---:|---:|\n|进入绘制均值/ms|4.247|6.937|\n|返回绘制均值/ms|4.448|9.089|\n|进入应用根事务迟呈|14/137|25/87|\n|返回应用根事务迟呈|3/186|9/126|\n|进入显示丢弃|5|9|\n|返回显示丢弃|0|1|\n|进入Frame最长/ms|21.041|15.830|\n\n平均绘制耗时下降，进入显示丢弃减少；Frame峰值却更高。800ms返回窗口的根事务迟呈均为17，显示迟呈为439的26次、357的1次，显示丢弃为0对1。显示统计包含合成器及视频工作，分母也不同，不能只挑有利数字或换算成物理动画帧率。该轮尚未定位延长窗口迟呈的具体归属，保留为待分析项。各组、300ms完整窗口和温度记录见comparison.json。\n\n## 视觉与覆盖范围\n\n四十个转场窗口按每窗24个均匀位置及最大三个编码间隔两侧抽查，共12张联系表、1090个帧位置，均已查看。439选定位置未见明显比例拉伸或旧详情残留，返回保留视频画面；357可见开片及返回黑底。candidate-b最后一次返回的选定窗口结束时页面仍在等待，后续资源检查确认退出完成，该窗口本身不足以评价整段返回动画。\n\n原始录像完整保留。本轮没有逐帧审完整录像，不能以抽查替代最终快速、多层回归。用户随后新增ep6613852首尾跳过异常，下一优先项为E551；E550最终快速/多层脚本已准备但未运行。\n\n## 恢复与交付\n\n设备包装86137、离线分析23475均正常结束；原始设置字节、全量应用设置、系统动画值、日志属性及端口恢复通过，正常439安装核验通过。随后手机转入E551排查，E549已结束设备占用。当前439仍为候选，完整目标持续，无云盘上传。在E551首轮恢复后，清理两份可重建包装缓存共1031474887字节；根分区余103.06GiB、数据盘余137.42GiB。安装及回退产物哈希保持。\n"
+    },
+    {
+      "id": "E551",
+      "source_ref": "execution/20261026-pgc-skip439/RESULTS.md",
+      "source_sha256": "ddb0d7e600812e67139951e8f3537b90e125cf2a450c9d56f59c23790e5ca6bd",
+      "source_bytes": 6054,
+      "title": "番剧续播时的片段跳过",
+      "public_text_sha256": "ddb0d7e600812e67139951e8f3537b90e125cf2a450c9d56f59c23790e5ca6bd",
+      "redacted": false,
+      "text": "# 番剧续播时的片段跳过\n\n## 现象与责任范围\n\n用户反馈《牧神记》第106话“道剑十四篇”（ep6613852）首尾跳过仍不正常。本轮先用正常439、小米14及OfficialPlayer核查片段数据和初始位置，随后在原目标内优先修复可复现的起播漏检。用户随后确认实际异常为“片头没有自动跳过”。本轮已修复其中可复现的非零起播漏检路径，另一台设备上的同一现象仍待用户复测。\n\n439从0秒进入该集，实际位置144.231秒、片头hasSkipped=true，说明正常片头路径可以工作。新进程从60秒进入，实际位置62.559秒、hasSkipped=false，定位已完成且无回退；同一代码从0秒再次进入，位置143.684秒、hasSkipped=true。差异发生在播放器创建前的起播位置选择。\n\n## 数据与官方参照\n\n真实认证`/ogv/player/playview`响应返回片头0–141秒、片尾0–0秒，元数据时长1327253毫秒。现有解析器正确保留片头、拒绝无长度的片尾。另查未登录的官方网页取流接口，返回片头0–141秒，没有片尾项；该响应标记试看。上述两条响应均未提供可安全执行的片尾跳转区间，不能根据固定片尾长度猜测。\n\n官方9.14.0（9140400）在相同集数可见“已为你跳过片头”，同时显示大会员专享、试看。只读UI能够证明本次官方片头触发，不能证明其完整版片尾数据或最终行为。自有应用首次检查时实际时长1327.253秒，后续冷启动检查则为180.133秒；元数据时长与可播放时长必须分别记录。\n\n官方`SkippingOpEdService`使用PGC业务模型的clipInfoList，根据位置、设置、拖动状态和片段触发标记决定跳转，目标来自片段end。JADX部分控制流损坏，已用classes14.dex的dexdump交叉核对：`a`末段确有区间contains及提示标记判断，`c`仅在当前位置小于目标end时提交seek。零值片尾无法在该路径产生有效向前跳转。没有注入官方应用，也没有把反编译结果当成本集完整运行证据。\n\n## 修复\n\n`VideoDetailController.playerInit`原来只在起播位置为空时调用`getFirstSegment()`。恢复观看进度或带时间参数进入时，非零位置直接传给播放器；如果片段到达时播放器尚不存在，`handleSBData`也无法补做跳转。后续监听只检测片段起点附近，所以落在片头中间后会漏检。\n\n生产提交83e13ad让既有片段检查接受实际起播位置，并跳过已位于该位置之前的区间。两个生产改动各一行，复用已有skipOnce、alwaysSkip及手动模式语义，普通播放监听与原生seek算法保持原样。已过区间不再被这一新增调用误记为“跳过一次”。\n\n## 验证\n\n新增15个真实playerInit回归，覆盖0、60、141、200及1250秒，三种跳过模式，以及同集播放器重新打开。测试中片尾1201–1289秒为有效区间夹具，不能冒充本集服务端实际返回。旧实现6项通过、9项失败，修复后15项全部通过；合并现有片段解析、高清恢复用例共36项通过，原生seek及进度显示28项通过，三个相关文件静态检查通过。\n\n首次测试因默认pub解析而停止；第二次把Hive写入放入widget假时钟后等待，已停止并改为普通异步测试；第三次夹具遗漏媒体地址导致失败，补齐后才得到有效产品反例。各失败日志保留，未计入产品失败数量。\n\n440经标准构建完成，耗时180.8秒；同签名、版本、14项官方运行资源核验通过，Flutter引擎哈希与439一致。四次真机冷启动均使用OfficialPlayer，未回退、未留待完成seek，采样时持续播放且无缓冲：\n\n|场景|入口位置|采样位置|片头跳过标记|\n|---|---:|---:|---|\n|牧神记106片头中途进入|60秒|144.990秒|已跳过|\n|牧神记106从头进入|0秒|144.666秒|已跳过|\n|牧神记106片头之后进入|150秒|154.007秒|未误记跳过|\n|凡人修仙传196片头中途进入|60秒|153.872秒|已跳过|\n\n这四轮的实际可播放时长均约180秒，属于当前试看片段。只证明已取得片头区间下的冷启动跳过及正常续播；完整版片尾跳转和其他设备仍未验证；片尾缺数据属于附带发现，用户本次确认的是片头异常。本轮未以截图黑色视频区域判断物理画面，也未重新验收音质或全部动画路径。\n\n440保留在`artifacts/piliplus-pgc-skip440-20261026/piliplus-pgc-skip440-arm64.apk`，SHA256 `6d672615bbe5c275e03bbf6d2176b366b65fcbe4b33a16ae74f9793aba8b4df9`。439的同manifest440覆盖回退包已准备并验证只有manifest不同，本轮无需重复降级安装。首次回退包装脚本替换版本号时误改了预期签名哈希中的数字，校验及时失败，尚未安装；纠正校验常量后原签名验证通过，原失败日志保留。\n\n手机最终留装正常440，应用设置前后一致，回到桌面并停止自有播放；端口及私有快照已清理。删除两处可重建构建/测试缓存共2484754759字节，根分区余102.45GiB、数据盘余137.05GiB。源码、输入、证据与候选/回退产物保留。无云盘上传，完整目标继续。\n\n\n## 证据\n\n- `state-initial.json`、`cold-middle.json`、`reopen-start.json`：439实际内核、片段标记、位置和时长。\n- `episode106-http.json`、`web-clip-metadata.json`：脱敏实际响应；仅保留认证存在性，无凭据或媒体地址。\n- `official-web-entry.png`、`official-version.txt`、`official-skip-dex.txt`：官方UI、版本和字节码；第一次scheme进入首页是工具路径不适用，原结果保留。\n- `cold-start-red.log`、`skip-after.log`、`seek-regression.log`、`analyze.log`：有效反例与回归。\n\n- `device-after-terminal.json`、四份`*-after.json`：440安装哈希、设置保留、四轮实际位置及收尾。\n- `candidate.json`、`restore439-for440-identity.json`、`build440-result.json`、`cleanup.json`：构建、交付和清理。\n"
     }
   ],
   "current_preload_validation": {
@@ -7554,11 +7574,11 @@
     "official_same_page_reference": "Official9.14 two195/196 switches,10 sheets/353 recorded frames: retains old picture until new episode appears, no empty black observed. Surface-versus-overlay mechanism and actual tracks unknown; visual reference only.",
     "prior_failed_candidates": "381/382 functional switches passed but loading black remained; actual HDR branch bypasses the external SDR renderer whose clear flag had been changed. Original logs and visual failures retained.",
     "official_layer_reference": "16 additional layer lists keep same SurfaceView/BLAST identities; new official screenshots show0KB/s buffering and are lifecycle evidence only. E370 earlier two valid playing switches remain bounded visual reference.",
-    "next": "使用439最终产物完成357代表性呈现对照及快速进退验收；保留已测矩阵版本和缺数据/设备限制。",
+    "next": "完成440最新产物快速30次/多层五轮，分析E549返回800ms合成迟帧负向结果；用户已确认片头异常，非零起播漏检修复待另一台手机复测。",
     "latest_navigation_validation": "384 nested five rounds:109 sheets/3539 frames fully reviewed; functional identity/resume checks pass, fifth return has ~100ms black gap at retained-frame 2000ms expiry before first video frame. Fix385 validated on three returns in E375. Rapid30:41 sheets/2778 frames reviewed; no full-black early overlay release, partial background exposure subsequently addressed by386 in E376. Portrait nested2 functional pass, third short video completed; visual review pending.",
     "cross_aspect_failure": "E379:386 six functional switches pass, first two reviewed8 sheets316 frames show old picture jump/crop. E380:387 conditional refresh experiment still fails first switch3 sheets104 frames; product change reverted; unreviewed windows remain untested.",
-    "installed_code_version": 438,
-    "installed_manifest_version_code": 438,
+    "installed_code_version": 440,
+    "installed_manifest_version_code": 440,
     "cross_aspect_reference": "E381: official9.14 fixed visible landscape viewport, three alternating switches. First two prefixes6 sheets288 frames and full-resolution screenshots confirm old pixels squeezed/stretched. Fixed1200x2536 output canvas and separate display rect are evidenced, but insufficient alone for clean handoff. No new product changes or APK.",
     "search_preview": "E382:390; 514ded4; three native READY/DETACHED playback rounds,19 sheets600 frames reviewed; vertical/horizontal priority updates; three rapid returns and subsequent playback; 7 image snapshots released. Multi-part resume and A/B return stutter remain pending.",
     "multipart_resume": "E383:9b15378; 391 three same-page P1/P2/default-reentry rounds and explicit P1/time passed. History root reentry uses P2 position96350ms and background task182 READY/DETACHED, actual AV1/AAC44.1k speaker. In-process20min history; restart/server history and nested-return stutter remain pending.",
@@ -10331,19 +10351,20 @@
     "rotation_projection_recheck": "E546: normal79d08c2a NDK,3 same-video rotation passes;4 sheets310 frames reviewed; gray frame1716 at06:43:37.333 between physical .325 and recording projection .334; x270 matches physical edge; no player edit; E545 geometry consistent without same-run logs.",
     "refresh_switch_validation": "E547: two attempted display controls left shell-reported mode1/render120.00001; prerequisite rejected before timeline; 60/120 callback change unchecked. Peak setting120 restored exactly; unset per-display sentinel normalized to null; ordinary438/settings/HOME restored.",
     "latest_candidate": {
-      "version": 439,
-      "source_commit": "22f0f47",
-      "apk": "artifacts/piliplus-java-vsync439-20261026/piliplus-java-vsync439-arm64.apk",
-      "sha256": "4bd9d40b690ab5e21e76cdffe47b475d0f81ed40dbec45c9049b2db56b4bf696",
+      "version": 440,
+      "source_commit": "83e13ad",
+      "apk": "artifacts/piliplus-pgc-skip440-20261026/piliplus-pgc-skip440-arm64.apk",
+      "sha256": "6d672615bbe5c275e03bbf6d2176b366b65fcbe4b33a16ae74f9793aba8b4df9",
       "stable": false,
-      "evidence": "E548",
+      "evidence": "E551",
       "installed": true,
-      "engine_matches_E545": true,
+      "engine_matches_E548": true,
       "rollback_code_versions": [
-        438,
-        357
+        439
       ],
-      "rollback_manifest_version": 439
-    }
+      "rollback_manifest_version": 440
+    },
+    "final_439_comparison": "E549正常439/357/357/439，每版本10进10返。200ms进入/返回Raster均值439=4.247/4.448ms，357=6.937/9.089ms；返回800ms显示迟帧26比1，显示丢弃0比1。12联系表1090选定位置已审，candidate-b/back4选窗未覆盖完整返回；未宣称全面改善或物理120fps。",
+    "pgc_initial_skip": "E551生产83e13ad：非零起播执行片段检查、忽略已过区间。36片段/画质+28定位用例通过，440实际四轮冷启动通过；片尾0–0/未返回、真机后续仅试看，完整片尾未测。"
   }
 }
