@@ -7561,6 +7561,16 @@
       "public_text_sha256": "d9ef052ab18436bdcde38c740ed1a1b7bdb5bd92a27f86e7739bb54051397f06",
       "redacted": false,
       "text": "# 返回留帧阶段与历史蓝色画面归因\n\n## 返回阶段耗时\n\nE554复用E553正常441的十次返回日志与Perfetto轨迹。每次按frameKey绑定capture、copy、captured和release，暂停日志限定为同一窗口内的唯一AudioEngine调用，并检查事件顺序。日志分辨率为1毫秒，REALTIME快照用于对齐系统轨迹；具体行号与输入哈希见phase-analysis.json。\n\n留帧总耗时平均101.4毫秒，范围38～149毫秒；其中捕获请求到PixelCopy提交平均94.7毫秒，AudioEngine暂停自身平均82.8毫秒，PixelCopy提交到完成平均6.7毫秒。等待主要发生在实际暂停完成之前。当前图片留在Android侧，由ImageView或HDR窗口呈现，Dart接收完成回执；这条返回路径没有Dart图片解码。\n\n七个显示迟帧的区间起点均晚于captured，其中六个位于最终release请求之前，一个在其后。这将暂停等待与随后合成迟帧分成了两个阶段。时间上的相邻关系仍有系统调度和录屏条件，具体合成瓶颈继续保留为未决项。\n\n## 暂停屏障的适用条件\n\n当前调用从VideoDetail页面的holdOutputDuring，经OfficialPlayer和插件、服务进入Runtime.pauseForCapture。Runtime等待官方实际PAUSED状态，随后提交PixelCopy；返回页面等待离开页面捕获完成后再恢复窗口。帧身份、load和窗口代际用于拒绝迟到结果。\n\n重新核对官方9.14外部渲染器IjkExternalRenderThread及E505/E510已验证字节码，已有同步渲染方法属于内部调用；检查范围内尚无可直接替代上述屏障的公开冻结接口。新IJKMediaPlayer的native_take_video_capture属于另一播放分支。此前E510～E512已记录提前暂停丢窗口、未协调捕获导致旧图或HDR覆盖的失败，当前保持实际PAUSED屏障。进一步降低等待需先证明替代方法能保留准确帧和正确音频交接。\n\n## 历史预览的蓝色画面\n\nE514我的历史预览BV1ZgYP6oEuX、CID42416539052，录像history.mp4第542～552帧曾出现橙色、短暂深蓝、再回橙色。此次从正常441读取相同视频实际地址，用独立FFmpeg解码135～153秒，再将原录像视频区裁切到320×180比较。结果11帧依次匹配源视频143.983313～144.066688秒，其中蓝色对应144.000～144.033313秒。\n\n比较排除弹幕区域，RGB归一化均方差为0.000167～0.000627；source-matches.jpg的11组左右图已逐组检查，人物轮廓、技能效果、HUD及颜色变化顺序相符。由此确认这次蓝色变化来自片源，关闭E514这一具体归因缺口。其他闪屏仍按各自证据判断。空间匹配结果没有用于推算物理显示延迟。\n\n源解码正常退出并写出1080帧，但首次包装断言失败：showinfo还记录了18秒边界处被输出时长排除的第1081帧。保留原错误，match-source.py明确核验这一个边界差异后完成分析。原录像抽帧的默认时间基产生重复DTS警告，11张编号PNG仍完整输出；本次只使用帧顺序和图像内容。\n\n## 当前交付与收尾\n\n生产91513e3未修改，正常441仍留装，片头漏跳修复83e13ad保持。用户确认的《牧神记》106片头异常已对应E551的非零起播漏检修复：小米14从0/60秒进入跳过141秒片头，从150秒正常续播。另一台手机仍待复测；云盘438没有这项修复。\n\n手机设置前后相同，回到HOME、自有应用停止，端口与私有媒体地址已清理。没有新构建、安装或上传。完整目标继续，下一步集中于返回动画期间的原生图层交接与合成迟帧，沿用已完成入口和最终配对证据。\n\n证据包括phase-analysis.json、blue-reference/source.json、device-terminal.json、source-matches.json和source-matches.jpg；失败日志source-reference.log、decode.log原样保留。源地址仅用于临时本地解码，报告和日志不保留授权参数。\n"
+    },
+    {
+      "id": "E555",
+      "source_ref": "execution/20261026-return-layers441/RESULTS.md",
+      "source_sha256": "e8eb3933a169f85d0aa0830861163dd756307ffeadddabeba6ac12494f4e456a",
+      "source_bytes": 2471,
+      "title": "返回迟帧的图层归属",
+      "public_text_sha256": "e8eb3933a169f85d0aa0830861163dd756307ffeadddabeba6ac12494f4e456a",
+      "redacted": false,
+      "text": "# 返回迟帧的图层归属\n\n## 核对结果\n\nE555沿E553封存的四组正常包Perfetto轨迹，将全部返回显示迟帧逐个按display_frame_token关联到surface_frame_token，并交叉检查同一SurfaceFlinger回调中的latchBuffer。原始441七个、357一个的全屏统计保持。\n\n441七处中，一处只更新StatusBar，六处同时接收PiliPlus主窗口的新buffer和视频Surface的几何事务。357唯一一处只更新StatusBar。六处应用相关迟帧的所有关联surface记录均on_time_finish=1，实际延迟发生在后续系统呈现，原始jank_type包括SurfaceFlinger CPU Deadline Missed、SurfaceFlinger Stuffing、Buffer Stuffing及Unknown Jank。应用按时完成提交与最终画面按时呈现是两个指标，六处负向结果继续保留。\n\n此前第一处迟帧只据时间邻近归入返回过程，本轮已区分其系统状态栏来源。其余六处的主窗口latchBuffer记录确实存在，不能把整体差异归给状态栏或录屏。\n\n## 原生视频窗口范围\n\n四组各五个视频Surface的DrawLayer起止区间互不重叠。它们属于依次创建的五次播放，当前轨迹没有支持多个旧视频窗口同时绘制的证据。返回时仍可见Surface几何事务；仅凭它们的存在尚不能证明有重复像素合成。\n\n本轮轨迹的surfaceflinger_layer表为空，缺少完整图层快照。DrawLayer用于界定实际客户端绘制范围，无法直接证明硬件合成中全部不可见图层已移除。当前保持Surface生命周期，避免为一个尚未成立的假设引入窗口销毁、重建及恢复风险。\n\n## 方法与后续\n\nanalyze.py逐组校验显示时刻、时长及唯一onFrameSignal回调，保存轨迹SHA256、显示token、全部关联surface、buffer锁存事件和窗口绘制范围；assert要求应用surface关联与应用buffer锁存一致，并保留原始七比一总量。第一次交互查询缺少display_frame_token字段，改从原始帧表取唯一记录后执行正式分析。\n\n本轮仅离线分析，生产91513e3、441候选及手机设置保持。帧率没有新增硬门槛，最终验收仍按可观察异常、播放连续性、实测收益与明确限制综合判断。E556补做441当前产物的30次快速进退及五轮多层返回；E550对应440，不能直接替代最终包受帧回调变更影响的测试。\n\n证据为layer-attribution.json和analyze.log。没有新增构建缓存、安装或云盘上传。\n"
     }
   ],
   "current_preload_validation": {
@@ -10481,6 +10491,15 @@
       "pixelcopy_mean_ms": 6.7,
       "late_intervals_after_capture": 7,
       "historical_blue": "E514 recording frames542–552 match same-CID source143.983313–144.066688; source-content attribution verified."
+    },
+    "return_layer_441": {
+      "evidence": "E555",
+      "candidateAppRelatedLate": 6,
+      "candidateStatusBarOnlyLate": 1,
+      "baselineStatusBarOnlyLate": 1,
+      "associatedSurfacesOnTime": true,
+      "videoDrawRangesDisjoint": true,
+      "layerSnapshotsMissing": true
     }
   }
 }
