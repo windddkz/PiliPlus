@@ -35,7 +35,7 @@ void debugPrint(String text){}
 class Focus {bool intent=true;bool wantsPlayback(Object _) => intent;bool isDucked(Object _) => false;}
 class Controller {
  PlatformPlayer? _videoPlayerController;dynamic _videoController,_sourceVolume;
- Future<void>? _fallback,_backendDisposal,_officialRecovery;
+ Future<void>? _fallback,_backendDisposal,_officialRecovery,_officialCrashRecovery;
  Future<void> _playerCommands=Future.value();
  int _sourceRevision=1,_playerCount=1,_officialRecoveryRevision=-1;
  bool visible=true,isLive=false;final audioSessionHandler=Focus();

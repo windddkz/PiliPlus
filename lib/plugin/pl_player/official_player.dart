@@ -45,6 +45,14 @@ class OfficialPlayer extends PlatformPlayer {
 
   static const _channel = MethodChannel('piliplus/official_player');
   static const _eventChannel = EventChannel('piliplus/official_player/events');
+  static Future<String?> exportCrashReports() =>
+      _channel.invokeMethod<String>('exportCrashReports');
+  static Future<void> clearCrashReports() =>
+      _channel.invokeMethod<void>('clearCrashReports');
+  static bool isProcessFailure(Object error) =>
+      error is PlatformException &&
+      (error.code == 'native_process_died' || error.code == 'binding_died');
+
   static String failureCode(Object error) => switch (error) {
     PlatformException(:final code, :final details)
         when details is String &&

@@ -144,6 +144,8 @@ public final class OfficialPlaybackCoordinator extends Service {
             retired = true; ++epoch; retained = false; source = checkpoint = null;
             if (slots[index] == this) slots[index] = null;
             if (bound) { unbindService(connection); bound = false; }
+            // Suppress command failures until Binder death confirms the whole owner stopped.
+            if (activeFailure) terminate();
             // Completion callbacks may synchronously select a replacement slot.
             IOException error = new IOException("worker_process_died");
             ready.completeExceptionally(error);
@@ -151,7 +153,6 @@ public final class OfficialPlaybackCoordinator extends Service {
                 future.completeExceptionally(error);
             pending.clear();
             gone.complete(null);
-            if (activeFailure) terminate();
         }
     }
     private Slot slot(int index) {
@@ -228,31 +229,41 @@ public final class OfficialPlaybackCoordinator extends Service {
         if ((op.equals("close") || op.equals("open")) && active != null)
             active.call("cancelResourceRefresh", new Bundle()).exceptionally(error -> null);
         if (op.equals("resourceUpdate")) {
-            reply(caller, id, token, active == null ? failed("stale_resource_request") : active.call(op, data), false);
+            reply(caller, id, token, active == null ? failed("stale_resource_request") : active.call(op, data), op);
             return true;
         }
         tail = tail.handle((ignored, error) -> null).thenCompose(ignored -> {
             if (owner == null || session != token || !owner.equals(caller.getBinder())) {
                 releaseWindow(data);
-                reply(caller, id, token, failed("stale_session"), false);
+                reply(caller, id, token, failed("stale_session"), op);
                 return CompletableFuture.completedFuture(null);
             }
             CompletableFuture<Bundle> operation;
             try { operation = dispatch(op, data); }
             catch (Exception error) { operation = failed("invalid_coordinator_command"); }
-            return reply(caller, id, token, operation, op.equals("close"));
+            return reply(caller, id, token, operation, op);
         });
         return true;
     }
+    private static boolean workerDied(Throwable error) {
+        for (int depth = 0; error != null && depth < 8; depth++, error = error.getCause())
+            if (error instanceof IOException && "worker_process_died".equals(error.getMessage())) return true;
+        return false;
+    }
     private CompletableFuture<Void> reply(Messenger caller, int id, long token,
-            CompletableFuture<Bundle> future, boolean close) {
+            CompletableFuture<Bundle> future, String op) {
         return future.handle((result, error) -> {
+            if (terminating) return null;
+            if ((op.equals("create") || op.equals("open")) && workerDied(error)) {
+                terminate();
+                return null;
+            }
             Bundle data = result == null ? new Bundle() : new Bundle(result);
             data.putBoolean("ok", error == null);
             if (error != null) data.putString("error", "coordinator_command_failed");
             data.putInt("pid", active != null ? active.pid : slots[0] == null ? 0 : slots[0].pid);
             send(caller, OfficialPlaybackService.REPLY, id, token, data);
-            if (close && error == null && token == session) {
+            if (op.equals("close") && error == null && token == session) {
                 owner.unlinkToDeath(ownerDeath, 0); owner = null; client = null; session = 0;
             }
             return null;

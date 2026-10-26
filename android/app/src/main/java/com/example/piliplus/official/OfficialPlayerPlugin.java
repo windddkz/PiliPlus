@@ -24,6 +24,7 @@ public final class OfficialPlayerPlugin
     private final Messenger receiver =
             new Messenger(new Handler(Looper.getMainLooper(), this::receive));
     private Context context;
+    private OfficialCrashReports crashReports;
     private SurfaceView hostView;
     private OfficialVideoFrames videoFrames;
     private OfficialVideoFrames.Window frameWindow;
@@ -227,6 +228,7 @@ public final class OfficialPlayerPlugin
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
         context = binding.getApplicationContext();
+        crashReports = new OfficialCrashReports(context);
         videoFrames = new OfficialVideoFrames(context, ui);
         binding.getPlatformViewRegistry().registerViewFactory("piliplus/official_surface",
                 new PlatformViewFactory(StandardMessageCodec.INSTANCE) {
@@ -360,6 +362,10 @@ public final class OfficialPlayerPlugin
     }
     @Override
     public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+        if (call.method.equals("exportCrashReports") || call.method.equals("clearCrashReports")) {
+            crashReports.exportOrClear(call.method.equals("clearCrashReports"), result);
+            return;
+        }
         if (call.method.equals("availability")) {
             String reason = unavailable();
             result.success(
@@ -738,6 +744,10 @@ public final class OfficialPlayerPlugin
                 result.error("disconnected", "Official process disconnected", null);
             return;
         }
+        Map<String, Object> diagnostic = new HashMap<>();
+        for (String key : data.keySet()) diagnostic.put(key, data.get(key));
+        diagnostic.put("session", session);
+        crashReports.event("command_" + op, diagnostic);
         int id = ++request;
         long token = session;
         Runnable timeout = () -> {
@@ -876,6 +886,7 @@ public final class OfficialPlayerPlugin
         }
     }
     private void emit(Map<String, Object> data) {
+        crashReports.event("event", data);
         if (sink != null)
             sink.success(data);
     }
@@ -930,6 +941,7 @@ public final class OfficialPlayerPlugin
         }
         long token = session;
         String diagnostic = exitDiagnostic();
+        if (token != 0) crashReports.record(nativePid, sessionStarted, token, frameLoad, reason + "/" + diagnostic);
         videoFrames.release(frameKey);
         cancelWaitingOpen(reason, diagnostic);
         if (creating != null) {

@@ -47,7 +47,10 @@ public class Check {
   check(c.slots[0]!=null&&c.slots[0]!=dead,"Old callback removed replacement worker");
   check(c.stopped==0&&c.unbound==1&&dead.epoch==1&&!dead.retained&&dead.checkpoint==null,"Retirement cleanup changed");
   dead.died();check(c.unbound==1&&dead.epoch==1,"Death notification was not idempotent");
-  Slot playing=c.new Slot();c.slots[0]=playing;c.active=playing;playing.died();
+  Slot playing=c.new Slot();c.slots[0]=playing;c.active=playing;
+  CompletableFuture<Bundle> activeRequest=new CompletableFuture<>();playing.pending.put(1,activeRequest);
+  CompletableFuture<Boolean> stoppedFirst=activeRequest.handle((r,e)->c.stopped==1);
+  playing.died();check(stoppedFirst.join(),"Active error replied before termination began");
   check(c.stopped==1&&c.slots[0]==null,"Unexpected active death did not stop the owner");
   Check fresh=new Check();Slot held=fresh.new Slot();Bundle request=new Bundle();
   for(String name:new String[]{"cacheScope","preloadScope","source","audio"}){held.source.put(name,name);request.put(name,name);}

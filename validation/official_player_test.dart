@@ -48,6 +48,39 @@ void main() {
       ..setMockMethodCallHandler(commands, null)
       ..setMockMethodCallHandler(events, null);
   });
+  test('crash diagnostics do not require an active player', () async {
+    expect(await OfficialPlayer.exportCrashReports(), isNull);
+    await OfficialPlayer.clearCrashReports();
+    expect(calls.map((call) => call.method), [
+      'exportCrashReports',
+      'clearCrashReports',
+    ]);
+    expect(calls.every((call) => call.arguments == null), isTrue);
+  });
+  test('only confirmed process death permits a crash retry', () {
+    for (final code in ['native_process_died', 'binding_died']) {
+      expect(
+        OfficialPlayer.isProcessFailure(PlatformException(code: code)),
+        isTrue,
+      );
+    }
+    for (final code in [
+      'stop_unconfirmed',
+      'prepare_timeout',
+      'resource_unavailable',
+      'native_command_failed',
+    ]) {
+      expect(
+        OfficialPlayer.isProcessFailure(PlatformException(code: code)),
+        isFalse,
+      );
+    }
+    expect(
+      OfficialPlayer.isProcessFailure(StateError('native_process_died')),
+      isFalse,
+    );
+  });
+
   Future<OfficialPlayer> create() => OfficialPlayer.create(
     (reason) => throw StateError('Unexpected fallback: $reason'),
   );

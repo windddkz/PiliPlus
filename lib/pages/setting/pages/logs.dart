@@ -1,6 +1,8 @@
 import 'dart:async' show Timer;
 import 'dart:convert' show jsonDecode;
+import 'dart:io' show Platform;
 
+import 'package:PiliPlus/plugin/pl_player/official_player.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
@@ -16,6 +18,7 @@ import 'package:catcher_2/catcher_2.dart';
 import 'package:catcher_2/utils/log_printer.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 const _snackBarDisplayDuration = Duration(seconds: 1);
 
@@ -103,6 +106,38 @@ class _LogsPageState extends State<LogsPage> {
     }
   }
 
+  bool _exporting = false;
+
+  Future<void> officialDiagnostics({bool clear = false}) async {
+    if (_exporting) return;
+    _exporting = true;
+    String? message;
+    try {
+      if (clear) {
+        await OfficialPlayer.clearCrashReports();
+        message = '已清空官方播放器崩溃记录';
+      } else {
+        final path = await OfficialPlayer.exportCrashReports();
+        if (path == null) {
+          message = '暂无官方播放器崩溃记录';
+        } else if (mounted) {
+          await SharePlus.instance.share(
+            ShareParams(files: [XFile(path)], subject: '官方播放器崩溃诊断'),
+          );
+        }
+      }
+    } catch (_) {
+      message = '处理崩溃记录失败，请稍后重试';
+    } finally {
+      _exporting = false;
+    }
+    if (mounted && message != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final padding = MediaQuery.viewPaddingOf(context);
@@ -112,6 +147,16 @@ class _LogsPageState extends State<LogsPage> {
         actions: [
           PopupMenuButton(
             itemBuilder: (_) => [
+              if (Platform.isAndroid) ...[
+                PopupMenuItem(
+                  onTap: officialDiagnostics,
+                  child: const Text('导出官方播放器崩溃记录'),
+                ),
+                PopupMenuItem(
+                  onTap: () => officialDiagnostics(clear: true),
+                  child: const Text('清空官方播放器崩溃记录'),
+                ),
+              ],
               if (kDebugMode)
                 PopupMenuItem(
                   onTap: () => Timer.periodic(

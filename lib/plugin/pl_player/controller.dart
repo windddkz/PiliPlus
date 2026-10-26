@@ -93,6 +93,7 @@ class PlPlayerController
   Future<void> playForAudioFocus() async {
     final revision = _sourceRevision;
     await _fallback;
+    await _officialCrashRecovery;
     await restoreOfficialPlayer(retryResource: true);
     if (!_currentSource(revision) ||
         !audioFocusAvailable ||
@@ -133,6 +134,8 @@ class PlPlayerController
   Future<void>? _backendDisposal;
   Future<void>? _officialRecovery;
   int _officialRecoveryRevision = -1;
+  int _officialCrashRecoveryRevision = -1;
+  Future<void>? _officialCrashRecovery;
   int _sourceRevision = 0;
 
   Future<T> _enqueuePlayer<T>(Future<T> Function() action) {
@@ -1056,6 +1059,7 @@ class PlPlayerController
   }
 
   Future<PlatformPlayer> _initPlayer() async {
+    final revision = _sourceRevision;
     assert(_videoPlayerController == null);
     await _pendingOfficialDisposal;
     await _backendDisposal;
@@ -1088,6 +1092,11 @@ class PlPlayerController
           return player;
         } catch (error) {
           if (candidate != null) await _disposeBackend(candidate);
+          if (!_currentSource(revision)) rethrow;
+          if (OfficialPlayer.isProcessFailure(error) &&
+              _claimOfficialCrashRetry(revision)) {
+            return _initPlayer();
+          }
           _officialFallbackReason =
               '官方运行时不可用：${OfficialPlayer.failureCode(error)}';
           _forceMpv = true;
@@ -1224,7 +1233,22 @@ class PlPlayerController
           return;
         }
         if (OfficialPlayer.isResourceFailure(error)) rethrow;
-        await _switchToMpv('官方开片失败：${OfficialPlayer.failureCode(error)}');
+        if ((player.processDead || OfficialPlayer.isProcessFailure(error)) &&
+            _claimOfficialCrashRetry(revision)) {
+          await _reopenAfterCrash(
+            player,
+            revision,
+            seekTo,
+            onFirstVideoFrame: onFirstVideoFrame,
+            frameKey: frameKey,
+            windowKey: windowKey,
+          );
+        } else {
+          await _switchToMpv(
+            '官方开片失败：${OfficialPlayer.failureCode(error)}',
+            resumePosition: seekTo,
+          );
+        }
       }
       return;
     }
@@ -1267,6 +1291,103 @@ class PlPlayerController
     );
   }
 
+  bool _claimOfficialCrashRetry(int revision) {
+    if (!_currentSource(revision) ||
+        _officialCrashRecoveryRevision == revision) {
+      return false;
+    }
+    _officialCrashRecoveryRevision = revision;
+    return true;
+  }
+
+  // Called inside the player queue; recursive open shares the same retry budget.
+  Future<void> _reopenAfterCrash(
+    OfficialPlayer previous,
+    int revision,
+    Duration? position, {
+    bool resumePlayback = false,
+    VoidCallback? onFirstVideoFrame,
+    String? frameKey,
+    String? windowKey,
+  }) async {
+    final speed = previous.state.rate;
+    final volume = previous.state.volume;
+    final playing = previous.state.playing;
+    _removeListeners();
+    await _disposeBackend(previous);
+    if (!identical(previous, _videoPlayerController)) return;
+    _videoPlayerController = null;
+    _videoController = null;
+    if (!_currentSource(revision)) return;
+    await _createVideoController(
+      dataSource,
+      isLive ? null : position,
+      _sourceVolume,
+      onFirstVideoFrame: onFirstVideoFrame,
+      frameKey: frameKey ?? previous.frameKey,
+      windowKey: windowKey ?? previous.windowKey,
+    );
+    if (!_currentSource(revision)) return;
+    var next = _videoPlayerController!;
+    try {
+      await next.setRate(speed);
+      if (!_currentSource(revision)) return;
+      await next.setVolume(volume);
+      await setAudioDucked(audioSessionHandler?.isDucked(this) ?? false);
+      if (!_currentSource(revision)) return;
+      if (resumePlayback &&
+          (audioSessionHandler?.wantsPlayback(this) ?? playing)) {
+        await next.play();
+      }
+      if (next is OfficialPlayer && next.processDead) {
+        throw PlatformException(code: 'native_process_died');
+      }
+    } catch (error) {
+      if (!_currentSource(revision) ||
+          !identical(next, _videoPlayerController)) {
+        return;
+      }
+      if (next is! OfficialPlayer ||
+          (!next.processDead && !OfficialPlayer.isProcessFailure(error))) {
+        rethrow;
+      }
+      next = await _switchToMpv('官方内核再次退出', resumePosition: position);
+      if (!_currentSource(revision)) return;
+      await next.setRate(speed);
+      await next.setVolume(volume);
+      await setAudioDucked(audioSessionHandler?.isDucked(this) ?? false);
+      if (resumePlayback &&
+          (audioSessionHandler?.wantsPlayback(this) ?? playing)) {
+        await next.play();
+      }
+    }
+    if (_currentSource(revision) && resumePlayback) {
+      dataStatus.value = DataStatus.loaded;
+    }
+  }
+
+  Future<void> _recoverOfficialCrash(OfficialPlayer expected) {
+    if (_officialCrashRecovery != null) return _officialCrashRecovery!;
+    final revision = _sourceRevision;
+    return _officialCrashRecovery = _enqueuePlayer<void>(() async {
+      if (!_currentSource(revision) ||
+          !identical(expected, _videoPlayerController)) {
+        return;
+      }
+      if (!_claimOfficialCrashRetry(revision)) {
+        await _switchToMpv('官方内核再次退出');
+        return;
+      }
+      dataStatus.value = DataStatus.loading;
+      await _reopenAfterCrash(
+        expected,
+        revision,
+        expected.state.position,
+        resumePlayback: true,
+      );
+    }).whenComplete(() => _officialCrashRecovery = null);
+  }
+
   Future<PlatformPlayer> _fallbackToMpv(
     String reason, {
     OfficialPlayer? expected,
@@ -1275,8 +1396,11 @@ class PlPlayerController
         (expected != null && !identical(expected, _videoPlayerController))) {
       return Future.error(StateError('Obsolete player fallback'));
     }
+    final revision = _sourceRevision;
     return _fallback ??= _enqueuePlayer(() async {
-      if (_playerCount == 0) throw StateError('Player closed before fallback');
+      if (!_currentSource(revision)) {
+        throw StateError('Obsolete player fallback');
+      }
       if (expected != null && !identical(expected, _videoPlayerController)) {
         final current = _videoPlayerController;
         if (current is NativePlayer) return current;
@@ -1362,33 +1486,45 @@ class PlPlayerController
             .whenComplete(() => _officialRecovery = null);
   }
 
-  Future<PlatformPlayer> _switchToMpv(String reason) async {
+  Future<PlatformPlayer> _switchToMpv(
+    String reason, {
+    Duration? resumePosition,
+  }) async {
+    final revision = _sourceRevision;
     final previous = _videoPlayerController;
     if (previous is! OfficialPlayer) {
       if (previous != null) return previous;
       throw StateError('No active player to restore');
     }
-    final position = previous.state.position;
+    final position = resumePosition ?? previous.state.position;
     final speed = previous.state.rate;
     final volume = previous.state.volume;
     final playing = previous.state.playing;
-    _forceMpv = true;
-    _officialFallbackReason = reason;
     _removeListeners();
     // Never create mpv until native release or process death has been confirmed.
     await _disposeBackend(previous);
-    if (_playerCount == 0) throw StateError('Player closed during fallback');
+    if (!_currentSource(revision)) {
+      if (identical(previous, _videoPlayerController)) {
+        _videoPlayerController = null;
+        _videoController = null;
+      }
+      throw StateError('Obsolete player fallback');
+    }
     _videoPlayerController = null;
     _videoController = null;
+    _forceMpv = true;
+    _officialFallbackReason = reason;
     await _createVideoController(
       dataSource,
       isLive ? null : position,
       _sourceVolume,
     );
+    if (!_currentSource(revision)) throw StateError('Obsolete player fallback');
     final next = _videoPlayerController!;
     await next.setRate(speed);
     await next.setVolume(volume);
     await setAudioDucked(audioSessionHandler?.isDucked(this) ?? false);
+    if (!_currentSource(revision)) throw StateError('Obsolete player fallback');
     if (playing && (audioSessionHandler?.wantsPlayback(this) ?? true)) {
       await next.play();
     }
@@ -1616,11 +1752,16 @@ class PlPlayerController
             SmartDialog.showToast('播放地址失效，重新取流失败，请重试');
             return;
           }
+          final revision = _sourceRevision;
           unawaited(() async {
             try {
-              await _fallbackToMpv('官方播放进程异常', expected: player);
+              if (player.processDead) {
+                await _recoverOfficialCrash(player);
+              } else {
+                await _fallbackToMpv('官方播放进程异常', expected: player);
+              }
             } catch (_) {
-              if (_playerCount == 0) return;
+              if (!_currentSource(revision)) return;
               dataStatus.value = DataStatus.error;
               SmartDialog.showToast('未能安全切换播放器，请退出播放页后重试');
             }
