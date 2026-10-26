@@ -2277,6 +2277,16 @@
       ],
       "validation": "E562: 73 tests, three bounded-position deep links and five nested rounds",
       "stableDelivery": false
+    },
+    {
+      "commit": "b290700de18d0769156818b2bf3bef8a0a3c1319",
+      "title": "fix(player): keep retained previews behind playback output readiness",
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "validation/retained_preview_gate_test.py"
+      ],
+      "validation": "E565: production callback red/green tests, window and pause tests, normal/candidate three real enter-return checks, 1127 selected frames reviewed",
+      "stableDelivery": false
     }
   ]
 }
