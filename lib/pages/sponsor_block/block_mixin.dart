@@ -482,7 +482,7 @@ mixin BlockMixin on GetxController {
   Duration? getFirstSegment([int pos = 0]) {
     for (var i in _segmentList..sort()) {
       final (start, end) = i.segment;
-      if (start == end) {
+      if (start == end || end <= pos) {
         continue;
       } else if (start - pos < 100) {
         if (switch (i.skipType) {

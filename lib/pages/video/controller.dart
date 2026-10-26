@@ -1057,7 +1057,7 @@ class VideoDetailController extends GetxController
     actualVideoQa.value = null;
     Duration? seek = defaultST ?? playedTime;
     if (seek == .zero) seek = null;
-    seek ??= getFirstSegment();
+    seek = getFirstSegment(seek?.inMilliseconds ?? 0) ?? seek;
     final fileRevision = ++_filePlaybackRevision;
     final sourceCid = cid.value;
     await plPlayerController.setDataSource(

@@ -5,6 +5,9 @@ import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
+import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
+import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
+import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/models/common/video/audio_quality.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
@@ -29,7 +32,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart' show PlayerState;
+import 'package:media_kit/media_kit.dart' show PlayerState, PlatformPlayer;
 
 Map<String, Object?> response(List<int> qualities) => {
   'quality': qualities.first,
@@ -113,6 +116,7 @@ class _QualityController implements PlPlayerController {
   final dataStatus = DataStatus.loaded.obs;
   @override
   bool cacheAutomaticVideo = false;
+  Duration? initialSeek;
   @override
   int? cacheVideoQa;
   @override
@@ -125,6 +129,7 @@ class _QualityController implements PlPlayerController {
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #setDataSource) {
       dataSource = invocation.positionalArguments.single as DataSource;
+      initialSeek = invocation.namedArguments[#seekTo] as Duration?;
       return Future<void>.value();
     }
     return super.noSuchMethod(invocation);
@@ -158,6 +163,17 @@ class _QualityDetail extends VideoDetailController {
 
   @override
   void onClose() {}
+}
+
+class _PgcSkipConfig with BlockConfigMixin {}
+
+class _ColdPgcDetail extends _QualityDetail {
+  @override
+  final blockConfig = _PgcSkipConfig();
+  @override
+  PlatformPlayer? get player => null;
+  @override
+  bool get preInitPlayer => false;
 }
 
 void main() {
@@ -219,6 +235,83 @@ void main() {
       'data': response([120, 80]),
     };
   });
+
+  for (final mode in [
+    SkipType.skipOnce,
+    SkipType.alwaysSkip,
+    SkipType.skipManually,
+  ]) {
+    for (final seconds in [0, 60, 141, 200, 1250]) {
+      test('PGC cold start $seconds seconds with ${mode.name}', () async {
+        await GStorage.setting.put(SettingBoxKey.pgcSkipType, mode.index);
+        await GStorage.setting.put(SettingBoxKey.blockToast, false);
+        addTearDown(() async {
+          await GStorage.setting.delete(SettingBoxKey.pgcSkipType);
+          await GStorage.setting.delete(SettingBoxKey.blockToast);
+        });
+        final c = _ColdPgcDetail()
+          ..args = {}
+          ..aid = 1
+          ..heroTag = 'pgc-cold-start'
+          ..isVertical = false.obs
+          ..bvid = 'BV-pgc-skip'
+          ..cid = 1.obs
+          ..isFileSource = false
+          ..videoType = VideoType.pgc
+          ..autoPlay = false
+          ..data = PlayUrlModel.fromJson({
+            ...response([80]),
+            'timelength': 1327253,
+          })
+          ..currentDecodeFormats = VideoDecodeFormatType.HEVC
+          ..preferCodecs = [VideoDecodeFormatType.HEVC]
+          ..defaultST = Duration(seconds: seconds);
+        c.currentVideoQa.value = VideoQuality.fromCode(80);
+        c.firstVideo = c.findVideoByQa(80);
+        c.videoUrl = c.firstVideo.baseUrl;
+        c.vttSubtitlesIndex.value = 0;
+        // The initial player does not exist when playview supplies its clips.
+        await c.handleSBData([
+          SegmentItemModel.fromPgcJson({
+            'clip_type': 1,
+            'start': 0,
+            'end': 141,
+          }, 1327253)!,
+          SegmentItemModel.fromPgcJson({
+            'clip_type': 2,
+            'start': 1201,
+            'end': 1289,
+          }, 1327253)!,
+        ]);
+        await c.playerInit(autoplay: false);
+        final automatic = mode != SkipType.skipManually;
+        final expected = automatic && seconds < 141
+            ? 141
+            : automatic && seconds >= 1201 && seconds < 1289
+            ? 1289
+            : seconds;
+        expect(
+          c.plPlayerController.initialSeek ?? Duration.zero,
+          Duration(seconds: expected),
+        );
+        // Reopening a source must retain the once-only choice for this episode.
+        c.defaultST = const Duration(seconds: 60);
+        await c.playerInit(autoplay: false);
+        expect(
+          c.plPlayerController.initialSeek,
+          Duration(
+            seconds:
+                mode == SkipType.alwaysSkip ||
+                    (mode == SkipType.skipOnce && seconds >= 141)
+                ? 141
+                : 60,
+          ),
+        );
+        c.resetBlock();
+        c.onDelete();
+      });
+    }
+  }
 
   for (final phase in [
     'paused',
