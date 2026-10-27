@@ -8,7 +8,7 @@ public final class OfficialPreloadCacheTest {
             implements OfficialPreloadCache.Backend<String>, OfficialPreloadCache.Scheduler {
         final List<String> calls = new ArrayList<>();
         final List<Runnable> timers = new ArrayList<>();
-        long request, task, now;
+        long request, task, now, detachRequest;
         int failures;
         public void add(long r, long t, String i) {
             request = r;
@@ -16,6 +16,7 @@ public final class OfficialPreloadCacheTest {
             calls.add("add:" + i);
         }
         public void detach(long r, long t, String i) {
+            detachRequest = r;
             request = r;
             task = t;
             calls.add("detach:" + i);
@@ -558,8 +559,8 @@ public final class OfficialPreloadCacheTest {
             task = f.task;
             List<String> consumed = new ArrayList<>();
             check(c.take("a-30s", consumed::add));
-            long detach = f.request;
-            check(c.discardMatching("media-a" ::equals) && f.request == detach);
+            long detach = f.detachRequest;
+            check(c.discardMatching("media-a" ::equals) && f.detachRequest == detach);
             c.event(detach, task, "DETACHED", 0);
             check(consumed.equals(List.of("media-a")));
             check(!c.discardMatching("media-a" ::equals));

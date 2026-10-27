@@ -253,19 +253,28 @@ final class OfficialPreloadCache<T> {
     }
 
     private void detach(Entry entry) {
-        // Another task's blocking read shares the native dispatcher with this handoff.
-        for (Entry other : entries.values()) {
-            if (other != entry && other.state == State.ADDING && other.consumer == null) {
-                remove(other);
-                if (broken)
-                    return;
+        // Unblock native IO first, but queue the selected handoff ahead of unrelated destruction.
+        try {
+            for (Entry other : entries.values()) {
+                if (other != entry && other.state == State.ADDING && other.consumer == null)
+                    backend.interrupt(other.item);
             }
+        } catch (Exception error) {
+            fail(error);
+            return;
         }
         // READY metadata still belongs to the preloader until its exact DETACHED acknowledgement.
         entry.state = State.DETACHING;
         entry.movement = ++serial;
         try {
             backend.detach(entry.movement, entry.task, entry.item);
+            for (Entry other : entries.values()) {
+                if (other != entry && other.state == State.ADDING && other.consumer == null) {
+                    remove(other);
+                    if (broken)
+                        return;
+                }
+            }
         } catch (Exception error) {
             fail(error);
         }
@@ -331,7 +340,7 @@ final class OfficialPreloadCache<T> {
         }
         if (moved) {
             entries.remove(task);
-            if (type.equals("DETACHED"))
+            if (type.equals("DETACHED") && !broken)
                 entry.consumer.accept(entry.item);
             else
                 try {

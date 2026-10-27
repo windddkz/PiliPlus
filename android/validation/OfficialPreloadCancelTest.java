@@ -29,24 +29,29 @@ public final class OfficialPreloadCancelTest {
         final Map<Item, long[]> detaches = new IdentityHashMap<>();
         long now, serial;
         int failures;
-        boolean throwInterrupt;
+        final List<String> calls = new ArrayList<>();
+        boolean throwInterrupt, throwRemove;
         final OfficialPreloadCache<Item> cache = new OfficialPreloadCache<>(this, this, () -> now);
         public void add(long r, long t, Item item) {
             additions.put(item, new long[] {r, t});
         }
         public void detach(long r, long t, Item item) {
+            calls.add("detach");
             detaches.put(item, new long[] {r, t});
         }
         public void interrupt(Item item) throws Exception {
             if (item.released)
                 throw new AssertionError("Interrupt after release");
+            calls.add("interrupt");
             item.interrupts++;
             if (throwInterrupt)
                 throw new Exception("IO interrupt failed");
             if (item.opened)
                 item.interrupted = true;
         }
-        public void remove(long r, long t, Item item) {
+        public void remove(long r, long t, Item item) throws Exception {
+            if (throwRemove) throw new Exception("Removal failed");
+            calls.add("remove");
             if (removals.put(item, new long[] {r, t}) != null)
                 throw new AssertionError("Duplicate removal");
         }
@@ -85,7 +90,7 @@ public final class OfficialPreloadCancelTest {
         w.cache.add("cancelled", cancelled);
         check(w.cache.take("selected", item -> {}));
         w.cache.discardExcept("selected");
-        check(cancelled.interrupts == 1 && !cancelled.interrupted && !cancelled.released);
+        check(cancelled.interrupts == 2 && !cancelled.interrupted && !cancelled.released);
         w.advance(7);
         cancelled.opened = true;
         w.advance(40);
@@ -127,6 +132,7 @@ public final class OfficialPreloadCancelTest {
         reading.opened = true;
         List<Item> consumed = new ArrayList<>();
         check(handoff.cache.take("target", consumed::add));
+        check(handoff.calls.equals(List.of("interrupt", "detach", "interrupt", "remove")));
         check(reading.interrupted && !reading.released && handoff.cache.size() == 3);
         check(target.interrupts == 0 && retained.interrupts == 0
                 && handoff.cache.ready("retained"));
@@ -149,6 +155,19 @@ public final class OfficialPreloadCancelTest {
         failedHandoff.cache.take("target", item -> { throw new AssertionError(); });
         check(failedHandoff.cache.isBroken() && failedHandoff.failures == 1
                 && failedHandoff.detaches.isEmpty() && !selectedAfterFailure.released);
+        World failedRemoval = new World();
+        Item selectedOnFailure = new Item(), cleanup = new Item();
+        failedRemoval.cache.add("target", selectedOnFailure);
+        failedRemoval.cache.add("cleanup", cleanup);
+        failedRemoval.throwRemove = true;
+        failedRemoval.cache.take("target", item -> { throw new AssertionError("Revived failed handoff"); });
+        check(failedRemoval.cache.isBroken() && !selectedOnFailure.released && !cleanup.released);
+        long[] selectedOnFailureDetach = failedRemoval.detaches.get(selectedOnFailure);
+        failedRemoval.cache.event(selectedOnFailureDetach[0] + 1, selectedOnFailureDetach[1], "DETACHED", 0);
+        check(!selectedOnFailure.released);
+        failedRemoval.cache.event(selectedOnFailureDetach[0], selectedOnFailureDetach[1], "DETACHED", 0);
+        failedRemoval.cache.event(selectedOnFailureDetach[0], selectedOnFailureDetach[1], "DETACHED", 0);
+        check(selectedOnFailure.released && !cleanup.released && failedRemoval.cache.size() == 1);
         System.out.println(
                 "PASS late-open cancellation, selected/READY isolation, exact ACK, handoff priority, failure and timeout stop");
     }
