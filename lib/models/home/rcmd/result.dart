@@ -25,7 +25,8 @@ class RcmdVideoItemAppModel extends BaseRcmdVideoItemModel {
     duration = json['player_args']?['duration'] ?? 0;
     //duration = json['cover_right_text'];
     title = json['title'];
-    goto = json['card_goto'];
+    // Inline UGC cards use the same detail route and preload pool as other videos.
+    goto = json['card_goto'] == 'inline_av_v2' ? 'av' : json['card_goto'];
     owner = RcmdOwner.fromJson(json, goto);
     rcmdReason = json['rcmd_reason'];
     if (rcmdReason == '竖屏') rcmdReason = null;

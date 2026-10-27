@@ -109,6 +109,28 @@ void main() {
   });
 
   test(
+    'inline feed videos share normal playback and preload eligibility',
+    () async {
+      final controller = RcmdController();
+      adapter.respond = (_) async => feed([
+        {...card(11, 910), 'card_goto': 'inline_av_v2'},
+        card(12, 909),
+        {...card(13, 908), 'card_goto': 'inline_av_v2', 'ad_info': {}},
+        {...card(14, 907, canPlay: 0), 'card_goto': 'inline_av_v2'},
+        card(15, 906, ad: true),
+        {...card(16, 905), 'card_goto': 'bangumi'},
+      ]);
+      await controller.queryData();
+      final items = controller.loadingState.value.dataOrNull!;
+      expect(items.map((item) => item.aid), [11, 12, 16]);
+      expect(items.map((item) => item.goto), ['av', 'av', 'bangumi']);
+      expect(items.first.cid, 11);
+      expect(items.first.bvid, IdUtils.av2bv(11));
+      controller.onClose();
+    },
+  );
+
+  test(
     'server cursors survive ads, filtering, dedup and all-filtered pages',
     () async {
       final controller = RcmdController()..enableSaveLastData = true;
