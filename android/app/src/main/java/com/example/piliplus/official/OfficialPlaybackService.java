@@ -236,6 +236,24 @@ public class OfficialPlaybackService extends Service {
                 case "volume":
                     runtime.volume(data.getFloat("volume", Float.NaN));
                     break;
+                case "resetMedia": {
+                    final long resetSession = session;
+                    final int request = message.arg1;
+                    runtime.resetMedia().whenComplete((ignored, error) -> {
+                        if (session != resetSession || owner == null) return;
+                        Bundle reply = new Bundle();
+                        try {
+                            runtime.outputWindow(new Bundle());
+                            setSurface(null);
+                            reply.putBoolean("ok", error == null);
+                        } catch (Exception cleanup) {
+                            reply.putBoolean("ok", false);
+                        }
+                        if (!reply.getBoolean("ok")) reply.putString("error", "player_reset_failed");
+                        send(REPLY, request, reply);
+                    });
+                    return;
+                }
                 case "releaseMedia":
                 case "close":
                     runtime.close();

@@ -33,6 +33,8 @@ final class OfficialRuntime {
     private final File runtimeFiles;
     private DexClassLoader loader;
     private Object player, item, externalRenderer, externalOutput;
+    private Object idlePlayer;
+    private CompletableFuture<Void> resettingPlayer;
     private Object preloader, foregroundPreloader, awaitingPreloader;
     private OfficialPreloadCache<NativeMedia> preloads, foregroundPreloads;
     private NativeMedia awaitingOutput;
@@ -750,6 +752,12 @@ final class OfficialRuntime {
                     throw new UnsupportedOperationException(method.getName());
             }
             worker.post(() -> run(token, () -> {
+                if (resettingPlayer != null) {
+                    if (event.equals("state") && (Integer) invoke(args[2], "unbox-impl") == 6)
+                        finishPlayerReset(true);
+                    else if (event.equals("error")) finishPlayerReset(false);
+                    return;
+                }
                 switch (event) {
                     case "state":
                         observePlayerState((Integer) invoke(args[2], "unbox-impl"));
@@ -1729,6 +1737,54 @@ final class OfficialRuntime {
                 || (foregroundPreloads != null && foregroundPreloads.isBroken()))
             throw new IOException("Preload stop unconfirmed");
     }
+    CompletableFuture<Void> resetMedia() throws Exception {
+        if (player == null) {
+            close();
+            return CompletableFuture.completedFuture(null);
+        }
+        if (resettingPlayer != null) return resettingPlayer;
+        cancelResourceRefresh();
+        cancelInitialOutput();
+        finishCapturePause(false);
+        long token = ++generation;
+        bindPlayerCallbacks(token);
+        prepared = wantedPlaying = false;
+        if (route != null) { route.stop(); route = null; }
+        CompletableFuture<Void> result = resettingPlayer = new CompletableFuture<>();
+        try {
+            invoke(player, "pause");
+            invoke(player, "stop");
+        } catch (Exception | LinkageError failure) {
+            finishPlayerReset(false);
+        }
+        worker.postDelayed(() -> {
+            if (resettingPlayer == result) finishPlayerReset(false);
+        }, 1500);
+        return result;
+    }
+    private void finishPlayerReset(boolean stopped) {
+        CompletableFuture<Void> reply = resettingPlayer;
+        if (reply == null) return;
+        resettingPlayer = null;
+        Object retained = stopped ? player : null;
+        if (stopped) player = null;
+        try {
+            close();
+            if (retained != null) {
+                invoke(retained, "setSurface", (Object) null);
+                invoke(retained, "setPreserveLastFrame", false);
+                idlePlayer = retained;
+            }
+            preloadTrace("PLAYER_RESET retained=" + stopped);
+            reply.complete(null);
+        } catch (Exception | LinkageError error) {
+            if (retained != null) {
+                try { invoke(retained, "release"); }
+                catch (Exception | LinkageError cleanup) { error.addSuppressed(cleanup); }
+            }
+            reply.completeExceptionally(error);
+        }
+    }
     boolean park(long requestedLoad) throws Exception {
         if (parked) return requestedLoad == load;
         if (requestedLoad != load || player == null || !prepared || externalRenderer == null
@@ -1927,6 +1983,8 @@ final class OfficialRuntime {
             throw new IllegalArgumentException("Invalid playback controls");
         String cacheKey = preloadKey(request);
         PreloadProbe pendingProbe = takePreloadProbe(cacheKey);
+        Object reusable = idlePlayer;
+        idlePlayer = null;
         try {
             release(request.getBoolean("preserveOutput"));
             load = request.getLong("load", 1);
@@ -1975,7 +2033,9 @@ final class OfficialRuntime {
                 bridge("startDspRoute", appliedEndpoint, virtualizer, hardwareDolby);
                 dspActive = true;
                 stage("player_create");
-                player = construct("com.bilibili.ijk.player.IJKMediaPlayer");
+                player = reusable != null ? reusable : construct("com.bilibili.ijk.player.IJKMediaPlayer");
+                if (reusable != null) preloadTrace("PLAYER_REUSE load=" + load);
+                reusable = null;
                 bindPlayerCallbacks(token);
                 boolean audioOnly = request.getBoolean("audioOnly", false);
                 invoke(player, "setAudioOnly", audioOnly);
@@ -2029,6 +2089,7 @@ final class OfficialRuntime {
                 pendingProbe.future.cancel(true);
                 preloadProbeWorker.remove((Runnable) pendingProbe.future);
             }
+            if (reusable != null) invoke(reusable, "release");
         }
     }
     private boolean retireOtherPosition(Bundle request) throws Exception {
@@ -2833,6 +2894,14 @@ final class OfficialRuntime {
         }
     }
     private void release(boolean preserveOutput) throws Exception {
+        CompletableFuture<Void> reset = resettingPlayer;
+        resettingPlayer = null;
+        if (reset != null) reset.completeExceptionally(new IOException("Player reset cancelled"));
+        if (idlePlayer != null) {
+            Object idle = idlePlayer;
+            idlePlayer = null;
+            invoke(idle, "release");
+        }
         finishCapturePause(false);
         observedPlayerState = -1;
         awaitingPlayingState = false;

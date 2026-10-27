@@ -330,8 +330,11 @@ public final class OfficialPlaybackCoordinator extends Service {
         });
     }
     private CompletableFuture<Void> release(Slot slot) {
+        return release(slot, false);
+    }
+    private CompletableFuture<Void> release(Slot slot, boolean reuse) {
         ++slot.epoch; slot.retained = false; slot.checkpoint = null; slot.stable = null;
-        return slot.call("releaseMedia", new Bundle()).thenAccept(reply -> slot.source = null);
+        return slot.call(reuse ? "resetMedia" : "releaseMedia", new Bundle()).thenAccept(reply -> slot.source = null);
     }
     private CompletableFuture<Void> depart(boolean retain, long load, long position) {
         Slot departing = active;
@@ -397,7 +400,7 @@ public final class OfficialPlaybackCoordinator extends Service {
                     if (!available || preload.retired || slots[0] != preload || preload.epoch != epoch)
                         return freeSlot();
                     // Keep encoded caches and the settled checkpoint; prefer the prepared item to another decoder.
-                    return release(preload).thenApply(ignored -> {
+                    return release(preload, true).thenApply(ignored -> {
                         trace("PRELOAD_OWNER slot=" + preload.index + " load=" + request.getLong("load"));
                         return preload;
                     });
