@@ -2032,3 +2032,11 @@ E566补齐了真实暂停返回：五轮A→B→C→B→A中，前三轮A分别�
 官方9.14的resetForPooling会复位渲染控制、取消换流，等待STOPPED后释放currentSession，解绑Surface并清除保帧和缓冲状态；停止失败则完整释放。当前PiliPlus的park保留暂停时的媒体及输出状态，用于相同视频、相同断点恢复。复用空闲播放器与恢复原播放会话应分别管理，音轨、响度、HDR输出和回调代际也需要随新会话重新绑定。[E573](research-evidence.json)
 
 小米14的独立宿主已验证stop后重新switchItem可正常播放。四组同素材对照中，停止复用的完整准备均值334.6毫秒，释放重建378.2毫秒；两组都会产生新的AudioTrack会话。该实验保持渲染窗口及图形/DSP适配器，实际APP还需完成这些资源的清理与重绑，产品仍沿用449释放流程。后续以真实DASH接管、失败取消和跨输出类型切换作为集成验证范围。
+
+## 停止复用的集成边界与恢复验证
+
+450在预载已命中且必须淘汰旧暂停会话的分支引入resetMedia。Runtime等待官方STOPPED回调后，沿用原close清理媒体及图形、DSP适配器，解绑Surface、清除保帧，保留一个空闲播放器供紧接着的open使用。下一次播放重新绑定回调和控制参数；完整close也负责释放空闲实例。复用对象是播放器，解码器与AudioTrack仍会重建。[E574](research-evidence.json)
+
+服务在异步清理完成后答复，停止错误和1.5秒超时使用原释放流程；取消、迟到prepared/STOPPED、错误回调和Surface清理失败已通过受控Runtime测试，重复close只释放一次。原PreparedState、InitialPreview、InitialOutput、ResumedOutput、PreloadQueue与ResourceRefresh回归通过；实际APP换片和快速进退通过。新增复用分支的HDR/SDR交替、FLAC/E-AC-3切换及其他设备仍需补测。
+
+449回退包已以相同450安装号和开发签名准备，逐项核对仅Manifest变化。正式450留装小米14，源码提交db0be86；本轮没有云盘上传，空间清理及证据见E574。首开前段减少约几十毫秒，接管后定位与解码的长尾另行记录，验收仍以完整播放行为为准。
