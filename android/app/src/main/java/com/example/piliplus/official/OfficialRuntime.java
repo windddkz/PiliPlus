@@ -1187,8 +1187,8 @@ final class OfficialRuntime {
     }
 
     boolean preloadAvailable(Bundle request) throws Exception {
-        NativeMedia media = preloads == null ? null : preloads.peek(preloadKey(request));
-        return media != null && media.preloadComplete;
+        // Acquire can detach an in-progress item; the cache still validates ownership and expiry.
+        return preloads != null && preloads.peek(preloadKey(request)) != null;
     }
 
     String reserveCacheTransfer(Bundle request) throws Exception {
