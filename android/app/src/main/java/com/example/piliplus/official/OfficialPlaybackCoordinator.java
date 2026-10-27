@@ -382,7 +382,26 @@ public final class OfficialPlaybackCoordinator extends Service {
                 return slot.retired ? freeSlot() : release(slot).thenApply(ignored -> slot);
             });
         }
-        return freeSlot();
+        return selectPreloadOwner(request);
+    }
+    private CompletableFuture<Slot> selectPreloadOwner(Bundle request) {
+        Slot preload = slots[0];
+        if (preload == null || preload.retired || !preload.retained || preload.checkpoint == null
+                || preload.stable == null || !preload.stable.isDone()
+                || preload.stable.isCompletedExceptionally() || request.getString("preloadToken") == null)
+            return freeSlot();
+        long epoch = preload.epoch;
+        return preload.call("preloadAvailable", request)
+                .handle((reply, error) -> error == null && reply.getBoolean("preloadAvailable"))
+                .thenCompose(available -> {
+                    if (!available || preload.retired || slots[0] != preload || preload.epoch != epoch)
+                        return freeSlot();
+                    // Keep encoded caches and the settled checkpoint; prefer the prepared item to another decoder.
+                    return release(preload).thenApply(ignored -> {
+                        trace("PRELOAD_OWNER slot=" + preload.index + " load=" + request.getLong("load"));
+                        return preload;
+                    });
+                });
     }
     private CompletableFuture<Slot> freeSlot() {
         for (int i = 0; i < SLOT_COUNT; i++) {

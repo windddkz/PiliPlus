@@ -32,6 +32,7 @@ public class Check {
  }
  SOURCE_METHOD
  SELECT_METHOD
+ CompletableFuture<Slot> selectPreloadOwner(Bundle request){return freeSlot();}
  CompletableFuture<Slot> freeSlot(){allocations++;return CompletableFuture.completedFuture(new Slot());}
  CompletableFuture<Void> release(Slot slot){releases++;slot.retained=false;return CompletableFuture.completedFuture(null);}
  static void check(boolean yes,String reason){if(!yes)throw new AssertionError(reason);}

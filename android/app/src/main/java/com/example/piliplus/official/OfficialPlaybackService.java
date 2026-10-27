@@ -116,6 +116,7 @@ public class OfficialPlaybackService extends Service {
             String cacheTransfer = null;
             String cacheTransferState = null;
             Boolean cacheTransferred = null;
+            Boolean preloadAvailable = null;
             Bundle retention = null;
             Long position = null;
             switch (op) {
@@ -133,6 +134,9 @@ public class OfficialPlaybackService extends Service {
                     break;
                 case "preloadPlayback":
                     runtime.preloadPlayback(data.getBoolean("allowed"), data.getInt("parallelism", 1));
+                    break;
+                case "preloadAvailable":
+                    preloadAvailable = runtime.preloadAvailable(data);
                     break;
                 case "cacheReserve":
                     cacheTransfer = runtime.reserveCacheTransfer(data);
@@ -247,6 +251,7 @@ public class OfficialPlaybackService extends Service {
             if (op.equals("cacheReserve")) reply.putString("cacheTransfer", cacheTransfer);
             if (cacheTransferState != null) reply.putString("cacheTransferState", cacheTransferState);
             if (cacheTransferred != null) reply.putBoolean("cacheTransferred", cacheTransferred);
+            if (preloadAvailable != null) reply.putBoolean("preloadAvailable", preloadAvailable);
             if (retention != null) reply.putBundle("retention", retention);
             if (position != null) reply.putLong("position", position);
             if (preloadState != null)

@@ -1186,6 +1186,11 @@ final class OfficialRuntime {
         scheduleMediaCachePrune();
     }
 
+    boolean preloadAvailable(Bundle request) throws Exception {
+        NativeMedia media = preloads == null ? null : preloads.peek(preloadKey(request));
+        return media != null && media.preloadComplete;
+    }
+
     String reserveCacheTransfer(Bundle request) throws Exception {
         String key = transferKey(request);
         OfficialVideoTracks policy = videoPolicy(request);
