@@ -9,7 +9,9 @@ final class OfficialRetainedPlayback {
 
     boolean observe(long now, long nextPosition, long nextHead, long nextFrames,
             int nextSession, boolean stopped) {
-        if (!stopped || nextPosition < 0 || nextHead < 0 || nextFrames < 0 || nextSession <= 0) {
+        // A paused seek flushes audio before its first timestamp exists.
+        if (!stopped || nextPosition < 0 || nextHead < 0 || nextFrames < -1
+                || (nextFrames == -1 && nextHead != 0) || nextSession <= 0) {
             settledSince = -1;
             settled = false;
             return false;
@@ -29,10 +31,12 @@ final class OfficialRetainedPlayback {
     long position() { return settled ? position : -1; }
 
     boolean resume(long nowNanos, int currentSession, long currentFrames, boolean timestampValid) {
-        if (!settled || currentSession != session || !timestampValid || currentFrames < frames)
+        if (!settled || currentSession != session
+                || (!timestampValid && frames != -1)
+                || (timestampValid && currentFrames < Math.max(0, frames)))
             return false;
         resumedAt = nowNanos;
-        resumedFrames = currentFrames;
+        resumedFrames = timestampValid ? currentFrames : 0;
         return true;
     }
 

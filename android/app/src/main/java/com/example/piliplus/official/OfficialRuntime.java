@@ -1786,6 +1786,10 @@ final class OfficialRuntime {
             reply.completeExceptionally(error);
         }
     }
+    private static boolean pausedBeforeAudioOutput(android.media.AudioTrack track) {
+        return track.getPlayState() == android.media.AudioTrack.PLAYSTATE_PAUSED
+                && track.getPlaybackHeadPosition() == 0;
+    }
     boolean park(long requestedLoad) throws Exception {
         if (parked) return requestedLoad == load;
         if (requestedLoad != load || player == null || !prepared || externalRenderer == null
@@ -1799,7 +1803,7 @@ final class OfficialRuntime {
         android.media.AudioTrack track = (android.media.AudioTrack) observed;
         android.media.AudioTimestamp stamp = new android.media.AudioTimestamp();
         if (track.getState() != android.media.AudioTrack.STATE_INITIALIZED
-                || !track.getTimestamp(stamp)) return false;
+                || (!track.getTimestamp(stamp) && !pausedBeforeAudioOutput(track))) return false;
         play(false);
         cancelResourceRefresh();
         ++generation;
@@ -1874,7 +1878,7 @@ final class OfficialRuntime {
         if (!Float.isFinite(rate) || rate < .25f || rate > 4 || !Float.isFinite(gain)
                 || gain < 0 || gain > 1) throw new IllegalArgumentException("Invalid playback controls");
         android.media.AudioTimestamp stamp = new android.media.AudioTimestamp();
-        if (!retainedAudio.getTimestamp(stamp)) return false;
+        if (!retainedAudio.getTimestamp(stamp) && !pausedBeforeAudioOutput(retainedAudio)) return false;
         cancelInitialOutput();
         long token = ++generation;
         load = request.getLong("load", 1);
@@ -2693,9 +2697,10 @@ final class OfficialRuntime {
         if (startingRetained) {
             if (outputSurface == null || !outputSurface.isValid()) return;
             android.media.AudioTimestamp stamp = new android.media.AudioTimestamp();
-            boolean valid = retainedAudio != null && bridge("getAudioTrack") == retainedAudio
-                    && retainedAudio.getTimestamp(stamp);
-            if (retention == null || retainedAudio == null
+            boolean sameTrack = retainedAudio != null && bridge("getAudioTrack") == retainedAudio;
+            boolean valid = sameTrack && retainedAudio.getTimestamp(stamp);
+            if (retention == null || !sameTrack
+                    || (!valid && !pausedBeforeAudioOutput(retainedAudio))
                     || !retention.resume(System.nanoTime(), retainedAudio.getAudioSessionId(),
                             stamp.framePosition, valid)) {
                 Bundle retry = new Bundle(openRequest);

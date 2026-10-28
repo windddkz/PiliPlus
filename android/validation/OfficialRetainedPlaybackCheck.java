@@ -31,6 +31,30 @@ public final class OfficialRetainedPlaybackCheck {
         assert state.observe(1600, 1100, 11, 11, 2, true);
         assert !state.observe(1700, 1100, 11, -1, 2, true);
         assert !state.resume(2000, 2, 11, true);
+        var flushed = new OfficialRetainedPlayback();
+        assert !flushed.observe(0, 20183, 0, -1, 3, true);
+        assert !flushed.observe(599, 20183, 0, -1, 3, true);
+        assert flushed.observe(600, 20183, 0, -1, 3, true);
+        assert flushed.position() == 20183;
+        assert !flushed.resume(1000, 4, 0, false);
+        assert !flushed.resume(1000, 3, -1, true);
+        assert flushed.resume(1000, 3, 0, false);
+        assert !flushed.outputReady(2000, 3, 0, 1500, true);
+        assert !flushed.outputReady(2000, 3, 1, 1000, true);
+        assert !flushed.outputReady(2000, 3, 1, 2001, true);
+        assert !flushed.outputReady(2000, 4, 1, 1500, true);
+        assert !flushed.outputReady(2000, 3, 1, 1500, false);
+        assert flushed.outputReady(2000, 3, 1, 1500, true);
+        assert !flushed.observe(700, 20183, 1, -1, 3, true);
+        assert !flushed.resume(3000, 3, 1, false);
+        assert !flushed.observe(800, 20183, 0, -2, 3, true);
+        assert !flushed.observe(900, 20183, 0, -1, 3, false);
+        assert !flushed.observe(1000, 20183, 0, -1, 3, true);
+        assert !flushed.observe(1600, 20184, 0, -1, 3, true);
+        assert !flushed.observe(2200, 20184, 0, 0, 3, true);
+        assert flushed.observe(2800, 20184, 0, 0, 3, true);
+        assert !flushed.resume(3000, 3, 0, false);
+        assert flushed.resume(3000, 3, 0, true);
         System.out.println("PASS settled pause, timestamp advancement, stale/future clocks, route change and fallback deadline");
     }
 }
