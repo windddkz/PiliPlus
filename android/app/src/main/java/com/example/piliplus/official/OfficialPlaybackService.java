@@ -123,7 +123,7 @@ public class OfficialPlaybackService extends Service {
                 case "create":
                     break;
                 case "warmUp":
-                    runtime.initialize();
+                    runtime.warmUp();
                     break;
                 case "preload":
                     preloadState = runtime.preload(data);

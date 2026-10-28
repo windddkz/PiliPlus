@@ -520,6 +520,11 @@ final class OfficialRuntime {
             }
         }
     }
+    void warmUp() throws Exception {
+        initialize();
+        // The official bootstrap probes GPU capabilities before creating a playback window.
+        invoke(cls("tv.danmaku.ijk.media.player.render.core.BiliRenderContext"), "init", context);
+    }
     private java.util.ArrayList<String> preferredVideoCodecs;
     private boolean queriedVideoCodecs;
     java.util.ArrayList<String> preferredVideoCodecs() {
@@ -1474,7 +1479,7 @@ final class OfficialRuntime {
             android.util.Log.d("PiliPreload", message);
     }
     String preload(Bundle data) throws Exception {
-        initialize();
+        warmUp();
         syncPreloadScope(data);
         String key = preloadKey(data);
         if (key == null || data.getLong("position", 0) < 0)
