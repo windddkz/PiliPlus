@@ -29,6 +29,8 @@ public final class OfficialPlaybackCoordinator extends Service {
     private int gateParallelism = OfficialRuntime.PRELOAD_PARALLELISM;
     private String scope;
     private final Map<String, Integer> preloadOwners = new LinkedHashMap<>();
+    private final Map<String, String> preloadCandidates = new HashMap<>();
+    private List<String> playbackCandidates = Collections.emptyList();
     private int nextPreloadOwner, preloadTurn;
     private long nextPreloadTurn;
     private Bundle preloadControl;
@@ -291,6 +293,7 @@ public final class OfficialPlaybackCoordinator extends Service {
                 return configurePreloads(target).thenCompose(done -> target.call(op, data));
             });
             case "preloadControl":
+                rememberPlaybackWindow(data);
                 preloadControl = new Bundle(data);
                 List<CompletableFuture<Bundle>> controls = new ArrayList<>();
                 for (Slot target : slots) if (target != null && !target.retired) {
@@ -320,13 +323,50 @@ public final class OfficialPlaybackCoordinator extends Service {
             if (create) throw new IllegalArgumentException("Invalid preload token");
             return -1;
         }
+        if (create) {
+            String candidate = request.getString("preloadCandidate");
+            if (candidate != null) {
+                if (!candidate.matches("BV[0-9A-Za-z]{10}:[1-9][0-9]{0,18}"))
+                    throw new IllegalArgumentException("Invalid preload candidate");
+                preloadCandidates.put(token, candidate);
+                for (Slot slot : slots) if (slot != null && slot.source != null
+                        && token.equals(slot.source.getString("preloadToken")))
+                    slot.source.putString("preloadCandidate", candidate);
+            }
+        }
         Integer index = preloadOwners.get(token);
         if (index != null || !create) return index == null ? -1 : index;
         index = nextPreloadOwner;
         nextPreloadOwner = (nextPreloadOwner + 1) % slotCount;
         preloadOwners.put(token, index);
-        if (preloadOwners.size() > 128) preloadOwners.remove(preloadOwners.keySet().iterator().next());
+        if (preloadOwners.size() > 128) {
+            String oldest = preloadOwners.keySet().iterator().next();
+            preloadOwners.remove(oldest); preloadCandidates.remove(oldest);
+        }
         return index;
+    }
+    private void rememberPlaybackWindow(Bundle data) {
+        ArrayList<String> candidates = data.getStringArrayList("candidates");
+        if (candidates == null || candidates.size() > 64)
+            throw new IllegalArgumentException("Invalid playback window");
+        for (String candidate : candidates)
+            if (candidate == null || !candidate.matches("BV[0-9A-Za-z]{10}:[1-9][0-9]{0,18}"))
+                throw new IllegalArgumentException("Invalid playback candidate");
+        // Route entry pauses IO before open; keep its page ranking until the next page update.
+        if (data.getBoolean("enabled") || !candidates.isEmpty())
+            playbackCandidates = new ArrayList<>(new LinkedHashSet<>(candidates));
+    }
+    private int playbackPriority(Slot slot) {
+        String candidate = slot.source == null ? null : slot.source.getString("preloadCandidate");
+        if (candidate == null && slot.source != null)
+            candidate = preloadCandidates.get(slot.source.getString("preloadToken"));
+        int rank = candidate == null || !slot.retained ? -1 : playbackCandidates.indexOf(candidate);
+        return rank < 0 ? Integer.MAX_VALUE : rank;
+    }
+    private Slot evictionSlot() {
+        return Arrays.stream(slots).filter(slot -> slot != null && slot != active && !slot.retired)
+                .min(Comparator.comparingInt(this::playbackPriority).reversed()
+                        .thenComparingLong(slot -> slot.touched)).orElse(null);
     }
     private CompletableFuture<Bundle> preloadGate(Slot target) {
         int rank = (target.index - preloadTurn + slotCount) % slotCount;
@@ -358,7 +398,8 @@ public final class OfficialPlaybackCoordinator extends Service {
         String incoming = request.getString("preloadScope");
         if (incoming == null || Objects.equals(incoming, scope)) return CompletableFuture.completedFuture(null);
         String previous = scope; scope = incoming;
-        preloadOwners.clear(); nextPreloadOwner = 0;
+        preloadOwners.clear(); preloadCandidates.clear(); nextPreloadOwner = 0;
+        if (previous != null) playbackCandidates = Collections.emptyList();
         if (previous == null) return CompletableFuture.completedFuture(null);
         List<CompletableFuture<Void>> stops = new ArrayList<>();
         active = null;
@@ -450,7 +491,10 @@ public final class OfficialPlaybackCoordinator extends Service {
                 .thenCompose(available -> {
                     if (!available || preload.retired || slots[index] != preload || preload.epoch != epoch)
                         return freeSlot();
-                    // Keep encoded caches and the settled checkpoint; prefer the prepared item to another decoder.
+                    Slot alternative = evictionSlot();
+                    if (alternative != null && playbackPriority(alternative) > playbackPriority(preload))
+                        return freeSlot();
+                    // Equal-priority sessions favor direct media handoff over a cross-worker transfer.
                     return release(preload, true).thenApply(ignored -> {
                         trace("PRELOAD_OWNER slot=" + preload.index + " load=" + request.getLong("load"));
                         return preload;
@@ -463,8 +507,7 @@ public final class OfficialPlaybackCoordinator extends Service {
             if (slot == null) { Slot created = slot(i); return created.ready.thenApply(ignored -> created); }
             if (!slot.retired && slot.source == null) return slot.ready.thenApply(ignored -> slot);
         }
-        Slot oldest = Arrays.stream(slots).filter(slot -> slot != null && slot != active && !slot.retired)
-                .min(Comparator.comparingLong(slot -> slot.touched)).orElse(null);
+        Slot oldest = evictionSlot();
         if (oldest != null) return release(oldest).thenApply(ignored -> oldest);
         for (Slot slot : slots) if (slot != null && slot.retired)
             return slot.gone.thenCompose(ignored -> freeSlot());
@@ -496,11 +539,18 @@ public final class OfficialPlaybackCoordinator extends Service {
             }), 30); return result;
         });
     }
+    private void rememberSource(Slot slot, Bundle request) {
+        String candidate = preloadCandidates.get(request.getString("preloadToken"));
+        if (candidate == null && sameSource(slot, request))
+            candidate = slot.source.getString("preloadCandidate");
+        slot.source = new Bundle(request);
+        slot.source.putString("preloadCandidate", candidate);
+    }
     private CompletableFuture<Bundle> open(Bundle request) {
         opening = true; gate(false, 1);
         CompletableFuture<Bundle> result;
         if (active != null && request.getBoolean("preserveOutput") && !request.getBoolean("retainPrevious")) {
-            active.source = new Bundle(request);
+            rememberSource(active, request);
             result = active.call("open", request);
         } else {
             result = depart(request.getBoolean("retainPrevious"), request.getLong("previousLoad", -1),
@@ -512,7 +562,7 @@ public final class OfficialPlaybackCoordinator extends Service {
                     target.returnTarget = request.getLong("position");
                     opening.putLong("position", target.checkpoint.getLong("position"));
                 }
-                target.source = new Bundle(request);
+                rememberSource(target, request);
                 opening.putBoolean("awaitOutput", !matchingWindow(request));
                 CompletableFuture<Bundle> attached = matchingWindow(request) ? attach(target, "surface")
                         : CompletableFuture.completedFuture(success());
@@ -526,7 +576,7 @@ public final class OfficialPlaybackCoordinator extends Service {
                         }
                         target.returnTarget = -1;
                         return release(target).thenCompose(done -> {
-                            target.source = new Bundle(request);
+                            rememberSource(target, request);
                             Bundle fresh = new Bundle(request);
                             fresh.putBoolean("awaitOutput", !matchingWindow(request));
                             CompletableFuture<Bundle> windowReady = matchingWindow(request) ? attach(target, "surface")

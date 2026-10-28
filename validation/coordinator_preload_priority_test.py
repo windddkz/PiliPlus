@@ -8,24 +8,46 @@ def method(signature):
     while depth:
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
-methods='\n'.join(method(s) for s in ['    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
+methods='\n'.join(method(s) for s in ['    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot(', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
+methods+='\n'+'\n'.join(method(sig) for sig in ['    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
 fixture=r'''
 import java.util.*;
 import java.util.concurrent.*;
 public class Check {
- static class Bundle extends HashMap<String,Object>{String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}void putInt(String k,int v){put(k,v);}}
- class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate;int index;long epoch,exitPosition;boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}probes++;return probe;}}
- int slotCount=3;Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
+ static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
+ class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate;int index;long epoch,exitPosition,touched;CompletableFuture<Void> gone=new CompletableFuture<>();boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}probes++;return probe;}}
+ String scope;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
  void trace(String s){}
- CompletableFuture<Slot> freeSlot(){allocations++;Slot fresh=new Slot();fresh.index=1;return CompletableFuture.completedFuture(fresh);}
- CompletableFuture<Void> release(Slot s){releases++;if(releaseFails)return CompletableFuture.failedFuture(new IllegalStateException("release"));s.retained=false;s.epoch++;return CompletableFuture.completedFuture(null);}
+ Slot slot(int index){allocations++;Slot fresh=new Slot();fresh.index=index;fresh.source=null;slots[index]=fresh;return fresh;}static <T> CompletableFuture<T> failed(String reason){return CompletableFuture.failedFuture(new IllegalStateException(reason));}
+ CompletableFuture<Void> retire(Slot s){s.retired=true;return CompletableFuture.completedFuture(null);}
+ CompletableFuture<Void> release(Slot s){releases++;if(releaseFails)return CompletableFuture.failedFuture(new IllegalStateException("release"));s.retained=false;s.source=null;s.epoch++;return CompletableFuture.completedFuture(null);}
  CompletableFuture<Void> release(Slot s,boolean reuse){return release(s);}
  METHODS
  static void check(boolean v,String why){if(!v)throw new AssertionError(why);}
  static Bundle request(){Bundle b=new Bundle();for(String k:new String[]{"cacheScope","preloadScope","source","audio"})b.put(k,k);b.put("preloadToken","prepared");b.put("position",50L);return b;}
  Slot old(){Slot s=new Slot();s.source.put("source","previous");slots[0]=s;preloadOwners.put("prepared",0);return s;}
  static Bundle hit(boolean value){Bundle b=new Bundle();b.put("preloadAvailable",value);return b;}
+ static final String A="BV1LpMJ6BE4s:39787823780",B="BV1bDPNztEmD:36446866863",C="BV1phryBNE4E:35432039936",D="BV1VPBYBVEhy:34986329628",E="BV1QU6oB7EKj:123";
+ static Bundle window(boolean enabled,String... candidates){Bundle b=new Bundle();b.put("enabled",enabled);b.put("candidates",new ArrayList<>(Arrays.asList(candidates)));return b;}
+ Check full(){slotCount=4;String[] names={A,B,C,E};for(int i=0;i<4;i++){Slot s=new Slot();s.index=i;s.touched=i==1?1:10+i;s.source.put("preloadToken","held_"+i);slots[i]=s;preloadCandidates.put("held_"+i,names[i]);}playbackCandidates=Arrays.asList(A,B,C,D);return this;}
  public static void main(String[] args){
+  Check visible=new Check().full();Slot outside=visible.slots[3],wanted=visible.slots[1];check(visible.freeSlot().join()==outside && wanted.retained,"Visible B was evicted instead of off-page E");
+
+  Check pinned=new Check().full();Slot pinnedB=pinned.slots[1];Bundle bRequest=request();bRequest.put("preloadToken","held_1");pinned.rememberSource(pinnedB,bRequest);pinned.preloadCandidates.clear();check(pinned.playbackPriority(pinnedB)==1,"Owner table expiry erased a retained source identity");
+  Bundle renewed=request();renewed.put("preloadToken","new_token");pinned.rememberSource(pinnedB,renewed);check(pinned.playbackPriority(pinnedB)==1,"Same-source token refresh erased retained identity");
+  Bundle different=request();different.put("source","different");pinned.rememberSource(pinnedB,different);check(pinned.playbackPriority(pinnedB)==Integer.MAX_VALUE,"Different media inherited old identity");
+  Bundle lateIdentity=request();lateIdentity.put("preloadToken","prepared");lateIdentity.put("preloadCandidate",B);pinned.preloadOwnerIndex(lateIdentity,true);check(pinned.playbackPriority(pinnedB)==1,"A late preload failed to identify the existing source");
+  Check paused=new Check().full();paused.rememberPlaybackWindow(window(false));check(paused.freeSlot().join().index==3,"Pausing preload IO erased page priorities before open");
+  Check changedPage=new Check().full();changedPage.rememberPlaybackWindow(window(true,E,A,B,C));check(changedPage.freeSlot().join().index==2,"New page ranking was ignored");
+  Check emptyPage=new Check().full();emptyPage.rememberPlaybackWindow(window(true));check(emptyPage.freeSlot().join().index==1,"Empty new page did not restore LRU fallback");
+  Check unknown=new Check().full();unknown.preloadCandidates.clear();check(unknown.freeSlot().join().index==1,"Unknown identities lost deterministic LRU fallback");
+  Check protectedActive=new Check().full();protectedActive.active=protectedActive.slots[3];check(protectedActive.freeSlot().join().index==2 && protectedActive.active.retained,"Current playback was selected for eviction");
+  Check valuable=new Check().full();Slot valuableOwner=valuable.slots[0];valuable.preloadOwners.put("prepared",0);valuableOwner.probe.complete(hit(true));check(valuable.select(request()).join().index==3 && valuableOwner.retained,"Prepared media discarded a higher-priority retained session");
+  Check lateRank=new Check().full();Slot rankOwner=lateRank.slots[0];lateRank.preloadOwners.put("prepared",0);CompletableFuture<Slot> rankResult=lateRank.select(request());lateRank.rememberPlaybackWindow(window(true,E,C,B,A));rankOwner.probe.complete(hit(true));check(rankResult.join()==rankOwner,"Late native availability ignored latest page ranking");
+  Check malformed=new Check().full();for(String bad:new String[]{"", "BVbad:1", "BV1LpMJ6BE4s:0"}){try{malformed.rememberPlaybackWindow(window(true,bad));throw new AssertionError("Invalid candidate accepted");}catch(IllegalArgumentException expected){}}check(malformed.playbackCandidates.equals(Arrays.asList(A,B,C,D)),"Invalid update mutated page ranking");
+  Bundle tooMany=window(true);for(int i=0;i<65;i++)tooMany.getStringArrayList("candidates").add(A);try{malformed.rememberPlaybackWindow(tooMany);throw new AssertionError("Unbounded window accepted");}catch(IllegalArgumentException expected){}
+  Check firstScope=new Check().full();firstScope.syncScope(request()).join();check(firstScope.playbackCandidates.size()==4,"Initial scope erased current page ranking");
+  Check account=new Check().full();account.scope="old";account.preloadOwners.put("prepared",0);account.syncScope(request()).join();check(account.playbackCandidates.isEmpty()&&account.preloadCandidates.isEmpty()&&account.preloadOwners.isEmpty(),"Account change retained old identities or ranking");
   Check c=new Check();Slot owner=c.old();owner.probe.complete(hit(true));check(c.select(request()).join()==owner,"Prepared media was routed away from its owning process");check(c.releases==1&&c.allocations==0,"Direct handoff must release only the old player");
   Check miss=new Check();Slot m=miss.old();m.probe.complete(hit(false));check(miss.select(request()).join()!=m&&miss.releases==0,"Cache miss evicted retained playback");
   Check pending=new Check();Slot p=pending.old();p.stable=new CompletableFuture<>();p.probe.complete(hit(true));check(pending.select(request()).join()!=p&&pending.releases==0&&pending.probes==0,"Unsettled checkpoint discarded or waited on");
@@ -35,12 +57,12 @@ public class Check {
   Check stop=new Check();Slot s=stop.old();stop.releaseFails=true;s.probe.complete(hit(true));try{stop.select(request()).join();throw new AssertionError("Release failure was hidden");}catch(CompletionException expected){}check(stop.allocations==0,"Failed release opened another worker");
   Check same=new Check();Slot held=same.old();held.source=request();held.checkpoint.put("position",50L);check(same.select(request()).join()==held&&same.probes==0&&same.releases==0,"Same-video restore lost priority");
   Check noToken=new Check();Slot nt=noToken.old();Bundle no=request();no.remove("preloadToken");check(noToken.select(no).join()!=nt&&noToken.probes==0,"Unidentified source probed native media");
-  Check cold=new Check();check(cold.select(request()).join().index==1&&cold.probes==0,"Empty owner gained extra lookup");
+  Check cold=new Check();check(cold.select(request()).join().index==0&&cold.probes==0,"Empty owner gained extra lookup");
   for(int count:new int[]{3,4}) {
   Check routes=new Check();routes.slotCount=count;
   for(int i=0;i<30;i++){Bundle q=request();q.put("preloadToken","video_"+i);int bucket=routes.preloadOwnerIndex(q,true);check(bucket==i%count,"First candidates did not use separate workers");check(routes.preloadOwnerIndex(q,false)==bucket,"Candidate changed owner");}
-  for(int i=0;i<200;i++){Bundle q=request();q.put("preloadToken","later_"+i);routes.preloadOwnerIndex(q,true);}
-  check(routes.preloadOwners.size()==128,"Owner table grew without limit");
+  for(int i=0;i<200;i++){Bundle q=request();q.put("preloadToken","later_"+i);q.put("preloadCandidate",String.format("BV%010d:%d",i,i+1));routes.preloadOwnerIndex(q,true);}
+  check(routes.preloadOwners.size()==128&&routes.preloadCandidates.size()==128&&routes.preloadOwners.keySet().containsAll(routes.preloadCandidates.keySet()),"Identity table grew beyond owner bound");
   check(routes.preloadOwnerIndex(request(),false)==-1,"An unknown token gained an owner");
   Bundle invalid=request();invalid.put("preloadToken","../invalid");try{routes.preloadOwnerIndex(invalid,true);throw new AssertionError("Invalid token accepted");}catch(IllegalArgumentException expected){}
   for(int budget:new int[]{1,4}) for(int turn=0;turn<count;turn++){
@@ -53,9 +75,9 @@ public class Check {
   Check distributed=new Check();Slot a=distributed.old();Slot b=distributed.new Slot();b.index=1;b.source=null;distributed.slots[1]=b;distributed.preloadOwners.put("next",1);Bundle next=request();next.put("preloadToken","next");check(distributed.select(next).join()==b&&distributed.releases==0&&a.retained,"New preload destroyed another worker's checkpoint");
   Slot cslot=distributed.new Slot();cslot.index=2;cslot.source=null;distributed.slots[2]=cslot;distributed.preloadOwners.put("third",2);Bundle third=request();third.put("preloadToken","third");check(distributed.select(third).join()==cslot&&distributed.releases==0,"Third preload crossed processes");
   a.source=request();a.checkpoint.put("position",50L);check(distributed.select(request()).join()==a&&distributed.releases==0,"Returning A lost retained priority after other owners");
-  System.out.println("Direct preload ownership, miss, restore, checkpoint and async failure boundaries passed");
+  System.out.println("Visible-page eviction, paused ranking, scope reset, bounded identities, direct handoff and async boundaries passed");
  }
 }
 '''.replace('METHODS',methods)
 with tempfile.TemporaryDirectory(prefix='coordinator-preload-') as temp:
- p=Path(temp);(p/'Check.java').write_text(fixture);subprocess.run(['javac','-d',temp,str(p/'Check.java')],check=True);subprocess.run(['java','-ea','-cp',temp,'Check'],check=True)
+ p=Path(temp);(p/'Check.java').write_text(fixture);subprocess.run(['javac','--release','17','-d',temp,str(p/'Check.java')],check=True);subprocess.run(['java','-ea','-cp',temp,'Check'],check=True)
