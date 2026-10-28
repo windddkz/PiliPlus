@@ -2153,3 +2153,10 @@ E592对E591九次SDR恢复继续分段：AudioTrack启动至新有效时间戳�
 官方IJKPlayerMonitor.getRenderedVideoFrameCount读取渲染统计中的两个字段之差。原库三条渲染路径均先递增计数，再调用RenderFrame；后者仍可能跳过输出或遇到无效MediaCodec索引。因此这个指标适合观察渲染活动，恢复完成还需要确认有效的新帧输出。9.14原库哈希、JNI表、统计字段及指令顺序已交叉核对，见[E593](research-evidence.json)。
 
 SurfaceRenderer继续向帧持有者转交缓冲释放。它返回0时，内部仍可能因为持有者或回调已经失效而未提交缓冲；适配器应在更接近实际提交或系统渲染通知的边界观察，并与会话代际、父窗口和新的音频时间戳关联。当前HDR驻留限制保留，正在确认帧持有者回调与Java MediaCodec对象的所有权。已有OfficialHdrSurface可保留解码目标并重新挂接窗口，这部分能力为会话复用提供基础。
+
+
+### 官方解码器对象与系统帧通知
+
+E594用455资产的自有宿主取得帧持有者实际回调：虚表0x2bd3f8、成员分发0x1c60dc、实际释放0x1c345c。原库指令确认，该函数从对象+0x38取得Java包装，再由包装+0x10取得MediaCodec；按render标志、时间参数和系统版本选择boolean或timestampNs重载。观察在持有者原锁内取得全局引用，Java层又以类型及解码器名确认身份，解决了静态间接调用无法确定目标的问题。[E594](research-evidence.json)
+
+对真实c2.qti.av1.decoder注册setOnFrameRenderedListener后，独立宿主三次暂停恢复均收到新PTS，最终获得381次回调和363张ImageReader图像，播放器、适配器及探针正常释放。但381次通知的systemNano均等于mediaTimeUs×1000，具体产生位置尚需后续归因。实现必须区分媒体位置与本机接收时间，并处理解码器替换、会话代际和注销；该实验尚未进入生产HDR返回路径。
