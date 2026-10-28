@@ -28,8 +28,8 @@ final class OfficialPlaybackBudget {
     }
     static long diskBytes(int slot, int count) {
         check(slot, count);
-        if (slot == 0) return 24L << 30;
-        long remaining = OfficialMediaCache.TOTAL_BYTES - (24L << 30);
-        return remaining / (count - 1) + (slot - 1 < remaining % (count - 1) ? 1 : 0);
+        // Every slot owns preloads; the former sole-owner split starved the other writers.
+        return OfficialMediaCache.TOTAL_BYTES / count
+                + (slot < OfficialMediaCache.TOTAL_BYTES % count ? 1 : 0);
     }
 }
