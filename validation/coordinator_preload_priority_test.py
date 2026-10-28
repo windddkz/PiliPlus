@@ -8,21 +8,22 @@ def method(signature):
     while depth:
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
-methods='\n'.join(method(s) for s in ['    private boolean sameSource(', '    private CompletableFuture<Slot> select(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
+methods='\n'.join(method(s) for s in ['    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
 fixture=r'''
 import java.util.*;
 import java.util.concurrent.*;
 public class Check {
- static class Bundle extends HashMap<String,Object>{String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}}
- class Slot {int index;long epoch,exitPosition;boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){probes++;return probe;}}
- Slot[] slots=new Slot[3];int releases,allocations,probes;boolean releaseFails;
+ static class Bundle extends HashMap<String,Object>{String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}void putInt(String k,int v){put(k,v);}}
+ class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate;int index;long epoch,exitPosition;boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}probes++;return probe;}}
+ static final int SLOT_COUNT=3;Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[3];int releases,allocations,probes;boolean releaseFails;
  void trace(String s){}
  CompletableFuture<Slot> freeSlot(){allocations++;Slot fresh=new Slot();fresh.index=1;return CompletableFuture.completedFuture(fresh);}
  CompletableFuture<Void> release(Slot s){releases++;if(releaseFails)return CompletableFuture.failedFuture(new IllegalStateException("release"));s.retained=false;s.epoch++;return CompletableFuture.completedFuture(null);}
+ CompletableFuture<Void> release(Slot s,boolean reuse){return release(s);}
  METHODS
  static void check(boolean v,String why){if(!v)throw new AssertionError(why);}
  static Bundle request(){Bundle b=new Bundle();for(String k:new String[]{"cacheScope","preloadScope","source","audio"})b.put(k,k);b.put("preloadToken","prepared");b.put("position",50L);return b;}
- Slot old(){Slot s=new Slot();s.source.put("source","previous");slots[0]=s;return s;}
+ Slot old(){Slot s=new Slot();s.source.put("source","previous");slots[0]=s;preloadOwners.put("prepared",0);return s;}
  static Bundle hit(boolean value){Bundle b=new Bundle();b.put("preloadAvailable",value);return b;}
  public static void main(String[] args){
   Check c=new Check();Slot owner=c.old();owner.probe.complete(hit(true));check(c.select(request()).join()==owner,"Prepared media was routed away from its owning process");check(c.releases==1&&c.allocations==0,"Direct handoff must release only the old player");
@@ -35,6 +36,21 @@ public class Check {
   Check same=new Check();Slot held=same.old();held.source=request();held.checkpoint.put("position",50L);check(same.select(request()).join()==held&&same.probes==0&&same.releases==0,"Same-video restore lost priority");
   Check noToken=new Check();Slot nt=noToken.old();Bundle no=request();no.remove("preloadToken");check(noToken.select(no).join()!=nt&&noToken.probes==0,"Unidentified source probed native media");
   Check cold=new Check();check(cold.select(request()).join().index==1&&cold.probes==0,"Empty owner gained extra lookup");
+  Check routes=new Check();
+  for(int i=0;i<30;i++){Bundle q=request();q.put("preloadToken","video_"+i);int bucket=routes.preloadOwnerIndex(q,true);check(bucket==i%3,"First candidates did not use separate workers");check(routes.preloadOwnerIndex(q,false)==bucket,"Candidate changed owner");}
+  for(int i=0;i<200;i++){Bundle q=request();q.put("preloadToken","later_"+i);routes.preloadOwnerIndex(q,true);}
+  check(routes.preloadOwners.size()==128,"Owner table grew without limit");
+  check(routes.preloadOwnerIndex(request(),false)==-1,"An unknown token gained an owner");
+  Bundle invalid=request();invalid.put("preloadToken","../invalid");try{routes.preloadOwnerIndex(invalid,true);throw new AssertionError("Invalid token accepted");}catch(IllegalArgumentException expected){}
+  for(int budget:new int[]{1,4}) for(int turn=0;turn<3;turn++){
+   routes.gateParallelism=budget;routes.preloadTurn=turn;int sum=0;
+   for(int i=0;i<3;i++){Slot v=routes.new Slot();v.index=i;routes.preloadGate(v).join();if(v.gate.getBoolean("allowed"))sum+=(Integer)v.gate.get("parallelism");}
+   check(sum==budget,"Per-worker concurrency multiplied the global budget");
+  }
+  routes.opening=true;Slot blocked=routes.new Slot();routes.preloadGate(blocked).join();check(!blocked.gate.getBoolean("allowed"),"Opening did not suspend preload IO");
+  Check distributed=new Check();Slot a=distributed.old();Slot b=distributed.new Slot();b.index=1;b.source=null;distributed.slots[1]=b;distributed.preloadOwners.put("next",1);Bundle next=request();next.put("preloadToken","next");check(distributed.select(next).join()==b&&distributed.releases==0&&a.retained,"New preload destroyed another worker's checkpoint");
+  Slot cslot=distributed.new Slot();cslot.index=2;cslot.source=null;distributed.slots[2]=cslot;distributed.preloadOwners.put("third",2);Bundle third=request();third.put("preloadToken","third");check(distributed.select(third).join()==cslot&&distributed.releases==0,"Third preload crossed processes");
+  a.source=request();a.checkpoint.put("position",50L);check(distributed.select(request()).join()==a&&distributed.releases==0,"Returning A lost retained priority after other owners");
   System.out.println("Direct preload ownership, miss, restore, checkpoint and async failure boundaries passed");
  }
 }

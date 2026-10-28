@@ -26,6 +26,10 @@ public final class OfficialPlaybackCoordinator extends Service {
     private boolean opening, terminating, gateAllowed = true;
     private int gateParallelism = OfficialRuntime.PRELOAD_PARALLELISM;
     private String scope;
+    private final Map<String, Integer> preloadOwners = new LinkedHashMap<>();
+    private int nextPreloadOwner, preloadTurn;
+    private long nextPreloadTurn;
+    private Bundle preloadControl;
     private final IBinder.DeathRecipient ownerDeath = () -> main.post(this::terminate);
     private final Messenger inbox = new Messenger(new Handler(Looper.getMainLooper(), this::receive));
 
@@ -62,7 +66,7 @@ public final class OfficialPlaybackCoordinator extends Service {
         Messenger remote;
         IBinder binder;
         int serial, pid;
-        boolean bound, retired, retained;
+        boolean bound, retired, retained, preloadConfigured;
         long epoch, touched, exitPosition = -1;
         Bundle source, checkpoint;
         CompletableFuture<Bundle> stable;
@@ -276,8 +280,19 @@ public final class OfficialPlaybackCoordinator extends Service {
                 return slot(0).call(op, data).thenApply(reply -> {
                     slot(1).call("warmUp", new Bundle()).exceptionally(error -> null); return reply;
                 });
-            case "preload": return syncScope(data).thenCompose(ignored -> preloadOwner().call(op, data));
-            case "preloadControl": return preloadOwner().call(op, data);
+            case "preload": return syncScope(data).thenCompose(ignored -> {
+                Slot target = slot(preloadOwnerIndex(data, true));
+                return configurePreloads(target).thenCompose(done -> target.call(op, data));
+            });
+            case "preloadControl":
+                preloadControl = new Bundle(data);
+                List<CompletableFuture<Bundle>> controls = new ArrayList<>();
+                for (Slot target : slots) if (target != null && !target.retired) {
+                    target.preloadConfigured = false;
+                    controls.add(configurePreloads(target));
+                }
+                return CompletableFuture.allOf(controls.toArray(new CompletableFuture<?>[0]))
+                        .thenApply(ignored -> success());
             case "surface": case "resize":
                 if (!rememberWindow(data, op.equals("resize")))
                     return CompletableFuture.completedFuture(success());
@@ -293,22 +308,51 @@ public final class OfficialPlaybackCoordinator extends Service {
                 return active == null ? failed("no_active_media") : active.call(op, data);
         }
     }
-    private Slot preloadOwner() {
-        Slot preload = slot(0);
-        Bundle gate = new Bundle(); gate.putBoolean("allowed", gateAllowed && !opening);
-        gate.putInt("parallelism", gateParallelism);
-        preload.call("preloadPlayback", gate).exceptionally(error -> null);
-        return preload;
+    private int preloadOwnerIndex(Bundle request, boolean create) {
+        String token = request.getString("preloadToken");
+        if (token == null || !token.matches("[A-Za-z0-9_-]{1,80}")) {
+            if (create) throw new IllegalArgumentException("Invalid preload token");
+            return -1;
+        }
+        Integer index = preloadOwners.get(token);
+        if (index != null || !create) return index == null ? -1 : index;
+        index = nextPreloadOwner;
+        nextPreloadOwner = (nextPreloadOwner + 1) % SLOT_COUNT;
+        preloadOwners.put(token, index);
+        if (preloadOwners.size() > 128) preloadOwners.remove(preloadOwners.keySet().iterator().next());
+        return index;
+    }
+    private CompletableFuture<Bundle> preloadGate(Slot target) {
+        int rank = (target.index - preloadTurn + SLOT_COUNT) % SLOT_COUNT;
+        int budget = gateParallelism / SLOT_COUNT + (rank < gateParallelism % SLOT_COUNT ? 1 : 0);
+        Bundle gate = new Bundle();
+        gate.putBoolean("allowed", gateAllowed && !opening && budget > 0);
+        gate.putInt("parallelism", Math.max(1, budget));
+        return target.call("preloadPlayback", gate);
+    }
+    private CompletableFuture<Bundle> configurePreloads(Slot target) {
+        if (target.preloadConfigured) return CompletableFuture.completedFuture(success());
+        return preloadGate(target).thenCompose(ignored -> preloadControl == null
+                ? CompletableFuture.completedFuture(success()) : target.call("preloadControl", preloadControl))
+                .thenApply(reply -> { target.preloadConfigured = true; return reply; });
+    }
+    private void updatePreloadGates() {
+        for (Slot target : slots) if (target != null && !target.retired)
+            preloadGate(target).exceptionally(error -> null);
     }
     private void gate(boolean allowed, int parallelism) {
-        if (gateAllowed == allowed && gateParallelism == parallelism) return;
+        long now = SystemClock.elapsedRealtime();
+        boolean rotate = allowed && parallelism < SLOT_COUNT && now >= nextPreloadTurn;
+        if (gateAllowed == allowed && gateParallelism == parallelism && !rotate) return;
+        if (rotate) { preloadTurn = (preloadTurn + 1) % SLOT_COUNT; nextPreloadTurn = now + 1000; }
         gateAllowed = allowed; gateParallelism = parallelism;
-        if (slots[0] != null) preloadOwner();
+        updatePreloadGates();
     }
     private CompletableFuture<Void> syncScope(Bundle request) {
         String incoming = request.getString("preloadScope");
         if (incoming == null || Objects.equals(incoming, scope)) return CompletableFuture.completedFuture(null);
         String previous = scope; scope = incoming;
+        preloadOwners.clear(); nextPreloadOwner = 0;
         if (previous == null) return CompletableFuture.completedFuture(null);
         List<CompletableFuture<Void>> stops = new ArrayList<>();
         active = null;
@@ -388,16 +432,17 @@ public final class OfficialPlaybackCoordinator extends Service {
         return selectPreloadOwner(request);
     }
     private CompletableFuture<Slot> selectPreloadOwner(Bundle request) {
-        Slot preload = slots[0];
-        if (preload == null || preload.retired || !preload.retained || preload.checkpoint == null
-                || preload.stable == null || !preload.stable.isDone()
-                || preload.stable.isCompletedExceptionally() || request.getString("preloadToken") == null)
-            return freeSlot();
+        int index = preloadOwnerIndex(request, false);
+        Slot preload = index < 0 ? null : slots[index];
+        if (preload == null || preload.retired) return freeSlot();
+        if (preload.source == null) return preload.ready.thenApply(ignored -> preload);
+        if (!preload.retained || preload.checkpoint == null || preload.stable == null
+                || !preload.stable.isDone() || preload.stable.isCompletedExceptionally()) return freeSlot();
         long epoch = preload.epoch;
         return preload.call("preloadAvailable", request)
                 .handle((reply, error) -> error == null && reply.getBoolean("preloadAvailable"))
                 .thenCompose(available -> {
-                    if (!available || preload.retired || slots[0] != preload || preload.epoch != epoch)
+                    if (!available || preload.retired || slots[index] != preload || preload.epoch != epoch)
                         return freeSlot();
                     // Keep encoded caches and the settled checkpoint; prefer the prepared item to another decoder.
                     return release(preload, true).thenApply(ignored -> {
@@ -420,8 +465,9 @@ public final class OfficialPlaybackCoordinator extends Service {
         return failed("no_playback_slot");
     }
     private CompletableFuture<Void> transfer(Slot target, Bundle request) {
-        Slot source = slots[0];
-        if (target.index == 0 || source == null || source.retired) return CompletableFuture.completedFuture(null);
+        int index = preloadOwnerIndex(request, false);
+        Slot source = index < 0 ? null : slots[index];
+        if (source == target || source == null || source.retired) return CompletableFuture.completedFuture(null);
         return target.call("cacheReserve", request).thenCompose(reply -> {
             String directory = reply.getString("cacheTransfer");
             if (directory == null) return CompletableFuture.completedFuture(null);
@@ -489,7 +535,7 @@ public final class OfficialPlaybackCoordinator extends Service {
         return result.whenComplete((reply, error) -> {
             opening = false;
             if (error != null) gate(false, 1);
-            if (slots[0] != null) preloadOwner();
+            updatePreloadGates();
         });
     }
     private boolean windowFor(Bundle source) {

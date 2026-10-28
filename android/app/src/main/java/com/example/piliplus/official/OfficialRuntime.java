@@ -1348,7 +1348,8 @@ final class OfficialRuntime {
         if (preloader != null)
             throw new IOException("Preloader initialization previously failed");
         preloader = construct("com.bilibili.ijk.preload.IJKNativePreloader");
-        preloads = createPreloadCache(preloader, OfficialPreloadCache.MAX_ENTRIES);
+        preloads = createPreloadCache(
+                preloader, OfficialPreloadCache.MAX_ENTRIES / OfficialPlaybackCoordinator.SLOT_COUNT);
         watchPreloads();
     }
     private void watchPreloads() {
