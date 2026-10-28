@@ -128,6 +128,10 @@ public final class OfficialPreloadQueueCheck {
                 "Actual cached preparation: other candidates retained, ACK ownership and late cancellation passed");
     }
     public static void main(String[] args) throws Exception {
+        checkQueue(30);
+        checkQueue(10);
+    }
+    private static void checkQueue(int capacity) throws Exception {
         storedPositionsFollowWrites();
         changedPositionReleasesPreviousWriter();
         OfficialRuntime priorityRuntime = new OfficialRuntime(context(), null, null);
@@ -168,7 +172,7 @@ public final class OfficialPreloadQueueCheck {
                     public void failed(Exception e) {
                         throw new AssertionError(e);
                     }
-                }, (delay, action) -> {}, SystemClock::elapsedRealtime, 30);
+                }, (delay, action) -> {}, SystemClock::elapsedRealtime, capacity);
         OfficialRuntime runtime = new OfficialRuntime(context(), null, null);
         field("preloads").set(runtime, cache);
         Control control = new Control();
@@ -182,7 +186,7 @@ public final class OfficialPreloadQueueCheck {
         drain.setAccessible(true);
         Method take = OfficialRuntime.class.getDeclaredMethod("takePreloadProbe", String.class);
         take.setAccessible(true);
-        String[] keys = new String[30];
+        String[] keys = new String[capacity];
         for (int i = 0; i < keys.length; i++)
             keys[i] = Character.toString((char) ('a' + i));
         Bundle request = new Bundle();
@@ -211,45 +215,45 @@ public final class OfficialPreloadQueueCheck {
         }
         queue.put("next", request);
         drain.invoke(runtime);
-        check(control.resumes == 1 && cache.size() == 30 && queue.size() == 1
-                && calls.subList(30, calls.size()).equals(List.of("interrupt:a", "remove:a")));
+        check(control.resumes == 1 && cache.size() == capacity && queue.size() == 1
+                && calls.subList(capacity, calls.size()).equals(List.of("interrupt:a", "remove:a")));
         drain.invoke(runtime);
-        check(calls.size() == 32 && queue.size() == 1);
+        check(calls.size() == capacity + 2 && queue.size() == 1);
         cache.event(999, 1, "REMOVED", 0);
         take.invoke(runtime, new Object[] {null});
-        check(cache.size() == 30 && queue.size() == 1 && calls.size() == 32);
+        check(cache.size() == capacity && queue.size() == 1 && calls.size() == capacity + 2);
         queue.clear();
         Bundle expired = new Bundle();
         expired.putLong("preloadQueuedAt", SystemClock.elapsedRealtime() - 30001);
         queue.put("expired", expired);
         queue.put("b", request);
         drain.invoke(runtime);
-        check(queue.isEmpty() && calls.size() == 32);
+        check(queue.isEmpty() && calls.size() == capacity + 2);
         field("player").set(runtime, new Handle());
         queue.put("next", request);
         drain.invoke(runtime);
-        check(queue.size() == 1 && control.pauses == 1 && calls.size() == 32);
+        check(queue.size() == 1 && control.pauses == 1 && calls.size() == capacity + 2);
         field("prepared").setBoolean(runtime, true);
         field("playbackBuffered").setLong(runtime, 4999);
         drain.invoke(runtime);
         check(control.resumes == 1 && queue.size() == 1);
         field("playbackBuffered").setLong(runtime, 5000);
         drain.invoke(runtime);
-        check(control.resumes == 2 && calls.size() == 32);
+        check(control.resumes == 2 && calls.size() == capacity + 2);
         field("preloadPermitUntil").setLong(runtime, 0);
         drain.invoke(runtime);
         check(control.pauses == 2 && queue.size() == 1);
         runtime.enablePreloads(false);
-        check(queue.isEmpty() && cache.size() == 30 && calls.size() == 32);
+        check(queue.isEmpty() && cache.size() == capacity && calls.size() == capacity + 2);
         Method scope = OfficialRuntime.class.getDeclaredMethod("syncPreloadScope", Bundle.class);
         scope.setAccessible(true);
         Bundle account = new Bundle();
         account.putString("preloadScope", "account-a");
         scope.invoke(runtime, account);
-        check(calls.size() == 32);
+        check(calls.size() == capacity + 2);
         account.putString("preloadScope", "account-b");
         scope.invoke(runtime, account);
-        check(removals.size() == 30 && cache.size() == 30 && queue.isEmpty());
+        check(removals.size() == capacity && cache.size() == capacity && queue.isEmpty());
         for (long[] movement : removals.values())
             cache.event(movement[0], movement[1], "REMOVED", 0);
         check(cache.size() == 0);

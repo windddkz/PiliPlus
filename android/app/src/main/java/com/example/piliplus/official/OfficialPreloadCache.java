@@ -75,6 +75,9 @@ final class OfficialPreloadCache<T> {
     int size() {
         return entries.size();
     }
+    int capacity() {
+        return capacity;
+    }
     int preparing() {
         int count = 0;
         for (Entry entry : entries.values())
