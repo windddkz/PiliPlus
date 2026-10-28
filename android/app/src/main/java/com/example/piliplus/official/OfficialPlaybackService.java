@@ -339,7 +339,10 @@ public class OfficialPlaybackService extends Service {
                     runtime.release();
                 } catch (Exception ignored) {
                 }
-                runtime.outputWindow(new Bundle());
+                try {
+                    runtime.outputWindow(new Bundle());
+                } catch (Exception ignored) {
+                }
                 if (surface != null)
                     surface.release();
                 thread.quitSafely();

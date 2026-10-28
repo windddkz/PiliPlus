@@ -99,7 +99,10 @@ final class OfficialRuntime {
     private int outputWindowGeneration = -1;
     private OfficialHdrSurface hdrSurface;
     private OfficialHdrSurface retainedHdrSurface;
-    void outputWindow(Bundle data) {
+    private long hdrWindowRevision;
+    private boolean hdrWindowReady;
+    void outputWindow(Bundle data) throws Exception {
+        if (hdrSurface != null) cancelInitialOutput();
         outputWindowGeneration = data.getInt("surfaceGeneration", -1);
         if (Build.VERSION.SDK_INT < 33)
             return;
@@ -119,8 +122,25 @@ final class OfficialRuntime {
     private void updateHdrSurface() {
         if (hdrSurface != null && (outputParent == null || !outputParent.isValid()
                 || (displayWidth > 0 && displayHeight > 0))) {
-            hdrSurface.update(outputParent, windowWidth, windowHeight, displayWidth, displayHeight,
-                    openRequest);
+            long revision = ++hdrWindowRevision, token = generation, source = load;
+            int window = outputWindowGeneration;
+            OfficialHdrSurface target = hdrSurface;
+            SurfaceControl parent = outputParent;
+            hdrWindowReady = false;
+            hdrSurface.update(parent, windowWidth, windowHeight, displayWidth, displayHeight,
+                    openRequest, command -> worker.post(command), () -> run(token, () -> {
+                        if (revision != hdrWindowRevision || source != load || target != hdrSurface
+                                || window != outputWindowGeneration || parent != outputParent
+                                || parent == null || !parent.isValid() || target.frameTransform == null
+                                || parked) return;
+                        hdrWindowReady = true;
+                        if (retainedResume && !wantedPlaying && outputSurface != null
+                                && outputSurface.isValid()) {
+                            pendingFirstVideoFrame = true;
+                            initialOutputReady = !waitForInitialOutput();
+                            deliverFirstVideoFrame();
+                        } else watchInitialOutput();
+                    }));
             if (firstVideoFrameDelivered) emit("frame_transform");
         }
     }
@@ -155,10 +175,13 @@ final class OfficialRuntime {
     private android.media.AudioTrack retainedAudio;
     private boolean parked, retainedResume;
 
-    private final class InitialOutput implements Runnable {
+    private final class InitialOutput implements Runnable, android.media.MediaCodec.OnFrameRenderedListener {
         final long token = generation, source = load;
         final Surface surface = outputSurface;
         final Object renderer = externalRenderer;
+        final OfficialHdrSurface hdr = hdrSurface;
+        final int window = outputWindowGeneration;
+        private android.media.MediaCodec codec;
         volatile long baseline = initialOutputPosition, position = -1;
         private volatile boolean clockReady;
         private long clockWaitStarted = -1;
@@ -167,27 +190,74 @@ final class OfficialRuntime {
 
         synchronized boolean current() {
             return !cancelled && initialOutput == this && token == generation && source == load
-                    && outputSurface == surface && player != null;
+                    && outputSurface == surface && player != null
+                    && (hdr == null || (hdr == hdrSurface && window == outputWindowGeneration));
         }
         synchronized void cancel() { cancelled = true; }
         synchronized boolean armed() { return !cancelled && armed; }
         synchronized void frame(long timestamp) throws Exception {
-            if (cancelled || token != generation || source != load) return;
+            if (!current() || (hdr != null && !hdrWindowReady)) return;
             boolean fresh = timestamp != lastTimestamp;
             lastTimestamp = timestamp;
             if (!armed && fresh && baseline >= 0 && timestamp / 1000 >= baseline
                     && wantedPlaying && clockReady && position > baseline) {
                 armed = true;
                 // This callback precedes this frame's swap; the window listener follows glFinish.
-                invoke(renderer, "resetHasCallFirstFrame");
+                if (hdr == null) invoke(renderer, "resetHasCallFirstFrame");
                 if (android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
                     android.util.Log.d("PiliPreload", "OUTPUT_CANDIDATE load=" + source
                             + " pts=" + timestamp + " position=" + position + " baseline=" + baseline);
             }
         }
+        void detachCodec() throws Exception {
+            android.media.MediaCodec old = codec;
+            codec = null;
+            try {
+                if (old != null) old.setOnFrameRenderedListener(null, null);
+            } catch (IllegalStateException ignored) {
+                // A quality switch may already have released the previous decoder.
+            } finally {
+                if (hdr != null) bridge("clearVideoCodec");
+            }
+        }
+        void complete() throws Exception {
+            if (!current() || !armed()) return;
+            if (android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
+                android.util.Log.d("PiliPreload", "OUTPUT_WINDOW load=" + load
+                        + " baseline=" + baseline);
+            initialOutputReady = true;
+            if (retainedResume) pendingFirstVideoFrame = true;
+            cancel();
+            worker.removeCallbacks(this);
+            if (hdr != null) detachCodec();
+            // Removing the SDR frame listener rebuilds filters; defer until output teardown.
+            else invoke(externalOutput, "setOnFirstFrameListener", (Object) null);
+            deliverFirstVideoFrame();
+        }
+        @Override public void onFrameRendered(android.media.MediaCodec sender, long pts, long nanos) {
+            OfficialRuntime.this.run(token, () -> {
+                if (!current() || sender != codec) return;
+                // This library supplies media PTS in nanos too; only use the explicit PTS field.
+                frame(pts);
+                if (armed()) complete();
+            });
+        }
         @Override public void run() {
             if (!current() || armed() || !wantedPlaying || baseline < 0) return;
             OfficialRuntime.this.run(token, () -> {
+                if (hdr != null) {
+                    android.media.MediaCodec next = (android.media.MediaCodec) bridge("getVideoCodec");
+                    if (next != null && next != codec) {
+                        detachCodec();
+                        try {
+                            next.setOnFrameRenderedListener(this, worker);
+                            codec = next;
+                        } catch (IllegalStateException ignored) {
+                            // Native quality changes can release this codec between GET and registration.
+                            bridge("clearVideoCodec");
+                        }
+                    }
+                }
                 boolean observe = graphActive;
                 clockReady = false;
                 if (observe) bridge("beginOutputClockRead");
@@ -702,7 +772,8 @@ final class OfficialRuntime {
         emit("first_video_frame");
     }
     private boolean waitForInitialOutput() {
-        return (startPosition > 0 || retainedResume) && externalRenderer != null && hdrSurface == null
+        return (startPosition > 0 || retainedResume)
+                && (hdrSurface == null ? externalRenderer != null : retainedResume)
                 && openRequest != null && openRequest.getBoolean("waitForPlaybackOutput");
     }
     private void cancelInitialOutput() throws Exception {
@@ -711,6 +782,7 @@ final class OfficialRuntime {
         old.cancel();
         initialOutput = null;
         worker.removeCallbacks(old);
+        if (old.hdr != null) old.detachCodec();
         if (externalOutput != null) {
             invoke(externalOutput, "setOnFrameRenderedListener", (Object) null);
             invoke(externalOutput, "setOnFirstFrameListener", (Object) null);
@@ -720,6 +792,10 @@ final class OfficialRuntime {
         if (initialOutput != null || firstVideoFrameDelivered || !waitForInitialOutput()
                 || outputSurface == null || !outputSurface.isValid()) return;
         InitialOutput watch = initialOutput = new InitialOutput();
+        if (watch.hdr != null) {
+            worker.post(watch);
+            return;
+        }
         Object each = Proxy.newProxyInstance(loader, new Class<?>[] {cls(
                 "tv.danmaku.ijk.media.player.render.output.IJKEXTRendererInterface$OnFrameRenderedListener")},
                 (proxy, method, args) -> {
@@ -740,17 +816,7 @@ final class OfficialRuntime {
                         case "equals": return proxy == args[0];
                         case "onFirstFrame":
                             if (watch.armed()) worker.post(() -> run(watch.token, () -> {
-                                if (!watch.current()) return;
-                                if (android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
-                                    android.util.Log.d("PiliPreload", "OUTPUT_WINDOW load=" + load
-                                            + " baseline=" + watch.baseline);
-                                initialOutputReady = true;
-                                if (retainedResume) pendingFirstVideoFrame = true;
-                                watch.cancel();
-                                worker.removeCallbacks(watch);
-                                // Removing the frame listener rebuilds filters; defer until output teardown.
-                                invoke(externalOutput, "setOnFirstFrameListener", (Object) null);
-                                deliverFirstVideoFrame();
+                                watch.complete();
                             }));
                             return null;
                         default: throw new UnsupportedOperationException(method.getName());
@@ -1822,8 +1888,9 @@ final class OfficialRuntime {
     }
     boolean park(long requestedLoad) throws Exception {
         if (parked) return requestedLoad == load;
-        if (requestedLoad != load || player == null || !prepared || externalRenderer == null
-                || hdrSurface != null || openRequest == null || openRequest.getBoolean("isLive")
+        if (requestedLoad != load || player == null || !prepared
+                || (hdrSurface == null ? externalRenderer == null : !hdrSurface.surface.isValid())
+                || openRequest == null || openRequest.getBoolean("isLive")
                 || openRequest.getBoolean("audioOnly") || awaitingPreload != 0
                 || awaitingOutput != null || videoControlRequest != 0 || capturePending
                 || resourceUpdates.get() != 0 || (startPosition > 0 && !initialSeekComplete))
@@ -2606,6 +2673,10 @@ final class OfficialRuntime {
         }
         if (hdrSurface != null) {
             updateHdrSurface();
+            if (retainedResume && wantedPlaying && surface != null && surface.isValid()) {
+                wantedPlaying = false;
+                play(true);
+            }
             return;
         }
         if (externalRenderer != null) {
@@ -2941,6 +3012,8 @@ final class OfficialRuntime {
         cancelResourceRefresh();
         cancelInitialOutput();
         parked = retainedResume = false;
+        ++hdrWindowRevision;
+        hdrWindowReady = false;
         retention = null;
         retainedAudio = null;
         ++captureSerial;

@@ -22,7 +22,7 @@ final class OfficialHdrSurface implements AutoCloseable {
     // Native setGeometry accepts mirror bits; the Java Rotation annotation omits them.
     @android.annotation.SuppressLint("WrongConstant")
     void update(SurfaceControl parent, int windowWidth, int windowHeight, int videoWidth,
-            int videoHeight, Bundle options) {
+            int videoHeight, Bundle options, java.util.concurrent.Executor executor, Runnable committed) {
         boolean visible = parent != null && parent.isValid() && windowWidth > 0 && windowHeight > 0
                 && videoWidth > 0 && videoHeight > 0;
         frameTransform = null;
@@ -54,7 +54,7 @@ final class OfficialHdrSurface implements AutoCloseable {
                         Math.copySign((float) height / windowHeight, y),
                         left / windowWidth, top / windowHeight, (float) videoWidth / videoHeight};
             }
-            transaction.apply();
+            transaction.addTransactionCommittedListener(executor, committed::run).apply();
         }
     }
     @Override
