@@ -606,9 +606,9 @@ void main() {
   );
 
   test(
-    'unavailable resources and unverified HDR handoff cannot resume',
+    'HDR handoff retains prepared sources; unavailable and unknown sources cannot resume',
     () async {
-      for (final quality in [125, 126, 129]) {
+      for (final quality in [125, 126, 127, 129]) {
         final track = DashTrack(
           source: 'https://example.invalid/video',
           id: quality,
@@ -622,7 +622,10 @@ void main() {
             audioSource: null,
           ),
         );
-        expect(player.resumableIdentity, isNull);
+        expect(
+          player.resumableIdentity,
+          quality == 125 || quality == 126 ? isNotNull : isNull,
+        );
         await player.dispose();
       }
       final player = await preparedLadder();

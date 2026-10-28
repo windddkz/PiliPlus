@@ -73,7 +73,7 @@ class OfficialPlayer extends PlatformPlayer {
   String? _sourcePreloadScope;
   (int, int)? get resumableIdentity {
     final quality = videoQuality ?? _networkSource?.videoTrack?.id;
-    // shortcut: HDR and unknown sources keep reopening until their retained-surface handoff is verified.
+    // Native park validates the actual HDR output target and audio session.
     if (_disposed ||
         _disposing != null ||
         _dead ||
@@ -90,7 +90,7 @@ class OfficialPlayer extends PlatformPlayer {
         _audioOnly ||
         quality == null ||
         quality <= 0 ||
-        quality > 120) {
+        (quality > 120 && quality != 125 && quality != 126)) {
       return null;
     }
     return (session, _load);
