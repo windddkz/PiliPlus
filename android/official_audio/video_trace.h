@@ -1,4 +1,5 @@
-// shortcut: fixed-target debug traces only; synchronize child inspection before testing concurrent surface replacement.
+// shortcut: child inspection remains debug-only; synchronize it before concurrent surface trace tests.
+#include "video_output.h"
 #define VIDEO_TRACE_ROWS 8192
 typedef struct {
     uint64_t begin, end;
@@ -28,6 +29,13 @@ static void record_video(VideoTraceRow *r) {
     pthread_mutex_unlock(&video_trace_lock);
 }
 static int observed_video_submit(void *self, void *frame) {
+    uint64_t codec_epoch = 0;
+    int read_codec = begin_video_codec_read(&codec_epoch);
+    if (!video_trace_enabled) {
+        int result = ((int (*)(void *, void *))(base + 0x19be94))(self, frame);
+        if (read_codec) observe_video_codec(frame, codec_epoch);
+        return result;
+    }
     VideoTraceRow r = {.begin = monotonic_ns()};
     if (frame) {
         r.pts = FIELD(frame, 0x18, int64_t);
@@ -43,26 +51,37 @@ static int observed_video_submit(void *self, void *frame) {
         r.render_timestamp = FIELD(child, 0x68, int64_t);
     }
     int result = ((int (*)(void *, void *))(base + 0x19be94))(self, frame);
+    if (read_codec) observe_video_codec(frame, codec_epoch);
     r.result = result;
     record_video(&r);
     return result;
 }
 static void observed_video_update(void *self) {
+    if (!video_trace_enabled) {
+        ((void (*)(void *))(base + 0x19bd30))(self);
+        return;
+    }
     VideoTraceRow r = {.begin = monotonic_ns(), .kind = 1};
     ((void (*)(void *))(base + 0x19bd30))(self);
     record_video(&r);
 }
 static int replace_video_trace(int install) {
-    if (!video_trace_enabled)
-        return 0;
+    if (install && (FIELD((void *)base, 0x1c60dc, uint32_t) != 0xa9412009
+            || FIELD((void *)base, 0x1c346c, uint32_t) != 0xf9401c00
+            || FIELD((void *)base, 0x1cc99c, uint32_t) != 0xf9400800))
+        return -1;
     uintptr_t original[2] = {base + 0x19be94, base + 0x19bd30},
               next[2] = {(uintptr_t)observed_video_submit, (uintptr_t)observed_video_update};
     if (install) {
         video_count = video_overflow = 0;
         video_submits = video_updates = 0;
     }
-    return patch_pair((uintptr_t *)(base + 0x2bb970), (uintptr_t *)(base + 0x2bb978),
-                      install ? original : next, install ? next : original, mprotect);
+    JNIEnv *env = output_env();
+    if (!env) return -1;
+    int result = patch_pair((uintptr_t *)(base + 0x2bb970), (uintptr_t *)(base + 0x2bb978),
+            install ? original : next, install ? next : original, mprotect);
+    if (!result) clear_video_codec(env);
+    return result;
 }
 static int dump_video_trace(FILE *out) {
     if (fputs(

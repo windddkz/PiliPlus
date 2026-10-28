@@ -25,6 +25,8 @@ public final class DspBridge {
     public static native void beginOutputClockRead();
     public static native long endOutputClockRead();
     public static native Object getAudioTrack();
+    public static native Object getVideoCodec();
+    public static native void clearVideoCodec();
     public static native String getOutputState();
     public static native int finishVideoTrace(String path);
     public static native String finishGraphAdapter();
