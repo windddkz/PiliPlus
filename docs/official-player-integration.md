@@ -2218,3 +2218,10 @@ E601在同一AVC素材、零起点、8秒预载条件下交错测了455和458b�
 官方coldSwitchItemLocked先订阅目标状态与错误，再调用switchItem；回收到池中的resetForPooling另行等待STOPPED。E603已用原APK字节码核对换片调用，并以原455资产运行12次独立宿主切换。直接switchItem虽能成功换片，native仍执行PlayerCoreStop，音频session也全部改变。删除外层stop无法自动保留解码与音频链路。
 
 自动起播对照消除了电脑轮询后的启动等待，三对内部图像耗时仍有正有负，暂时保持APP现有流程。旧item在候选中保留至新prepared后才释放；所有试验均核验graph/DSP恢复，实际安装和用户设置保持。真实APP淘汰后约801毫秒的样本见[E602](research-evidence.json)，换片契约、测量边界和清理清单见[E603](research-evidence.json)。
+
+
+## 按设备内存分配播放槽预算
+
+官方IJKPlayerPool.Companion以4构造池，本项目采用独立工作进程，复制该容量前先测试了四路4K解码、暂停、窗口解绑及恢复。E604的第四路使独立宿主合计PSS增加约314MiB，所有进程及graph/DSP最终释放通过。候选982b1d0据此仅在系统总内存至少12GiB且非low-RAM设备启用四槽，其他设备保留三槽。该阈值与资源成本仍需其他机型验证。
+
+OfficialPlaybackBudget由协调器和各工作服务共用。预载总数固定30，四槽分为8/8/7/7；第一槽磁盘24GiB，其余平分8GiB。Runtime接收所属槽的实际容量，满载任务继续等ACK释放。Manifest中的第四服务不导出；第四槽死亡、四种前台槽的压力回收与过期保护已检查。完整APK及应用内性能回归尚待执行，稳定交付仍为455。[E604](research-evidence.json)
