@@ -34,6 +34,7 @@ final class OfficialRuntime {
     private DexClassLoader loader;
     private Object player, item, externalRenderer, externalOutput;
     private Object idlePlayer;
+    private Object warmRenderer;
     private CompletableFuture<Void> resettingPlayer;
     private Object preloader, foregroundPreloader, awaitingPreloader;
     private OfficialPreloadCache<NativeMedia> preloads, foregroundPreloads;
@@ -524,6 +525,29 @@ final class OfficialRuntime {
         initialize();
         // The official bootstrap probes GPU capabilities before creating a playback window.
         invoke(cls("tv.danmaku.ijk.media.player.render.core.BiliRenderContext"), "init", context);
+        if (player == null && externalRenderer == null && warmRenderer == null) {
+            warmRenderer = createExternalRenderer();
+            preloadTrace("RENDER_WARM");
+        }
+    }
+    private Object createExternalRenderer() throws Exception {
+        invoke(cls("tv.danmaku.ijk.media.player.render.core.BiliRenderContext"), "init", context);
+        cls("tv.danmaku.ijk.media.player.render.IjkExternalRenderThread")
+                .getField("EXTERNAL_RENDER_TYPE").setInt(null, 0);
+        return construct("tv.danmaku.ijk.media.player.render.IjkExternalRenderThread");
+    }
+    private Object takeExternalRenderer() throws Exception {
+        Object renderer = warmRenderer;
+        warmRenderer = null;
+        if (renderer != null) preloadTrace("RENDER_TAKE");
+        return renderer != null ? renderer : createExternalRenderer();
+    }
+    private void releaseWarmRenderer() throws Exception {
+        if (warmRenderer != null) {
+            invoke(warmRenderer, "quitExternalRender");
+            warmRenderer = null;
+            preloadTrace("RENDER_DROP");
+        }
     }
     private java.util.ArrayList<String> preferredVideoCodecs;
     private boolean queriedVideoCodecs;
@@ -1564,6 +1588,7 @@ final class OfficialRuntime {
             drainPreloads();
     }
     void trimPreloads() throws Exception {
+        releaseWarmRenderer();
         enablePreloads(false);
         takePreloadProbe(null);
         pendingPreloads.clear();
@@ -1736,7 +1761,7 @@ final class OfficialRuntime {
         return selected;
     }
     void close() throws Exception {
-        release();
+        release(false, true);
         drainPreloads();
         // Unconfirmed native ownership is reclaimed by the existing failed-close process barrier.
         if ((preloads != null && preloads.isBroken())
@@ -1996,7 +2021,7 @@ final class OfficialRuntime {
         Object reusable = idlePlayer;
         idlePlayer = null;
         try {
-            release(request.getBoolean("preserveOutput"));
+            release(request.getBoolean("preserveOutput"), true);
             load = request.getLong("load", 1);
             stage("runtime");
             initialize();
@@ -2218,13 +2243,7 @@ final class OfficialRuntime {
         boolean directHdr = hdr && Build.VERSION.SDK_INT >= 33;
         if (!audioOnly && surface != null && !directHdr) {
             if (externalRenderer == null) {
-                invoke(cls("tv.danmaku.ijk.media.player.render.core.BiliRenderContext"), "init",
-                        context);
-                cls("tv.danmaku.ijk.media.player.render.IjkExternalRenderThread")
-                        .getField("EXTERNAL_RENDER_TYPE")
-                        .setInt(null, 0);
-                externalRenderer =
-                        construct("tv.danmaku.ijk.media.player.render.IjkExternalRenderThread");
+                externalRenderer = takeExternalRenderer();
                 invoke(externalRenderer, "setDisableSurfaceAlign", true);
                 Object render = externalOutput =
                         construct("tv.danmaku.ijk.media.player.render.output.IJKPlayerExternalRender");
@@ -2905,6 +2924,9 @@ final class OfficialRuntime {
         }
     }
     private void release(boolean preserveOutput) throws Exception {
+        release(preserveOutput, false);
+    }
+    private void release(boolean preserveOutput, boolean preserveWarmRenderer) throws Exception {
         CompletableFuture<Void> reset = resettingPlayer;
         resettingPlayer = null;
         if (reset != null) reset.completeExceptionally(new IOException("Player reset cancelled"));
@@ -2993,5 +3015,6 @@ final class OfficialRuntime {
         outputSurface = null;
         loudnessMode = "off";
         loudness = OfficialLoudness.resolve("off", null, null);
+        if (!preserveWarmRenderer) releaseWarmRenderer();
     }
 }
