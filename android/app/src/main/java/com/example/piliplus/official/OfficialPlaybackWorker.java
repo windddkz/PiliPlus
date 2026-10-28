@@ -20,12 +20,18 @@ public abstract class OfficialPlaybackWorker extends OfficialPlaybackService {
     public static final class Third extends OfficialPlaybackWorker {
         public Third() { super(2); }
     }
+    public static final class Fourth extends OfficialPlaybackWorker {
+        public Fourth() { super(3); }
+    }
     private static final class ScopedApplication extends Application {
         ScopedApplication(Context context) { attachBaseContext(context); }
         @Override public Context getApplicationContext() { return this; }
     }
     @Override protected long mediaCacheBudget() {
-        return slot == 0 ? 24L << 30 : 4L << 30;
+        return OfficialPlaybackBudget.diskBytes(slot, OfficialPlaybackBudget.slots(this));
+    }
+    @Override protected int preloadCapacity() {
+        return OfficialPlaybackBudget.preloads(slot, OfficialPlaybackBudget.slots(this));
     }
     @Override protected File runtimeFilesDir() {
         try {
@@ -47,7 +53,7 @@ public abstract class OfficialPlaybackWorker extends OfficialPlaybackService {
             }
             @Override public File getFilesDir() { return directory(base.getFilesDir(), "files"); }
             @Override public File getCacheDir() {
-                // The sole preload owner also adopts the existing cache and its eviction policy.
+                // Slot zero adopts the existing cache; other workers own isolated directories.
                 return slot == 0 ? base.getCacheDir() : directory(base.getCacheDir(), "cache");
             }
             @Override public File getCodeCacheDir() { return directory(base.getCodeCacheDir(), "code"); }

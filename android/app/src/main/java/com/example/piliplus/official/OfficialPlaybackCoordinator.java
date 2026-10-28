@@ -10,11 +10,13 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
-/** One frontend, one background preload owner, and bounded independently clocked playback slots. */
+/** One frontend with bounded, independently clocked playback slots and media preloads. */
 public final class OfficialPlaybackCoordinator extends Service {
-    static final int SLOT_COUNT = 3;
+    static final int SLOT_COUNT = OfficialPlaybackBudget.MAX_SLOTS;
+    private int slotCount = 3;
     private static final Class<?>[] WORKERS = {OfficialPlaybackWorker.First.class,
-            OfficialPlaybackWorker.Second.class, OfficialPlaybackWorker.Third.class};
+            OfficialPlaybackWorker.Second.class, OfficialPlaybackWorker.Third.class,
+            OfficialPlaybackWorker.Fourth.class};
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Slot[] slots = new Slot[SLOT_COUNT];
     private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
@@ -46,7 +48,11 @@ public final class OfficialPlaybackCoordinator extends Service {
             android.util.Log.d("PiliPool", value);
     }
     @Override public IBinder onBind(Intent intent) { return inbox.getBinder(); }
-    @Override public void onCreate() { super.onCreate(); main.postDelayed(this::expire, 30000); }
+    @Override public void onCreate() {
+        super.onCreate();
+        slotCount = OfficialPlaybackBudget.slots(this);
+        main.postDelayed(this::expire, 30000);
+    }
     private void kill() { android.os.Process.killProcess(android.os.Process.myPid()); }
     private void terminate() {
         if (terminating) return;
@@ -317,14 +323,14 @@ public final class OfficialPlaybackCoordinator extends Service {
         Integer index = preloadOwners.get(token);
         if (index != null || !create) return index == null ? -1 : index;
         index = nextPreloadOwner;
-        nextPreloadOwner = (nextPreloadOwner + 1) % SLOT_COUNT;
+        nextPreloadOwner = (nextPreloadOwner + 1) % slotCount;
         preloadOwners.put(token, index);
         if (preloadOwners.size() > 128) preloadOwners.remove(preloadOwners.keySet().iterator().next());
         return index;
     }
     private CompletableFuture<Bundle> preloadGate(Slot target) {
-        int rank = (target.index - preloadTurn + SLOT_COUNT) % SLOT_COUNT;
-        int budget = gateParallelism / SLOT_COUNT + (rank < gateParallelism % SLOT_COUNT ? 1 : 0);
+        int rank = (target.index - preloadTurn + slotCount) % slotCount;
+        int budget = gateParallelism / slotCount + (rank < gateParallelism % slotCount ? 1 : 0);
         Bundle gate = new Bundle();
         gate.putBoolean("allowed", gateAllowed && !opening && budget > 0);
         gate.putInt("parallelism", Math.max(1, budget));
@@ -342,9 +348,9 @@ public final class OfficialPlaybackCoordinator extends Service {
     }
     private void gate(boolean allowed, int parallelism) {
         long now = SystemClock.elapsedRealtime();
-        boolean rotate = allowed && parallelism < SLOT_COUNT && now >= nextPreloadTurn;
+        boolean rotate = allowed && parallelism < slotCount && now >= nextPreloadTurn;
         if (gateAllowed == allowed && gateParallelism == parallelism && !rotate) return;
-        if (rotate) { preloadTurn = (preloadTurn + 1) % SLOT_COUNT; nextPreloadTurn = now + 1000; }
+        if (rotate) { preloadTurn = (preloadTurn + 1) % slotCount; nextPreloadTurn = now + 1000; }
         gateAllowed = allowed; gateParallelism = parallelism;
         updatePreloadGates();
     }
@@ -452,7 +458,7 @@ public final class OfficialPlaybackCoordinator extends Service {
                 });
     }
     private CompletableFuture<Slot> freeSlot() {
-        for (int i = 0; i < SLOT_COUNT; i++) {
+        for (int i = 0; i < slotCount; i++) {
             Slot slot = slots[i];
             if (slot == null) { Slot created = slot(i); return created.ready.thenApply(ignored -> created); }
             if (!slot.retired && slot.source == null) return slot.ready.thenApply(ignored -> slot);

@@ -130,6 +130,8 @@ public final class OfficialPreloadQueueCheck {
     public static void main(String[] args) throws Exception {
         checkQueue(30);
         checkQueue(10);
+        checkQueue(8);
+        checkQueue(7);
     }
     private static void checkQueue(int capacity) throws Exception {
         storedPositionsFollowWrites();

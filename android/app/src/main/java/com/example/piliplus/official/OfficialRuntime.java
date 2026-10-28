@@ -304,7 +304,15 @@ final class OfficialRuntime {
     OfficialRuntime(Context context, Handler worker, Events events, long cacheBudget) {
         this(context, worker, events, cacheBudget, context.getFilesDir());
     }
+    private final int preloadCapacity;
     OfficialRuntime(Context context, Handler worker, Events events, long cacheBudget, File runtimeFiles) {
+        this(context, worker, events, cacheBudget, runtimeFiles, OfficialPlaybackBudget.preloads(0, 3));
+    }
+    OfficialRuntime(Context context, Handler worker, Events events, long cacheBudget, File runtimeFiles,
+            int preloadCapacity) {
+        if (preloadCapacity < 1 || preloadCapacity > OfficialPreloadCache.MAX_ENTRIES)
+            throw new IllegalArgumentException("Invalid preload capacity");
+        this.preloadCapacity = preloadCapacity;
         this.runtimeFiles = runtimeFiles;
         this.context = context;
         this.worker = worker;
@@ -1444,7 +1452,7 @@ final class OfficialRuntime {
             throw new IOException("Preloader initialization previously failed");
         preloader = construct("com.bilibili.ijk.preload.IJKNativePreloader");
         preloads = createPreloadCache(
-                preloader, OfficialPreloadCache.MAX_ENTRIES / OfficialPlaybackCoordinator.SLOT_COUNT);
+                preloader, preloadCapacity);
         watchPreloads();
     }
     private void watchPreloads() {

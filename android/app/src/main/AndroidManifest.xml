@@ -63,6 +63,10 @@
             android:name=".official.OfficialPlaybackWorker$Third"
             android:exported="false"
             android:process=":official_player2" />
+        <service
+            android:name=".official.OfficialPlaybackWorker$Fourth"
+            android:exported="false"
+            android:process=":official_player3" />
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="false" />

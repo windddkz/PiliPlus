@@ -21,7 +21,7 @@ import java.util.*;
 import java.util.concurrent.*;
 public class Check {
  static class Bundle extends HashMap<String,Object> {String getString(String key){return (String)get(key);} long getLong(String k){return getLong(k,0);} long getLong(String k,long v){return containsKey(k)?(Long)get(k):v;} boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}}
- Slot[] slots=new Slot[3];Slot active;int stopped,unbound,releases,allocations;
+ Slot[] slots=new Slot[4];Slot active;int stopped,unbound,releases,allocations;
  void terminate(){stopped++;}void unbindService(Object ignored){unbound++;}
  class Slot {
   int index=0;long epoch,exitPosition;CompletableFuture<Bundle> stable;boolean retired,retained=true,bound=true;
@@ -53,6 +53,8 @@ public class Check {
   CompletableFuture<Boolean> stoppedFirst=activeRequest.handle((r,e)->c.stopped==1);
   playing.died();check(stoppedFirst.join(),"Active error replied before termination began");
   check(c.stopped==1&&c.slots[0]==null,"Unexpected active death did not stop the owner");
+  Check fourth=new Check();Slot last=fourth.new Slot();last.index=3;fourth.slots[3]=last;last.died();
+  check(fourth.slots[3]==null&&last.gone.isDone()&&!last.retained,"Fourth worker death leaked ownership");
   Check fresh=new Check();Slot held=fresh.new Slot();Bundle request=new Bundle();
   for(String name:new String[]{"cacheScope","preloadScope","source","audio"}){held.source.put(name,name);request.put(name,name);}
   held.source.put("frameKey","old-page");request.put("frameKey","new-page");

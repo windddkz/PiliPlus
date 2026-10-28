@@ -68,10 +68,11 @@ public class OfficialPlaybackService extends Service {
         thread.start();
         worker = new Handler(thread.getLooper());
         runtime = new OfficialRuntime(
-                runtimeContext(), worker, event -> send(EVENT, 0, event), mediaCacheBudget(), runtimeFilesDir());
+                runtimeContext(), worker, event -> send(EVENT, 0, event), mediaCacheBudget(), runtimeFilesDir(), preloadCapacity());
     }
     protected java.io.File runtimeFilesDir() { return runtimeContext().getFilesDir(); }
     protected Context runtimeContext() { return getApplicationContext(); }
+    protected int preloadCapacity() { return OfficialPlaybackBudget.preloads(0, 3); }
     protected long mediaCacheBudget() { return OfficialMediaCache.TOTAL_BYTES; }
     @Override
     public IBinder onBind(Intent intent) {
