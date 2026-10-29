@@ -29,6 +29,7 @@ final class OfficialPreloadCache<T> {
         final T item;
         long movement;
         State state = State.ADDING;
+        boolean removingPreparation;
         Consumer<T> consumer;
         Entry(String key, T item) {
             this.key = key;
@@ -81,9 +82,25 @@ final class OfficialPreloadCache<T> {
     int preparing() {
         int count = 0;
         for (Entry entry : entries.values())
-            if (entry.state == State.ADDING)
+            if (entry.state == State.ADDING
+                    || (entry.state == State.REMOVING && entry.removingPreparation))
                 count++;
         return count;
+    }
+    void preemptPreparation(int incomingPriority) {
+        if (broken)
+            return;
+        Entry victim = null;
+        for (Entry entry : entries.values()) {
+            if (entry.state == State.REMOVING)
+                return;
+            if (entry.state == State.ADDING && entry.consumer == null
+                    && priority.applyAsInt(entry.item) > incomingPriority
+                    && (victim == null || priority.applyAsInt(entry.item) > priority.applyAsInt(victim.item)))
+                victim = entry;
+        }
+        if (victim != null)
+            remove(victim);
     }
     T ready(long task) {
         Entry entry = entries.get(task);
@@ -285,6 +302,8 @@ final class OfficialPreloadCache<T> {
     }
 
     private void remove(Entry entry) {
+        // Native preparation still owns its concurrency slot until the exact removal ACK.
+        entry.removingPreparation = entry.state == State.ADDING;
         entry.state = State.REMOVING;
         entry.consumer = null;
         entry.movement = ++serial;

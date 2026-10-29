@@ -49,6 +49,29 @@ public final class OfficialPreloadCacheTest {
     public static void main(String[] args) throws Exception {
         {
             Fake f = new Fake();
+            java.util.Map<String, Integer> ranks = new java.util.HashMap<>();
+            ranks.put("selected", 1000); ranks.put("busy", 100); ranks.put("ready", 2000);
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now, 7, 30000, ranks::get);
+            c.add("selected", "selected");
+            c.takeReady("selected", item -> {});
+            c.add("ready", "ready"); c.event(0, f.task, "READY", 0);
+            c.add("busy", "busy"); long task = f.task;
+            int count = f.calls.size();
+            c.preemptPreparation(100);
+            check(f.calls.size() == count);
+            c.preemptPreparation(0);
+            long removal = f.request;
+            check(f.calls.subList(count, f.calls.size()).equals(List.of("interrupt:busy", "remove:busy")));
+            check(c.preparing() == 2 && c.ready("ready"));
+            c.preemptPreparation(-1);
+            c.event(0, task, "READY", 0);
+            c.event(removal + 1, task, "REMOVED", 0);
+            check(c.preparing() == 2 && f.calls.size() == count + 2);
+            c.event(removal, task, "REMOVED", 0);
+            check(c.preparing() == 1 && c.size() == 2 && c.ready("ready"));
+        }
+        {
+            Fake f = new Fake();
             OfficialPreloadCache<String> c = new OfficialPreloadCache<>(
                     f, f, () -> f.now, 2, 30000, item -> item.equals("visible") ? 0 : 100);
             c.add("a", "visible");

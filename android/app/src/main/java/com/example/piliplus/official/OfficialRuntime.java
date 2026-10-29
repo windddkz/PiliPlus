@@ -1740,8 +1740,10 @@ final class OfficialRuntime {
                 return;
             if (preloads.preparing() + preloadProbes.size()
                     >= (coordinatedPreloads ? coordinatedParallelism
-                            : player == null ? PRELOAD_PARALLELISM : 1))
+                            : player == null ? PRELOAD_PARALLELISM : 1)) {
+                preloads.preemptPreparation(preloadPriority(request.getString("preloadCandidate")));
                 return;
+            }
             if (preloads.size() + preloadProbes.size() >= preloads.capacity()) {
                 preloads.makeRoom(preloadPriority(request.getString("preloadCandidate")));
                 return;
