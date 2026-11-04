@@ -120,6 +120,23 @@ class AudioController extends GetxController
   bool _currentSource(int revision) =>
       !_closing && !isClosed && revision == _sourceRevision;
 
+  void _rememberVideoPosition(Duration position, {bool completed = false}) {
+    final video = _videoDetailController;
+    if (video == null ||
+        video.isClosed ||
+        subId.isEmpty ||
+        video.cid.value != subId.first.toInt()) {
+      return;
+    }
+    video.playedTime = position;
+    // Returning to the video page also consults the preload checkpoint.
+    VideoHttp.rememberPlaybackPosition(
+      video.data.officialPreloadToken,
+      position,
+      completed: completed,
+    );
+  }
+
   Future<T> _enqueue<T>(Future<T> Function() action) {
     final result = _commands.then((_) => action());
     _commands = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
@@ -814,7 +831,7 @@ class AudioController extends GetxController
             _updatePlaybackState(position: position);
           }
           this.position.value = seconds;
-          _videoDetailController?.playedTime = position;
+          _rememberVideoPosition(position, completed: current.state.completed);
         }
       }),
       stream.duration.listen((duration) {
@@ -844,7 +861,7 @@ class AudioController extends GetxController
       stream.completed.listen((completed) {
         if (!audioFocusAvailable || !identical(player, current)) return;
         if (completed) {
-          _videoDetailController?.playedTime = current.state.duration;
+          _rememberVideoPosition(current.state.duration, completed: true);
           unawaited(audioSessionHandler?.release(this));
           _playerStatus = .completed;
           _startStatusTimer();
@@ -1227,6 +1244,13 @@ class AudioController extends GetxController
 
   void stopPlayback() {
     if (_closing) return;
+    final current = player;
+    if (current != null && !_opening) {
+      _rememberVideoPosition(
+        current.state.position,
+        completed: current.state.completed,
+      );
+    }
     _closing = true;
     ++_sourceRevision;
     _wantsPlay = false;
