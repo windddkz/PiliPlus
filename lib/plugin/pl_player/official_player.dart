@@ -66,6 +66,9 @@ class OfficialPlayer extends PlatformPlayer {
   late StreamSubscription<dynamic> _events;
   int session = 0;
   int _load = 0;
+  int get loadGeneration => _load;
+  int _desiredWindowMaximum = 0;
+  (int, int)? _windowQualityRequest;
   String? _frameKey;
   String? get frameKey => _frameKey;
   String? _windowKey;
@@ -664,6 +667,7 @@ class OfficialPlayer extends PlatformPlayer {
           for (final track in source.videoTracks) track.forSource(track.source),
         ],
         'automaticVideo': source.automaticVideo,
+        'windowMaxQuality': source.windowMaxQuality,
       },
     },
   };
@@ -731,6 +735,8 @@ class OfficialPlayer extends PlatformPlayer {
     _isLive = isLive;
     final original = source;
     _networkSource = source is NetworkSource ? source : null;
+    _desiredWindowMaximum = 0;
+    _windowQualityRequest = null;
     _filePositionCheckpoint = source is FileSource
         ? source.onPositionCheckpoint
         : null;
@@ -905,6 +911,7 @@ class OfficialPlayer extends PlatformPlayer {
           );
         }
       case 'quality':
+        _acceptWindowMaximum(event['windowMaxQuality']);
         _acceptQuality(event['quality'], event['automaticVideo']);
       case 'resource_refresh':
         final request = event['requestId'];
@@ -924,6 +931,7 @@ class OfficialPlayer extends PlatformPlayer {
             event['requestId'] == pending.$1 &&
             _disposing == null) {
           _pendingResource = null;
+          pending.$3.growWindowQuality(_networkSource?.windowMaxQuality ?? 0);
           _networkSource = pending.$3;
           if (_networkSource?.officialPreloadToken case final token?) {
             _registerCheckpointOwner(token);
@@ -968,7 +976,9 @@ class OfficialPlayer extends PlatformPlayer {
           return;
         }
         _initialSeekTarget = null;
+        _acceptWindowMaximum(event['windowMaxQuality']);
         _nativePrepared = true;
+        unawaited(_applyWindowMaximum());
         _refreshPosition = state.position = Duration(milliseconds: position);
         state.duration = Duration(milliseconds: duration);
         _updateSubtitle();
@@ -984,6 +994,7 @@ class OfficialPlayer extends PlatformPlayer {
         bufferingController.add(false);
       case 'prepared':
         _nativePrepared = true;
+        unawaited(_applyWindowMaximum());
         _finishPreparation();
         state.buffering = false;
         bufferingController.add(false);
@@ -1099,6 +1110,7 @@ class OfficialPlayer extends PlatformPlayer {
           sampleRate: (event['sampleRate'] as num?)?.toInt(),
           channels: event['channelLayout'] as String?,
         );
+        _acceptWindowMaximum(event['windowMaxQuality']);
         _acceptQuality(event['videoQuality'], event['automaticVideo']);
         audioCodec = event['audioCodec'] as String? ?? '';
         loudnessState = event['loudnessState'] as String? ?? 'disabled';
@@ -1206,6 +1218,70 @@ class OfficialPlayer extends PlatformPlayer {
     'flipX': horizontal,
     'flipY': vertical,
   });
+  void _acceptWindowMaximum(Object? maximum) {
+    if (maximum is int && const {0, 32, 64, 80, 116}.contains(maximum)) {
+      _networkSource?.growWindowQuality(maximum);
+    }
+  }
+
+  Future<void> updateVideoWindow(int load, double areaRatio) async {
+    if (load != _load ||
+        !areaRatio.isFinite ||
+        areaRatio <= 0 ||
+        _audioOnly ||
+        _isLive ||
+        (_networkSource?.windowMaxQuality ?? 0) == 0) {
+      return;
+    }
+    if (areaRatio > .5) _desiredWindowMaximum = 116;
+    await _applyWindowMaximum();
+  }
+
+  Future<void> _applyWindowMaximum() async {
+    final source = _networkSource;
+    if (!_nativePrepared ||
+        _disposed ||
+        _disposing != null ||
+        _dead ||
+        source == null ||
+        source.windowMaxQuality == 0 ||
+        _desiredWindowMaximum <= source.windowMaxQuality) {
+      return;
+    }
+    final request = (_load, _desiredWindowMaximum);
+    if (_windowQualityRequest == request) return;
+    _windowQualityRequest = request;
+    var applied = false;
+    try {
+      await _send('windowQuality', {
+        'load': request.$1,
+        'windowMaxQuality': request.$2,
+      });
+      applied = true;
+      if (!_disposed && _disposing == null && !_dead && _load == request.$1) {
+        _networkSource?.growWindowQuality(request.$2);
+      }
+    } catch (error) {
+      if (!_disposed && _disposing == null && !_dead && _load == request.$1) {
+        if (isProcessFailure(error)) {
+          errorController.add('official:${failureCode(error)}');
+        } else {
+          logController.add(
+            PlayerLog(
+              prefix: 'official',
+              level: 'warn',
+              text: 'window_quality_${failureCode(error)}',
+            ),
+          );
+        }
+      }
+    } finally {
+      // A rejected optional expansion stays suppressed until the next source.
+      if (applied && _windowQualityRequest == request)
+        _windowQualityRequest = null;
+    }
+  }
+
   Future<void> updateVideoTransform(
     double x,
     double y,

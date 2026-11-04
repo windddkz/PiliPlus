@@ -872,8 +872,8 @@ final class OfficialRuntime {
                             break;
                         updateDisplaySize();
                         if (videoPolicy != null) {
-                            invoke(item, "updateDashAutoQnRange", videoPolicy.min(),
-                                    videoPolicy.max());
+                            invoke(item, "updateDashAutoQnRange", videoPolicy.rangeMin(),
+                                    videoPolicy.rangeMax());
                             invoke(player, "setDashAutoEnable", videoPolicy.automatic);
                             automaticVideoActive = videoPolicy.automatic;
                             emitQuality();
@@ -987,8 +987,21 @@ final class OfficialRuntime {
         Bundle event = new Bundle();
         event.putString("event", "quality");
         event.putInt("quality", actualVideoQuality);
+        event.putInt("windowMaxQuality", videoPolicy == null ? 0 : videoPolicy.windowMaxQuality);
         event.putBoolean("automaticVideo", automaticVideoActive);
         emit(event);
+    }
+    void windowQuality(Bundle request) throws Exception {
+        if (request.getLong("load", -1) != load || !prepared || player == null
+                || videoPolicy == null)
+            throw new IllegalStateException("Window range requires current prepared ladder");
+        OfficialVideoTracks next = videoPolicy.growWindowRange(request.getInt("windowMaxQuality"));
+        if (next == videoPolicy) return;
+        if (automaticVideoActive)
+            invoke(item, "updateDashAutoQnRange", next.rangeMin(), next.rangeMax());
+        videoPolicy = next;
+        openRequest.putInt("windowMaxQuality", next.windowMaxQuality);
+        emitQuality();
     }
     void videoControl(Bundle request) throws Exception {
         long id = request.getLong("requestId", 0);
@@ -1010,6 +1023,7 @@ final class OfficialRuntime {
         lastVideoControlRequest = id;
         videoControlPreviousAuto = automaticVideoActive;
         if (automatic) {
+            invoke(item, "updateDashAutoQnRange", videoPolicy.rangeMin(), videoPolicy.rangeMax());
             invoke(player, "setDashAutoEnable", true);
             automaticVideoActive = true;
             emitQuality();
@@ -1061,7 +1075,7 @@ final class OfficialRuntime {
     private static OfficialVideoTracks videoPolicy(Bundle request) {
         ArrayList<Bundle> list = request.getParcelableArrayList("videoTracks");
         if (list == null) {
-            if (request.getBoolean("automaticVideo"))
+            if (request.getBoolean("automaticVideo") || request.getInt("windowMaxQuality") != 0)
                 throw new IllegalArgumentException("Missing video ladder");
             return null;
         }
@@ -1081,7 +1095,7 @@ final class OfficialRuntime {
             throw new IllegalArgumentException("Video ladder requires an identified audio track");
         return new OfficialVideoTracks(
                 streamInfo(request.getBundle("sourceTrack"), request.getString("source")), tracks,
-                request.getBoolean("automaticVideo"));
+                request.getBoolean("automaticVideo"), request.getInt("windowMaxQuality"));
     }
     private List<Object> videoStreams(OfficialVideoTracks policy, OfficialStream single)
             throws Exception {
@@ -1102,6 +1116,10 @@ final class OfficialRuntime {
         }
         int low = Math.min(policy.max(), Math.max(32, policy.min())),
             high = Math.max(low, Math.min(116, policy.max()));
+        if (policy.windowMaxQuality > 0) {
+            low = policy.rangeMin();
+            high = policy.rangeMax();
+        }
         int chosen = (Integer) bridge("chooseStartup", single.id, low, high, ids, rates);
         policy.get(chosen);
         return chosen;
@@ -1429,6 +1447,8 @@ final class OfficialRuntime {
             }
             key.put("videoTracks", tracks);
             key.put("automaticVideo", policy.automatic);
+            key.put("windowQuality", policy.windowMaxQuality > 0);
+            if (withPosition) key.put("windowMaxQuality", policy.windowMaxQuality);
         }
         return hash(key.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
@@ -1990,6 +2010,12 @@ final class OfficialRuntime {
         long token = ++generation;
         load = request.getLong("load", 1);
         openRequest = new Bundle(request);
+        if (videoPolicy != null) {
+            videoPolicy = videoPolicy.growWindowRange(request.getInt("windowMaxQuality"));
+            openRequest.putInt("windowMaxQuality", videoPolicy.windowMaxQuality);
+            if (automaticVideoActive)
+                invoke(item, "updateDashAutoQnRange", videoPolicy.rangeMin(), videoPolicy.rangeMax());
+        }
         parked = false;
         retainedResume = true;
         startPosition = initialOutputPosition = retention.position();
@@ -2013,6 +2039,7 @@ final class OfficialRuntime {
         describeRoute("route_selected");
         Bundle ready = new Bundle();
         ready.putString("event", "retained_prepared");
+        ready.putInt("windowMaxQuality", videoPolicy == null ? 0 : videoPolicy.windowMaxQuality);
         ready.putLong("position", startPosition);
         ready.putLong("target", request.getLong("position"));
         ready.putLong("duration", (Long) invoke(player, "getDuration"));
@@ -2444,6 +2471,8 @@ final class OfficialRuntime {
                                     "videoTracks", next.getParcelableArrayList("videoTracks"));
                             openRequest.putBoolean(
                                     "automaticVideo", next.getBoolean("automaticVideo"));
+                            openRequest.putInt("windowMaxQuality", Math.max(
+                                    openRequest.getInt("windowMaxQuality"), next.getInt("windowMaxQuality")));
                             videoPolicy = videoPolicy(openRequest);
                             if (original.getBoolean("isLive", false)) {
                                 // A restarted live encoder may reset PTS; old queues then repeatedly starve video.
@@ -2625,6 +2654,7 @@ final class OfficialRuntime {
             b.putInt("width", displayWidth);
             b.putInt("height", displayHeight);
             b.putInt("videoQuality", actualVideoQuality);
+            b.putInt("windowMaxQuality", videoPolicy == null ? 0 : videoPolicy.windowMaxQuality);
             b.putBoolean("automaticVideo", automaticVideoActive);
             Object monitor = invoke(player, "getPlayerMonitor");
             long buffered = (Long) invoke(monitor, "getPacketQueueCacheDurationMs", 1);

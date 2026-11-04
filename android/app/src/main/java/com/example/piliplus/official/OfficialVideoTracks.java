@@ -7,7 +7,13 @@ final class OfficialVideoTracks {
     final List<OfficialStream> tracks;
     final OfficialStream origin;
     final boolean automatic;
+    final int windowMaxQuality;
     OfficialVideoTracks(OfficialStream origin, List<OfficialStream> tracks, boolean automatic) {
+        this(origin, tracks, automatic, 0);
+    }
+    OfficialVideoTracks(OfficialStream origin, List<OfficialStream> tracks, boolean automatic,
+            int windowMaxQuality) {
+        validateWindowRange(windowMaxQuality);
         if (origin == null || origin.videoCodec() < 0 || tracks == null || tracks.isEmpty()
                 || tracks.size() > 20)
             throw new IllegalArgumentException("Invalid video ladder");
@@ -33,6 +39,7 @@ final class OfficialVideoTracks {
         this.tracks = Collections.unmodifiableList(copy);
         this.origin = origin;
         this.automatic = automatic;
+        this.windowMaxQuality = windowMaxQuality;
     }
     static int colorFamily(int quality) {
         // Cross-SDR/HDR transitions need a new output surface and retain the full-open path.
@@ -48,6 +55,31 @@ final class OfficialVideoTracks {
     int max() {
         return tracks.get(0).id;
     }
+    private static void validateWindowRange(int maximum) {
+        if (maximum != 0 && maximum != 32 && maximum != 64 && maximum != 80 && maximum != 116)
+            throw new IllegalArgumentException("Invalid window quality range");
+    }
+    int rangeMax() {
+        if (windowMaxQuality == 0 || colorFamily(origin.id) != 0) return max();
+        for (OfficialStream track : tracks)
+            if (track.id <= windowMaxQuality) return track.id;
+        return min();
+    }
+    int rangeMin() {
+        if (windowMaxQuality == 0 || colorFamily(origin.id) != 0) return min();
+        int high = rangeMax();
+        for (int i = tracks.size() - 1; i >= 0; i--) {
+            int quality = tracks.get(i).id;
+            if (quality >= 32 && quality <= high) return quality;
+        }
+        return high;
+    }
+    OfficialVideoTracks growWindowRange(int maximum) {
+        validateWindowRange(maximum);
+        // Returning to a smaller window keeps the range already allowed by this session.
+        return windowMaxQuality == 0 || maximum <= windowMaxQuality ? this
+                : new OfficialVideoTracks(origin, tracks, automatic, maximum);
+    }
     OfficialStream get(int quality) {
         for (OfficialStream track : tracks)
             if (track.id == quality)
@@ -56,7 +88,8 @@ final class OfficialVideoTracks {
     }
     void validateRefresh(OfficialVideoTracks next) {
         // Controls may change the selected origin/mode; refresh must preserve the allowed ladder.
-        if (next == null || tracks.size() != next.tracks.size())
+        if (next == null || tracks.size() != next.tracks.size()
+                || (windowMaxQuality == 0) != (next.windowMaxQuality == 0))
             throw new IllegalArgumentException("Refresh changed video policy");
         for (OfficialStream track : tracks) {
             OfficialStream replacement = next.get(track.id);

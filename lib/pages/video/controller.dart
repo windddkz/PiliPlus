@@ -330,6 +330,7 @@ class VideoDetailController extends GetxController
   DashTrack? _videoTrack;
   DashTrack? _audioTrack;
   NetworkSource? _acceptedSource;
+  int _windowMaxQuality = 0;
   Duration? defaultST;
   Duration? playedTime;
   String playedTimePos(bool hasParams) {
@@ -1008,6 +1009,12 @@ class VideoDetailController extends GetxController
       automaticVideo:
           (automatic ?? plPlayerController.cacheAutomaticVideo) &&
           DashSelection.supportsAutomatic(ladder),
+      windowMaxQuality:
+          accepted != null &&
+              identical(accepted.videoTrack, _videoTrack) &&
+              identical(accepted.audioTrack, _audioTrack)
+          ? accepted.windowMaxQuality
+          : _windowMaxQuality,
       onVideoQuality: _acceptVideoQuality,
       refresh: _refreshOfficialSource,
       onRefreshed: _acceptRefreshedSource,
@@ -1067,17 +1074,18 @@ class VideoDetailController extends GetxController
     seek = getFirstSegment(seek?.inMilliseconds ?? 0) ?? seek;
     final fileRevision = ++_filePlaybackRevision;
     final sourceCid = cid.value;
+    final playbackSource = isFileSource
+        ? FileSource(
+            dir: args['dirPath'],
+            onPositionCheckpoint: (position) =>
+                _acceptFilePosition(fileRevision, sourceCid, position),
+            typeTag: entry.typeTag!,
+            isMp4: entry.mediaType == 1,
+            hasDashAudio: entry.hasDashAudio,
+          )
+        : source ?? networkSource(automatic: automatic);
     await plPlayerController.setDataSource(
-      isFileSource
-          ? FileSource(
-              dir: args['dirPath'],
-              onPositionCheckpoint: (position) =>
-                  _acceptFilePosition(fileRevision, sourceCid, position),
-              typeTag: entry.typeTag!,
-              isMp4: entry.mediaType == 1,
-              hasDashAudio: entry.hasDashAudio,
-            )
-          : source ?? networkSource(automatic: automatic),
+      playbackSource,
       seekTo: seek,
       duration: data.timeLength == null
           ? null
@@ -1111,9 +1119,11 @@ class VideoDetailController extends GetxController
     );
 
     if (isClosed) return;
-    if (source != null && plPlayerController.dataStatus.value == .loaded) {
-      // Keep refreshed addresses for both replay and subsequent return preloads.
-      _acceptRefreshedSource(source, source);
+    if (playbackSource is NetworkSource &&
+        identical(plPlayerController.dataSource, playbackSource) &&
+        plPlayerController.dataStatus.value == .loaded) {
+      // Return preparation follows the accepted source, including later window expansion.
+      _acceptRefreshedSource(playbackSource, playbackSource);
     }
 
     if (plPlayerController.enableBlock) {
@@ -1237,6 +1247,7 @@ class VideoDetailController extends GetxController
         officialPreloadToken: source.officialPreloadToken,
         videoTracks: ladder,
         automaticVideo: source.automaticVideo,
+        windowMaxQuality: source.windowMaxQuality,
         videoTrack: ladder.isNotEmpty
             ? ladder.firstWhere((track) => track.id == videoTrack.id)
             : DashTrack(
@@ -1476,6 +1487,20 @@ class VideoDetailController extends GetxController
       } else {
         audioUrl = '';
       }
+      _windowMaxQuality =
+          Platform.isAndroid &&
+              Pref.officialAudioBackend &&
+              Pref.officialWindowQuality &&
+              _audioTrack != null &&
+              DashSelection.supportsAutomatic(
+                DashSelection.videoLadder(data, _videoTrack!),
+              )
+          ? DashSelection.windowMaximum(
+              firstVideo,
+              loggedIn: playbackAccount.isLogin,
+            )
+          : 0;
+      if (_windowMaxQuality > 0) plPlayerController.cacheAutomaticVideo = true;
       await initPlayerIfNeeded(autoFullScreenFlag);
     } else {
       _autoPlay.value = false;
@@ -1793,6 +1818,7 @@ class VideoDetailController extends GetxController
     _videoTrack = null;
     _audioTrack = null;
     _acceptedSource = null;
+    _windowMaxQuality = 0;
     volume = null;
 
     // danmaku

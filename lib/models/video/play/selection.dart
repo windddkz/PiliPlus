@@ -20,6 +20,14 @@ class DashSelection {
             track.bandwidth! <= 0x7fffffff,
       );
 
+  static int windowMaximum(VideoItem video, {required bool loggedIn}) {
+    if (_colorFamily(video.id) != 0) return 0;
+    if (!loggedIn) return 32;
+    final width = video.width ?? 0;
+    final height = video.height ?? 0;
+    return width > 0 && height > width ? 80 : 64;
+  }
+
   static int _colorFamily(int quality) =>
       const {125, 126, 129}.contains(quality) ? quality : 0;
 

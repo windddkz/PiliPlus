@@ -12,7 +12,7 @@ end = source.index('  Future<void> _supplementVideoQualities(', start)
 methods = source[start:end]
 if '  NetworkSource networkSource(' in source:
     start = source.index('  NetworkSource networkSource(')
-    methods += source[start:source.index('  Future<void> playerInit(', start)]
+    methods += source[start:source.index('\n  }\n', start) + 5]
 else:
     start = source.index('    final ladder = !isFileSource', source.index('  Future<void> playerInit('))
     ladder = source[start:source.index('    Duration? seek', start)]
@@ -29,6 +29,7 @@ import 'dart:async';
 class Accounts {static Object video=Object();}
 class Track {
  final int id; final int bandWidth=100; final int codecid=7; final String codecs='avc1.640032';
+ final int width=1920,height=1080;
  final List<String> playUrls;
  Track(this.id,String host):playUrls=['https://$host.invalid/$id','https://$host-backup.invalid/$id'];
 }
@@ -47,7 +48,7 @@ class Controller {
  final plPlayerController=Controls();final data=Model('old');
  late Track firstVideo=data.dash.video.first;
  String? videoUrl,audioUrl;DashTrack? _videoTrack,_audioTrack;
- NetworkSource? _acceptedSource;
+ NetworkSource? _acceptedSource;int _windowMaxQuality=64;
  final pending=Completer<Success>();
  bool _isCurrentVideoUrl(int request)=>!isClosed&&request==_videoUrlRequest;
  Future<Success> _getVideoUrl(int quality)=>pending.future;
@@ -58,12 +59,15 @@ class Controller {
 NetworkSource original() {
  final video=DashTrack(source:'https://old.invalid/80',id:80,bandwidth:100,codecs:'avc1.640032',urls:['https://old.invalid/80']);
  final lower=DashTrack(source:'https://old.invalid/64',id:64,bandwidth:100,codecs:'avc1.640032',urls:['https://old.invalid/64']);
- return NetworkSource(videoSource:video.source,audioSource:'https://old.invalid/30280',officialPreloadToken:'stable',videoTrack:video,videoTracks:[video,lower],audioTrack:DashTrack(source:'https://old.invalid/30280',id:30280,bandwidth:100,urls:['https://old.invalid/30280']));
+ return NetworkSource(windowMaxQuality:64,videoSource:video.source,audioSource:'https://old.invalid/30280',officialPreloadToken:'stable',videoTrack:video,videoTracks:[video,lower],audioTrack:DashTrack(source:'https://old.invalid/30280',id:30280,bandwidth:100,urls:['https://old.invalid/30280']));
 }
 void check(bool value,String reason){if(!value)throw StateError(reason);}
 Future<void> main() async {
  final c=Controller();final old=original();c.plPlayerController.dataSource=old;
  c.videoUrl=old.videoSource;c.audioUrl=old.audioSource;c._videoTrack=old.videoTrack;c._audioTrack=old.audioTrack;
+ c._acceptRefreshedSource(old,old);
+ old.growWindowQuality(116);
+ check(c.networkSource().windowMaxQuality==116,'return preparation must preserve the active expanded range before any refresh');
  final waiting=c._refreshOfficialSource(old);c.pending.complete(Success(Model('fresh')));
  final fresh=await waiting;
  check(fresh!=null&&fresh!.officialPreloadToken=='stable','accepted resource keeps logical history token');
@@ -74,6 +78,7 @@ Future<void> main() async {
  check(returned.audioSource==fresh.audioSource&&returned.videoSource==fresh.videoSource,'return source follows accepted addresses');
  check(returned.audioTrack!.forSource(returned.audioSource).toString()==fresh.audioTrack!.forSource(fresh.audioSource).toString(),'audio alternatives remain attached to the actual track');
  check(returned.officialPreloadToken=='stable','return source keeps token');
+ check(returned.windowMaxQuality==116,'refresh and return preserve expanded window range');
  check(returned.videoTracks.map((t)=>t.source).join(',')==fresh.videoTracks.map((t)=>t.source).join(','),'return source keeps every refreshed quality URL');
  check(returned.videoTracks.every((t)=>t.urls.last.contains('fresh-backup.invalid')),'every refreshed quality keeps its backup URL');
  c.plPlayerController.dataSource=original();

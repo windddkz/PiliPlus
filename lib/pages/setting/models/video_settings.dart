@@ -154,6 +154,14 @@ List<SettingsModel> get videoSettings => [
       defaultVal: true,
     ),
   if (Platform.isAndroid)
+    const SwitchModel(
+      title: '按播放窗口自动选择画质',
+      subtitle: '官方内核下次开片生效：小窗口优先较低画质，放大后扩大候选范围；当前视频手动选档后保持所选画质。',
+      leading: Icon(Icons.aspect_ratio),
+      setKey: SettingBoxKey.officialWindowQuality,
+      defaultVal: true,
+    ),
+  if (Platform.isAndroid)
     NormalModel(
       title: '官方内核响度（实验）',
       leading: const Icon(Icons.graphic_eq),

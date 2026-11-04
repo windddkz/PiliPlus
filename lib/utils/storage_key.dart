@@ -4,6 +4,7 @@ abstract final class SettingBoxKey {
   static const String btmProgressBehavior = 'btmProgressBehavior',
       defaultVideoQa = 'defaultVideoQa',
       defaultVideoQaCellular = 'defaultVideoQaCellular',
+      officialWindowQuality = 'officialWindowQuality',
       officialAutoVideo = 'officialAutoVideo',
       officialAutoVideoCellular = 'officialAutoVideoCellular',
       defaultAudioQa = 'defaultAudioQa',

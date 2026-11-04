@@ -17,6 +17,23 @@ class NetworkSource extends DataSource {
   final DashTrack? audioTrack;
   final List<DashTrack> videoTracks;
   final bool automaticVideo;
+  int _windowMaxQuality;
+  int get windowMaxQuality => _windowMaxQuality;
+
+  void growWindowQuality(int maximum) {
+    _validateWindowQuality(maximum);
+    if (_windowMaxQuality > 0 && maximum > _windowMaxQuality) {
+      _windowMaxQuality = maximum;
+    }
+  }
+
+  static int _validateWindowQuality(int maximum) {
+    if (!const {0, 32, 64, 80, 116}.contains(maximum)) {
+      throw ArgumentError.value(maximum, 'windowMaxQuality');
+    }
+    return maximum;
+  }
+
   final void Function(NetworkSource source, int? quality, bool automatic)?
   onVideoQuality;
   final Future<NetworkSource?> Function(NetworkSource source)? refresh;
@@ -37,6 +54,7 @@ class NetworkSource extends DataSource {
       audioTrack: audioTrack,
       videoTracks: videoTracks,
       automaticVideo: quality == null,
+      windowMaxQuality: windowMaxQuality,
       refresh: refresh,
       onRefreshed: onRefreshed,
       onVideoQuality: onVideoQuality,
@@ -51,10 +69,12 @@ class NetworkSource extends DataSource {
     this.audioTrack,
     Iterable<DashTrack> videoTracks = const [],
     this.automaticVideo = false,
+    int windowMaxQuality = 0,
     this.refresh,
     this.onRefreshed,
     this.onVideoQuality,
-  }) : videoTracks = List.unmodifiable(videoTracks);
+  }) : videoTracks = List.unmodifiable(videoTracks),
+       _windowMaxQuality = _validateWindowQuality(windowMaxQuality);
 }
 
 class DashTrack {

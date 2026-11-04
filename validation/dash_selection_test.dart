@@ -56,6 +56,70 @@ void main() {
     preferredCodecs: codecs,
   );
   test(
+    'window range follows login and intrinsic orientation, excluding HDR',
+    () {
+      final landscape = video(120, 'hev1.1')
+        ..width = 1920
+        ..height = 1080;
+      final portrait = video(80, 'hev1.1')
+        ..width = 1080
+        ..height = 1920;
+      expect(DashSelection.windowMaximum(landscape, loggedIn: false), 32);
+      expect(DashSelection.windowMaximum(landscape, loggedIn: true), 64);
+      expect(DashSelection.windowMaximum(portrait, loggedIn: true), 80);
+      expect(DashSelection.windowMaximum(portrait, loggedIn: false), 32);
+      expect(
+        DashSelection.windowMaximum(video(80, 'avc1.1'), loggedIn: true),
+        64,
+      );
+      for (final qn in [125, 126, 129]) {
+        expect(
+          DashSelection.windowMaximum(video(qn, 'hev1.1'), loggedIn: true),
+          0,
+        );
+      }
+    },
+  );
+  test('window session range survives manual selection and cannot shrink', () {
+    final selected = DashTrack(
+      source: 'https://example.invalid/80',
+      id: 80,
+      bandwidth: 2000,
+      codecs: 'avc1.1',
+      urls: const [],
+    );
+    final source =
+        NetworkSource(
+            videoSource: selected.source,
+            audioSource: null,
+            videoTrack: selected,
+            videoTracks: [selected],
+            automaticVideo: true,
+            windowMaxQuality: 64,
+          )
+          ..growWindowQuality(116)
+          ..growWindowQuality(32);
+    final manual = source.withVideoSelection(80);
+    expect(source.windowMaxQuality, 116);
+    expect(manual.windowMaxQuality, 116);
+    expect(manual.automaticVideo, false);
+    expect(manual.withVideoSelection(null).windowMaxQuality, 116);
+    final disabled = NetworkSource(videoSource: '', audioSource: null)
+      ..growWindowQuality(116);
+    expect(disabled.windowMaxQuality, 0);
+    for (final invalid in [-1, 16, 120, 999]) {
+      expect(() => source.growWindowQuality(invalid), throwsArgumentError);
+      expect(
+        () => NetworkSource(
+          videoSource: '',
+          audioSource: null,
+          windowMaxQuality: invalid,
+        ),
+        throwsArgumentError,
+      );
+    }
+  });
+  test(
     'official ordinary codec order keeps requested quality and audio identity',
     () {
       final selected = select(

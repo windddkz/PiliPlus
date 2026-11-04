@@ -47,6 +47,73 @@ void main() {
       ..setMockMethodCallHandler(SystemChannels.platform_views, null);
   });
   testWidgets(
+    'only the current page can expand the window range without replacing its surface',
+    (tester) async {
+      final source = NetworkSource(
+        videoSource: 'https://example.invalid/video',
+        audioSource: 'https://example.invalid/audio',
+        windowMaxQuality: 64,
+      );
+      await tester.runAsync(() async {
+        final opening = player.openSource(
+          source,
+          userAgent: 'test',
+          referer: '',
+          audioOnly: false,
+          frameKey: 'A',
+          windowKey: 'page-A',
+        );
+        await Future<void>.delayed(Duration.zero);
+        await messenger.handlePlatformMessage(
+          events.name,
+          const StandardMethodCodec().encodeSuccessEnvelope({
+            'session': 7,
+            'load': 1,
+            'event': 'prepared',
+          }),
+          (_) {},
+        );
+        await opening;
+      });
+      Future<void> layout(double height, String owner) async {
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: MediaQuery(
+              data: const MediaQueryData(size: Size(400, 800)),
+              child: Center(
+                child: SizedBox(
+                  width: 400,
+                  height: height,
+                  child: OfficialVideo(
+                    player: player,
+                    frameKey: 'A',
+                    windowKey: owner,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await layout(600, 'covered-page');
+      expect(calls.where((c) => c.method == 'windowQuality'), isEmpty);
+      await layout(200, 'page-A');
+      final surface = tester.state(find.byType(PlatformViewLink));
+      expect(calls.where((c) => c.method == 'windowQuality'), isEmpty);
+      await layout(600, 'page-A');
+      expect(source.windowMaxQuality, 116);
+      expect(calls.where((c) => c.method == 'windowQuality').length, 1);
+      expect(tester.state(find.byType(PlatformViewLink)), same(surface));
+      await layout(200, 'page-A');
+      expect(source.windowMaxQuality, 116);
+      await tester.pumpWidget(const SizedBox.shrink());
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+  testWidgets(
     'return frame keeps its own size while another page owns playback',
     (
       tester,

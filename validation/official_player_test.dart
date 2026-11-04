@@ -113,6 +113,7 @@ void main() {
     void Function(NetworkSource, NetworkSource)? onRefreshed,
     void Function(NetworkSource, int?, bool)? onVideoQuality,
     String suffix = '',
+    int windowMaxQuality = 0,
   }) {
     final audio = preloadedSource().audioTrack!;
     final video = DashTrack(
@@ -135,6 +136,7 @@ void main() {
       videoTrack: video,
       audioTrack: audio,
       videoTracks: [video, low],
+      windowMaxQuality: windowMaxQuality,
       automaticVideo: true,
       refresh: refresh,
       onRefreshed: onRefreshed,
@@ -156,6 +158,154 @@ void main() {
     return player;
   }
 
+  test(
+    'window growth waits for preparation and ignores obsolete layouts',
+    () async {
+      final p = await create();
+      final source = ladderSource(windowMaxQuality: 64);
+      final opening = p.openSource(
+        source,
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(calls.last.arguments['windowMaxQuality'], 64);
+      await p.updateVideoWindow(0, 1);
+      await p.updateVideoWindow(1, .5);
+      expect(calls.where((c) => c.method == 'windowQuality'), isEmpty);
+      await p.updateVideoWindow(1, .75);
+      expect(calls.where((c) => c.method == 'windowQuality'), isEmpty);
+      await emit({'event': 'prepared'});
+      await opening;
+      expect(calls.where((c) => c.method == 'windowQuality').length, 1);
+      expect(source.windowMaxQuality, 116);
+      for (final ratio in [.2, .9, double.nan, double.infinity, -1.0]) {
+        await p.updateVideoWindow(1, ratio);
+      }
+      expect(calls.where((c) => c.method == 'windowQuality').length, 1);
+      final next = ladderSource(windowMaxQuality: 64, suffix: '-next');
+      final reopening = p.openSource(
+        next,
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await p.updateVideoWindow(1, 1);
+      await emit({
+        'event': 'quality',
+        'load': 1,
+        'windowMaxQuality': 116,
+        'quality': 80,
+        'automaticVideo': true,
+      });
+      await emit({'event': 'prepared', 'load': 2});
+      await reopening;
+      expect(next.windowMaxQuality, 64);
+      expect(calls.where((c) => c.method == 'windowQuality').length, 1);
+      await p.dispose();
+    },
+  );
+  test(
+    'retained range is preserved and disabled window policy sends nothing',
+    () async {
+      final source = ladderSource(windowMaxQuality: 64);
+      final p = await create();
+      final opening = p.openSource(
+        source,
+        userAgent: '',
+        referer: '',
+        audioOnly: false,
+        position: const Duration(seconds: 10),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await emit({
+        'event': 'retained_prepared',
+        'target': 10000,
+        'position': 10000,
+        'duration': 60000,
+        'windowMaxQuality': 116,
+      });
+      await opening;
+      expect(source.windowMaxQuality, 116);
+      await p.updateVideoWindow(1, .25);
+      expect(calls.where((c) => c.method == 'windowQuality'), isEmpty);
+      await p.dispose();
+      final disabled = await preparedLadder();
+      await disabled.updateVideoWindow(1, 1);
+      expect(calls.where((c) => c.method == 'windowQuality'), isEmpty);
+      await disabled.dispose();
+    },
+  );
+  test(
+    'optional window failure preserves playback and does not retry every frame',
+    () async {
+      final source = ladderSource(windowMaxQuality: 64);
+      final p = await preparedLadder(source: source);
+      final errors = <String>[];
+      final logs = <PlayerLog>[];
+      final subscription = p.stream.error.listen(errors.add);
+      final logSubscription = p.stream.log.listen(logs.add);
+      messenger.setMockMethodCallHandler(commands, (call) async {
+        calls.add(call);
+        if (call.method == 'windowQuality') {
+          throw PlatformException(code: 'native_command_failed');
+        }
+        return null;
+      });
+      await p.updateVideoWindow(1, .9);
+      await p.updateVideoWindow(1, 1);
+      await Future<void>.delayed(Duration.zero);
+      expect(source.windowMaxQuality, 64);
+      expect(calls.where((c) => c.method == 'windowQuality').length, 1);
+      expect(errors, isEmpty);
+      expect(logs.single.level, 'warn');
+      await subscription.cancel();
+      await logSubscription.cancel();
+      await p.dispose();
+    },
+  );
+  test('late window command completion cannot expand another video', () async {
+    final p = await preparedLadder(source: ladderSource(windowMaxQuality: 64));
+    final reply = Completer<void>();
+    messenger.setMockMethodCallHandler(commands, (call) async {
+      calls.add(call);
+      if (call.method == 'windowQuality') await reply.future;
+      return null;
+    });
+    final updating = p.updateVideoWindow(1, 1);
+    await Future<void>.delayed(Duration.zero);
+    final next = ladderSource(windowMaxQuality: 64, suffix: '-next');
+    final opening = p.openSource(
+      next,
+      userAgent: '',
+      referer: '',
+      audioOnly: false,
+    );
+    await Future<void>.delayed(Duration.zero);
+    await emit({'event': 'prepared', 'load': 2});
+    await opening;
+    reply.complete();
+    await updating;
+    expect(next.windowMaxQuality, 64);
+    await p.dispose();
+  });
+  test('window range survives a concurrent URL refresh', () async {
+    late NetworkSource updated;
+    final source = ladderSource(
+      windowMaxQuality: 64,
+      refresh: (_) async =>
+          ladderSource(windowMaxQuality: 64, suffix: '-fresh'),
+      onRefreshed: (_, next) => updated = next,
+    );
+    final p = await preparedLadder(source: source);
+    await emit({'event': 'resource_refresh', 'requestId': 1});
+    await p.updateVideoWindow(1, .9);
+    await emit({'event': 'resource_updated', 'requestId': 1});
+    expect(updated.windowMaxQuality, 116);
+    await p.dispose();
+  });
   test(
     'source replacement clears observed buffer before preparation',
     () async {
@@ -1601,6 +1751,56 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         await (await create()).dispose();
       }
+    },
+  );
+  test(
+    'preload and foreground share window range while audio-only omits it',
+    () async {
+      final p = await create();
+      final source = ladderSource(windowMaxQuality: 64);
+      await OfficialPlayer.preloadWhenIdle(
+        source,
+        candidate: 'BV1Sc411U7m6:1',
+        position: Duration.zero,
+        userAgent: 'test',
+        referer: '',
+      );
+      final preloadArguments = calls.last.arguments as Map;
+      final opening = p.openSource(
+        source,
+        userAgent: 'test',
+        referer: '',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      final openArguments = calls.last.arguments as Map;
+      for (final field in [
+        'windowMaxQuality',
+        'videoTracks',
+        'automaticVideo',
+        'audioTrack',
+      ]) {
+        expect(openArguments[field], preloadArguments[field]);
+      }
+      expect(openArguments['windowMaxQuality'], 64);
+      await emit({'event': 'prepared'});
+      await opening;
+      final audio = p.openSource(
+        source,
+        userAgent: 'test',
+        referer: '',
+        audioOnly: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        (calls.last.arguments as Map).containsKey('windowMaxQuality'),
+        false,
+      );
+      await emit({'event': 'prepared', 'load': 2});
+      await audio;
+      await p.updateVideoWindow(2, 1);
+      expect(calls.where((c) => c.method == 'windowQuality'), isEmpty);
+      await p.dispose();
     },
   );
   test('media preload does not steal an active player', () async {

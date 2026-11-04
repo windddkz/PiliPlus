@@ -227,6 +227,9 @@ abstract final class Pref {
   static int get sliderDuration =>
       _setting.get(SettingBoxKey.sliderDuration, defaultValue: 90);
 
+  static bool get officialWindowQuality =>
+      _setting.get(SettingBoxKey.officialWindowQuality, defaultValue: true);
+
   static bool get officialAutoVideo =>
       _setting.get(SettingBoxKey.officialAutoVideo, defaultValue: false);
   static bool get officialAutoVideoCellular => _setting.get(

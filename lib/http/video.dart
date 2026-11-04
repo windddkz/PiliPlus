@@ -238,6 +238,13 @@ abstract final class VideoHttp {
         urls: selected.video.playUrls,
       );
       final ladder = DashSelection.videoLadder(response, videoTrack);
+      final windowMaximum =
+          Pref.officialWindowQuality && DashSelection.supportsAutomatic(ladder)
+          ? DashSelection.windowMaximum(
+              selected.video,
+              loggedIn: account.isLogin,
+            )
+          : 0;
       final source = NetworkSource(
         videoSource: videoUrl,
         audioSource: audioUrl,
@@ -245,7 +252,9 @@ abstract final class VideoHttp {
         videoTrack: videoTrack,
         videoTracks: ladder,
         automaticVideo:
-            Pref.officialAutoVideo && DashSelection.supportsAutomatic(ladder),
+            (windowMaximum > 0 || Pref.officialAutoVideo) &&
+            DashSelection.supportsAutomatic(ladder),
+        windowMaxQuality: windowMaximum,
         audioTrack: DashTrack(
           source: audioUrl,
           id: audio.id,

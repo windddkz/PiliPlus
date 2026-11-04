@@ -583,6 +583,14 @@ public final class OfficialPlayerPlugin
                 if (data.getBoolean("available"))
                     putSources(call, data);
                 break;
+            case "windowQuality":
+                if (!(call.argument("windowMaxQuality") instanceof Integer)) {
+                    result.error("invalid_window_quality", "Invalid window range", null);
+                    return;
+                }
+                data.putLong("load", number(call, "load", -1).longValue());
+                data.putInt("windowMaxQuality", (Integer) call.argument("windowMaxQuality"));
+                break;
             case "videoControl":
                 if (!(call.argument("automatic") instanceof Boolean)
                         || !(call.argument("quality") instanceof Integer)
@@ -707,7 +715,13 @@ public final class OfficialPlayerPlugin
         Object raw = call.argument("videoTracks"), mode = call.argument("automaticVideo");
         if (mode != null && !(mode instanceof Boolean))
             throw new IllegalArgumentException("Invalid video policy");
+        Object maximum = call.argument("windowMaxQuality");
+        if (maximum != null && !(maximum instanceof Integer))
+            throw new IllegalArgumentException("Invalid window range");
+        int windowMaximum = maximum == null ? 0 : (Integer) maximum;
         if (raw == null) {
+            if (windowMaximum != 0)
+                throw new IllegalArgumentException("Window range requires a ladder");
             if (Boolean.TRUE.equals(mode))
                 throw new IllegalArgumentException("Automatic video requires a ladder");
             return;
@@ -720,12 +734,13 @@ public final class OfficialPlayerPlugin
             tracks.add(inputStream(value, source instanceof String ? (String) source : null));
         }
         OfficialVideoTracks policy =
-                new OfficialVideoTracks(video, tracks, Boolean.TRUE.equals(mode));
+                new OfficialVideoTracks(video, tracks, Boolean.TRUE.equals(mode), windowMaximum);
         ArrayList<Bundle> values = new ArrayList<>();
         for (OfficialStream track : policy.tracks)
             values.add(streamBundle(track));
         data.putParcelableArrayList("videoTracks", values);
         data.putBoolean("automaticVideo", policy.automatic);
+        data.putInt("windowMaxQuality", policy.windowMaxQuality);
     }
     // Map.of requires API 30; this bridge supports Android 26 and above.
     private static Map<String, Object> values(Object... entries) {

@@ -83,6 +83,12 @@ class OfficialVideo extends StatelessWidget {
               dy / (fitted.destination.height * pixelRatio),
               preserveAspect ? 1 : 0,
             ];
+            final load = player.loadGeneration;
+            final screen = MediaQuery.sizeOf(context);
+            final areaRatio =
+                constraints.maxWidth *
+                constraints.maxHeight /
+                (screen.width * screen.height);
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!context.mounted) return;
               OfficialViewController.updateRetainedLayout(
@@ -91,14 +97,17 @@ class OfficialVideo extends StatelessWidget {
                 frameKey: frameKey,
                 layout: frameLayout,
               );
-              if (windowKey == null || windowKey == player.windowKey) {
-                player.updateVideoTransform(
-                  scaleX,
-                  scaleY,
-                  dx,
-                  dy,
-                  preserveAspect: preserveAspect,
-                );
+              if (load == player.loadGeneration &&
+                  (windowKey == null || windowKey == player.windowKey)) {
+                player
+                  ..updateVideoWindow(load, areaRatio)
+                  ..updateVideoTransform(
+                    scaleX,
+                    scaleY,
+                    dx,
+                    dy,
+                    preserveAspect: preserveAspect,
+                  );
               }
             });
             // Keep the native window bounded; the renderer crops the source inside it.

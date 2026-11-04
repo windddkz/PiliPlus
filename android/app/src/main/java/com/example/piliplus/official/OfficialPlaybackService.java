@@ -209,6 +209,9 @@ public class OfficialPlaybackService extends Service {
                     runtime.outputWindow(data);
                     runtime.resize();
                     break;
+                case "windowQuality":
+                    runtime.windowQuality(data);
+                    break;
                 case "videoControl":
                     runtime.videoControl(data);
                     break;
