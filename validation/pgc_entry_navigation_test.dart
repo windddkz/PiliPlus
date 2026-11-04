@@ -172,12 +172,9 @@ void main() {
       expect(args['progress'], 12000);
       expect(
         args['videoType'],
-        pugv
-            ? VideoType.pugv
-            : kind == 'section'
-            ? VideoType.ugc
-            : VideoType.pgc,
+        pugv ? VideoType.pugv : VideoType.pgc,
       );
+      if (kind == 'section') expect(args['sectionIndex'], 0);
       final entry = args['videoEntry'] as VideoEntrySnapshot;
       expect(entry.rect.size, const Size(90, 120));
       expect(entry.image, isNotNull);

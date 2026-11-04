@@ -177,7 +177,7 @@ class VideoCardHLater extends StatelessWidget {
             bottom: -8,
             child: iconButton(
               tooltip: '移除',
-              onPressed: () => ctr.toViewDel(context, index, videoItem.aid),
+              onPressed: () => ctr.toViewDel(context, index, videoItem.aid!),
               icon: const Icon(Icons.clear),
               iconColor: theme.colorScheme.outline,
             ),
@@ -200,9 +200,9 @@ Future<void> onPushLater(
   }
   if (item.isPgc ?? false) {
     if (item.bangumi?.epId != null) {
-      PageUtils.viewPgc(epId: item.bangumi!.epId, entryCoverKey: entryCoverKey);
+      PageUtils.viewPgc(epId: item.bangumi!.epId, entryCoverKey: entryCoverKey, viewLater: true);
     } else if (item.redirectUrl?.isNotEmpty == true) {
-      PageUtils.viewPgcFromUri(item.redirectUrl!, entryCoverKey: entryCoverKey);
+      PageUtils.viewPgcFromUri(item.redirectUrl!, entryCoverKey: entryCoverKey, viewLater: true);
     }
     return;
   }

@@ -1,5 +1,5 @@
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
-import 'package:PiliPlus/models/common/video/video_quality.dart';
+import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/video/play/selection.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -95,11 +95,13 @@ void main() {
       expect(select(aq: track.id).audio, same(track));
     }
   });
-  test('unavailable enhanced audio keeps existing AAC fallback', () {
+  test('unavailable HiRes uses upstream Dolby rank before AAC', () {
     resource.dash!.audio!.removeWhere((audio) => audio.id == 30251);
+    expect(select().audio!.id, 30250);
+    resource.dash!.audio!.removeWhere(
+      (audio) => audio.id == 30250 || audio.id == 30255,
+    );
     expect(select().audio!.id, 30280);
-    resource.dash!.audio!.removeWhere((audio) => audio.id == 30280);
-    expect(select().audio, same(resource.dash!.audio!.first));
   });
   test('quality and codec preferences apply to available tracks only', () {
     expect(select(qa: 125).video.id, 120);

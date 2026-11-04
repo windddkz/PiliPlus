@@ -1,4 +1,3 @@
-import 'package:PiliPlus/models/common/video/audio_quality.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
@@ -95,7 +94,9 @@ class DashSelection {
     required int audioQuality,
     required List<VideoDecodeFormatType> preferredCodecs,
   }) {
-    final quality = resource.findAvailableVideoQuality(videoQuality);
+    final quality = resource.dash!.video!
+        .findTargetMedia((video) => video.id, videoQuality)
+        .id;
     final videos = resource.dash!.video!
         .where((video) => video.id == quality)
         .toList();
@@ -110,18 +111,7 @@ class DashSelection {
     final audioList = resource.dash?.audio;
     AudioItem? audio;
     if (audioList != null && audioList.isNotEmpty) {
-      final ids = audioList.map((audio) => audio.id).toList();
-      var id = ids.findClosestTarget(
-        (id) => id <= audioQuality,
-        (a, b) => a > b ? a : b,
-      );
-      if (!ids.contains(audioQuality) && ids.any((id) => id > audioQuality)) {
-        id = AudioQuality.k192.code;
-      }
-      audio = audioList.firstWhere(
-        (audio) => audio.id == id,
-        orElse: () => audioList.first,
-      );
+      audio = VideoUtils.findTargetAudio(audioList, audioQuality);
     }
     return DashSelection(video, audio, codec);
   }

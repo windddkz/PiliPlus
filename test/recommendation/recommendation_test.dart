@@ -504,7 +504,19 @@ void main() {
       await first;
       expect(controller.loadingState.value, same(latest));
       expect(controller.isLoading, false);
-      controller.onClose();
+      final closingReply = Completer<ResponseBody>();
+      final closingStarted = Completer<void>();
+      adapter.respond = (_) {
+        closingStarted.complete();
+        return closingReply.future;
+      };
+      final closing = controller.queryData();
+      await closingStarted.future;
+      final beforeClose = controller.loadingState.value;
+      controller.onDelete();
+      closingReply.complete(emptyPage());
+      await closing;
+      expect(controller.loadingState.value, same(beforeClose));
     },
   );
 

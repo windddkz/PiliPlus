@@ -415,10 +415,7 @@ class AudioController extends GetxController
     if (!_currentSource(revision)) return false;
     final audios = web?.dash?.audio;
     if (audios != null && audios.isNotEmpty) {
-      final audio = audios.findClosestTarget(
-        (item) => item.id <= cacheAudioQa,
-        (a, b) => a.id > b.id ? a : b,
-      );
+      final audio = VideoUtils.findTargetAudio(audios, cacheAudioQa);
       final source = _httpAudioSource(audio);
       position.value = 0;
       await _onOpenMedia(
@@ -519,10 +516,7 @@ class AudioController extends GetxController
           return;
         }
         position.value = 0;
-        final audio = audios.findClosestTarget(
-          (e) => e.id <= cacheAudioQa,
-          (a, b) => a.id > b.id ? a : b,
-        );
+        final audio = audios.findTargetMedia((e) => e.id, cacheAudioQa);
         final url = VideoUtils.getCdnUrl(audio.playUrls);
         await _onOpenMedia(
           url,

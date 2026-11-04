@@ -17,17 +17,14 @@ import 'package:material_ui/material_ui.dart';
 class VideoCardVMemberHome extends StatelessWidget {
   final SpaceArchiveItem videoItem;
 
-  const VideoCardVMemberHome({
-    super.key,
-    required this.videoItem,
-  });
+  const VideoCardVMemberHome(this.videoItem, {super.key});
 
   Future<void> onPushDetail(GlobalKey coverKey) async {
     final sourceContext = coverKey.currentContext;
     String? goto = videoItem.goto;
     switch (goto) {
       case 'bangumi':
-        PageUtils.viewPgc(epId: videoItem.param, entryCoverKey: coverKey);
+        PageUtils.viewPgc(epId: .parse(videoItem.param!), entryCoverKey: coverKey);
         break;
 
       case 'av':

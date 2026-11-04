@@ -11,7 +11,6 @@ import 'package:PiliPlus/grpc/bilibili/metadata/network.pb.dart' as network;
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
-import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/services.dart';
@@ -75,7 +74,9 @@ abstract final class RecommendationClient {
         ? 'mobile'
         : '';
     final model = device?.model ?? io.Platform.operatingSystem;
-    final buvid = LoginUtils.buvid;
+    final buvid = account is NoAccount
+        ? AnonymousAccount().buvid
+        : account.buvid;
     final accessKey = account is NoAccount ? null : account.accessKey;
     Map<String, dynamic> environment = const {};
     try {
