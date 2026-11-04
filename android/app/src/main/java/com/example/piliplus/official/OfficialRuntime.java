@@ -2324,7 +2324,7 @@ final class OfficialRuntime {
                 invoke(externalRenderer, "setDisableSurfaceAlign", true);
                 Object render = externalOutput =
                         construct("tv.danmaku.ijk.media.player.render.output.IJKPlayerExternalRender");
-                invoke(externalRenderer, "setRenderCallback", render);
+                invoke(externalRenderer, "setRenderCallback", OfficialRenderCallback.wrap(loader, render));
                 // Preserve the source ratio while Flutter is still laying out its new window.
                 invoke(render, "aspectRatio", request.getBoolean("preserveAspect", true) ? 1 : 2);
                 Object pauseCallback = Proxy.newProxyInstance(loader,
