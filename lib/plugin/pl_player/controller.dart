@@ -104,8 +104,34 @@ class PlPlayerController
     if (player is OfficialPlayer && player.resourceUnavailable) {
       throw PlatformException(code: 'resource_unavailable');
     }
-    await player?.play();
-    if (audioFocusAvailable) playerStatus = .playing;
+    try {
+      await player?.play();
+    } catch (error) {
+      if (player is! OfficialPlayer ||
+          !OfficialPlayer.isProcessFailure(error)) {
+        rethrow;
+      }
+      if (!_currentSource(revision)) return;
+      // Keep focus intent while the failed start joins the existing recovery.
+      if (_officialRecovery != null) {
+        await _officialRecovery;
+      } else if (player.processReclaimed) {
+        await restoreOfficialPlayer();
+      } else {
+        await _recoverOfficialCrash(player);
+      }
+      if (!_currentSource(revision) ||
+          !audioFocusAvailable ||
+          !(audioSessionHandler?.wantsPlayback(this) ?? true)) {
+        return;
+      }
+      final replacement = _videoPlayerController;
+      if (identical(replacement, player)) rethrow;
+      if (!replacement!.state.playing) await replacement.play();
+    }
+    if (_currentSource(revision) && audioFocusAvailable) {
+      playerStatus = .playing;
+    }
   }
 
   @override
@@ -175,6 +201,7 @@ class PlPlayerController
 
   Future<void> suspendForAudioPage() {
     final revision = ++_sourceRevision;
+    _cancelSubForSeek();
     _seekDisplay.reset();
     unawaited(audioSessionHandler?.release(this));
     final stopping = _cancelPreparingOfficial();
@@ -885,6 +912,7 @@ class PlPlayerController
     int? rotate,
   }) {
     final revision = ++_sourceRevision;
+    _cancelSubForSeek();
     _seekDisplay.reset();
     if (_playerCount == 0) return Future.value();
     _processing = true;
@@ -1887,6 +1915,7 @@ class PlPlayerController
 
   /// 跳转至指定位置
   Future<void> seekTo(Duration position, {bool isSeek = true}) async {
+    _cancelSubForSeek();
     if (_playerCount == 0) {
       return;
     }
@@ -1898,11 +1927,15 @@ class PlPlayerController
     if (duration.value != 0) {
       await seek(position, isSeek: isSeek);
     } else {
-      // if (kDebugMode) debugPrint('seek duration else');
-      _subForSeek?.cancel();
-      _subForSeek = duration.listen((_) {
-        seek(position, isSeek: isSeek);
+      final revision = _sourceRevision;
+      _subForSeek = duration.listen((value) {
+        if (!_currentSource(revision)) {
+          _cancelSubForSeek();
+          return;
+        }
+        if (value <= 0) return;
         _cancelSubForSeek();
+        unawaited(seek(position, isSeek: isSeek));
       });
     }
   }
@@ -2108,14 +2141,15 @@ class PlPlayerController
   }
 
   bool get isCompleted =>
-      videoPlayerController!.state.completed ||
-      durationInMilliseconds - positionInMilliseconds <= 50;
+      (_videoPlayerController?.state.completed ?? false) ||
+      (durationInMilliseconds > 0 &&
+          durationInMilliseconds - positionInMilliseconds <= 50);
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
+    if (_playerCount == 0 || _videoPlayerController == null) return;
     if (!isLive && isCompleted) {
-      await videoPlayerController!.seek(Duration.zero);
-      await play();
+      await play(repeat: true);
     } else if (audioFocusPlaying) {
       await pause();
     } else {

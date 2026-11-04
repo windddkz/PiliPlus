@@ -24,6 +24,7 @@ class PlatformPlayer {
  Future<void> setVolume(double v)async{state.volume=v;}
 }
 class OfficialPlayer extends PlatformPlayer {final String? frameKey='frame-A',windowKey='window-A';bool resourceUnavailable=false,processReclaimed=false,dead=false;
+ static bool isProcessFailure(Object e)=>e is PlatformException && e.code=='native_process_died';
  bool get processDead=>dead||processReclaimed;
  @override Future<void> play()async{starts++;if(!resourceUnavailable&&!processReclaimed)state.playing=true;}}
 enum DataStatus{loading,loaded,error}
@@ -44,6 +45,7 @@ class Controller {
  String dataSource='A';int opens=0;Duration? openedPosition;String? openedSource,openedFrame,openedWindow;
  Completer<void>? openGate;bool failOpen=false;
  Controller(this._videoPlayerController);
+ Future<void> _recoverOfficialCrash(OfficialPlayer expected)async{throw StateError("Unexpected crash recovery");}
  void _removeListeners(){}
  Future<void> setAudioDucked(bool value)async{}
  Future<void> _createVideoController(String source,Duration? position,dynamic volume,{String? frameKey,String? windowKey})async{

@@ -651,8 +651,9 @@ public final class OfficialPlayerPlugin
                 result.notImplemented();
                 return;
         }
-        if (call.method.equals("open") && data.getBoolean("preserveOutput")) {
-            // Reattaching an already active Surface would clear it before the new renderer exists.
+        if (call.method.equals("open") && data.getBoolean("preserveOutput")
+                && !data.getBoolean("retainPrevious")) {
+            // In-place replacement keeps its window; retaining the old player needs a new load attachment.
             send("open", data, result, null);
             return;
         }
