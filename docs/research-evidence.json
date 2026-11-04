@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-11-05T05:39:15+08:00",
+  "as_of": "2026-11-05T05:55:35+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -8191,6 +8191,16 @@
       "public_text_sha256": "66defd8650baf257b59d78bc5f32af2e132db4a7e688be385c1deabfa6cef435",
       "redacted": false,
       "text": "# 输入链恢复与听音频返回断点\\n\\n## 设备恢复\\n\\n小米14仍停在系统文件选择器时，读取到屏幕Awake、未锁定，输入分发已启用且未冻结，shell具备INJECT_EVENTS权限。MIUI输入状态为dim=1；在已观察到的“浏览”按钮位置点击一次，页面未切换，日志只出现dim变为0。随后同位置点击正常进入文件浏览。此结果确认本次首击被唤亮消费，其他历史输入失败仍保持原有证据范围。\\n\\n通过实际触屏完成Download/window-test-restore.json导入后，setting和video两张表与E615测试前完全一致，officialWindowQuality键在两端均不存在，恢复默认开启。手机恢复文件、旧私密快照已删除。下一轮测试结束后再次核验两张表相同，停止自有APP并回到桌面，无端口转发，清理新快照与自有VM临时凭据。核验见restoration.json、settings-final.json及settings-final.log，手机操作已可继续。\\n\\n## 465实际播放与信息面板\\n\\n安装仍为465，素材BV1Lcsd67EXy第20P/CID43234100254，官方9.14.0内核，视频AV1，音频AAC轨30280、179125bit/s。窗口策略默认开启时实际qn64/1280×720；进入听音频后，由AudioController持有的OfficialPlayer实际audioOnly=true、automaticVideo=false、视频尺寸0×0，音频轨道与进入前相同，位置继续推进。返回后为同一CID、官方内核、qn64/720P。\\n\\n视频与听音频模式的摘要和诊断展开检查通过，两个摘要截图已复核，公共字段一致，听音频省去视频行。界面报告音源AAC/48kHz/双声道，扬声器端点48kHz/双声道/PCM16位。此处记录状态和界面信息，未采集物理音频输出。\\n\\n首次采集脚本仍读取视频页PlPlayerController；音频页由独立AudioController管理，因此读取在audio阶段失败。原截图确认已经进入听音频页，脚本原版与失败结果保留于video-audio/。改为读取唯一活跃AudioController后，video-audio-ready/完整流程通过。最初的断点判据只比较整段操作的宽时间范围，未覆盖返回时的进度回退，随后收紧判据。\\n\\n## 听音频后返回视频的进度回退\\n\\naudio-return-strict/在同一465实际界面完成进入音频、连续播放约10秒、返回视频：进入前音频位置931.626秒，返回前941.652秒，返回后的已prepared视频位置933.151秒，比刚才音频位置倒退8.501秒。CID和后端保持正确。terminal.json明确记录失败，未把状态通过视为断点正确。\\n\\n源码原因是两个记录来源失配。AudioController的position回调更新VideoDetailController.playedTime，视频页didPopNext随后从recentPlaybackPosition读取预载断点并覆盖该字段。音频播放期间预载断点仍停在原视频停止处。\\n\\n修复58c7fef将音频进度、完成及退出的最终位置同时写入既有VideoHttp.rememberPlaybackPosition；使用原视频资源token，沿用既有有界缓存、账号和历史暂停处理。写入前校验父详情页仍有效且CID与当前音频分P相同，独立听音频入口、已关闭详情页与换P不会改动原页。完成时沿用缓存从头重播的语义。缓存记录仍受既有token有效期与容量规则约束，未新增另一份持久缓存。\\n\\n新增audio_return_position_test.py提取实际修复方法验证共享进度、完成归零和父页/分P归属。旧源码的实际单项赋值在“return cache overwrites newer audio position”断言失败，修复后通过，日志checkpoint-before.log与checkpoint-after.log。实际控制器dart analyze无问题，格式检查无变化。该修复尚未构建安装，真机目前仍是465；下一版必须重跑严格断点流程及原视频/听音频信息检查，再检查长时间听音频和缓存淘汰边界。\\n\\n## 资源与剩余工作\\n\\n本轮各手机驱动scope上限2GiB、最终设置读取1GiB、局部Dart测试1GiB、静态分析2GiB，均禁swap。任务全部结束，目录约5.7MiB，主要是截图；没有新APK或长录像，临时编译目录自动清理。根分区约48.1GiB、数据盘约36.1GiB。当前生产源码比465多了上述断点修复，因此不再宣称与465构建输入完全一致。\\n\\n整体目标继续保留：修复真机回归、HDR/杜比输出与升档连续性、准备期快速操作和实际超时，以及匹配轨道/起点/缓存条件的首开矩阵。此次恢复输入后已具备继续设备测试的条件。\\n"
+    },
+    {
+      "id": "E620",
+      "source_ref": "execution/20261105-audio-return466/RESULTS.md",
+      "source_sha256": "377db897afee2d8bb450f2717e0505f2570072d712d1b52bb431064de4dee11e",
+      "source_bytes": 2763,
+      "title": "466音频返回断点真机回归与交付",
+      "public_text_sha256": "377db897afee2d8bb450f2717e0505f2570072d712d1b52bb431064de4dee11e",
+      "redacted": false,
+      "text": "# 466音频返回断点回归与交付\\n\\n## 构建与安装\\n\\n源码4a7ef9d，音频进度修复提交58c7fef。与465的1544项生产构建输入相比，只有lib/pages/audio/controller.dart变化；官方运行库保持。通过统一build-apk.sh完成profile/arm64构建，耗时343.7秒、退出0。包名com.example.piliplus.audio.dev，版本2.2.0-audio466/code466，原开发签名匹配；源码快照、14项官方运行资产、安装后APK哈希及setting/video整表一致均核验通过。\\n\\nAPK：artifacts/piliplus-audio466-20261105/piliplus-audio466-arm64.apk，251517412字节。\\nSHA-256：6debf5d7fd72b394f7e159c39a83cb3f4b73e836251815f5cf12f50f03a939eb。\\n\\n## 真机断点回归\\n\\n小米14，同一BV1Lcsd67EXy第20P/CID43234100254；实际官方内核，AV1视频与AAC30280音轨。按E619的严格失败流程，从视频进入听音频、保持播放、读取最后音频位置，再返回视频读取已prepared且playing的位置。各轮身份与音轨一致，返回后保持窗口策略720P。\\n\\n| 场景 | 音频保持时间 | 返回前音频位置 | 返回后视频位置 | 差值 |\\n|---|---|---|---|---|\\n| round1 | 8秒 | 944.642秒 | 946.858秒 | +2.216秒 |\\n| round2 | 8秒 | 957.219秒 | 959.706秒 | +2.487秒 |\\n| long45 | 45秒 | 1007.648秒 | 1009.159秒 | +1.511秒 |\\n\\n三轮均通过：没有回退到进入音频前的进度。差值是返回操作与读取期间正常前进的媒体时间，不是首画延迟。465同流程曾出现941.652→933.151秒、倒退8.501秒，原始失败保存在E619。45秒样本跨过播放地址缓存的约30秒时间尺度，但没有强制制造容量淘汰，因此不代表缓存淘汰边界已通过。暂停、自然播完和跨分P听音频等仍需后续设备回归；当前的完成/父页归属检查已有局部测试。\\n\\n## 设置、资源与交付\\n\\n最终设置再次逐项核验相同，officialWindowQuality仍缺省开启；手机已回桌面，自有播放停止，无端口转发，私密快照与自有VM凭据已删除。所有构建和测试任务终态。\\n\\n构建上限8GiB且禁swap，运行磁盘停止线为根20GiB、数据30GiB。末期数据余量30.4GiB，完成后保留已核验APK硬链接，在互斥锁内清理build及Gradle transforms，数据盘恢复约35.9GiB，根分区约48.0GiB。回归驱动2GiB、安装/设置1GiB、上传512MiB，均禁swap；没有长录像或XLDownloads中转。\\n\\n用户本轮明确要求上传466。已直传webdav:quark/W/piliplus-audio466-arm64.apk，完整远端读回SHA与本地一致，完成时间2026-11-05T05:54:35+08:00，见receipt.json。465失败定位包及稳定455继续保留。466为本轮断点修复通过的候选，不能代替一加实测、完整超时/特殊画质/首开矩阵的总体验收。\\n"
     }
   ],
   "current_preload_validation": {
