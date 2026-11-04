@@ -70,6 +70,31 @@ public class WindowRuntimeTest {
     check(t.initialQuality(manual,manual.origin)==120 && t.calls.isEmpty(),"manual start changed");
     OfficialVideoTracks legacy=policy(0,true);
     check(t.initialQuality(legacy,legacy.origin)==116,"legacy changed");t.calls.clear();
+    for(int special:new int[]{125,126,129}) {
+      for(int cap:new int[]{0,32,64,80,116}) {
+        OfficialStream origin=track(special);
+        OfficialVideoTracks p=new OfficialVideoTracks(origin,List.of(origin),true,cap);
+        check(t.initialQuality(p,origin)==special,"special startup was downgraded");
+        check(t.calls.equals(List.of("chooseStartup:"+special+":"+special)),
+            "special startup received an SDR range");
+        t.calls.clear();
+        t.videoPolicy=p;t.automaticVideoActive=true;
+        t.windowQuality(window(7,116));
+        check(t.videoPolicy.rangeMin()==special && t.videoPolicy.rangeMax()==special,
+            "window growth changed color family");
+        check(t.calls.isEmpty() || t.calls.equals(
+            List.of("updateDashAutoQnRange["+special+", "+special+"]")),
+            "window growth sent an SDR range for special video");
+        t.calls.clear();
+        OfficialVideoTracks fixed=new OfficialVideoTracks(origin,List.of(origin),false,cap);
+        check(t.initialQuality(fixed,origin)==special && t.calls.isEmpty(),
+            "manual special video entered automatic startup");
+        try {
+          new OfficialVideoTracks(origin,List.of(origin,track(80)),true,cap);
+          throw new AssertionError("accepted cross-color automatic ladder");
+        } catch(IllegalArgumentException expected) {}
+      }
+    }
     t.videoPolicy=policy(64,true);
     try {t.windowQuality(window(6,116));throw new AssertionError("accepted obsolete load");}
     catch(IllegalStateException expected) {}
