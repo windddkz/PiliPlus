@@ -19,22 +19,23 @@ void debugPrint(String text){}
 class PlatformException implements Exception{final String code;PlatformException({required this.code});}
 class State {Duration position=Duration(seconds:73);double rate=1.5,volume=42;bool playing=false;}
 class PlatformPlayer {
- final state=State();int starts=0,disposals=0;Completer<void>? disposeGate,rateGate;
+ final state=State();int starts=0,disposals=0;Completer<void>? disposeGate,rateGate;Object? disposalError;
  Future<void> play()async{starts++;state.playing=true;}
- Future<void> dispose()async{disposals++;await disposeGate?.future;}
+ Future<void> dispose()async{disposals++;await disposeGate?.future;if(disposalError!=null)throw disposalError!;}
  Future<void> setRate(double v)async{await rateGate?.future;state.rate=v;}
  Future<void> setVolume(double v)async{state.volume=v;}
 }
 class NativePlayer extends PlatformPlayer{}
 class OfficialPlayer extends PlatformPlayer {
  final String? frameKey='frame-A',windowKey='window-A';bool processDead=false,initialSeekTimedOut=false;
- int? failAt;Completer<void>? openGate;VoidCallback? duringOpen;
+ int? failAt;Object? openError;Completer<void>? openGate;VoidCallback? duringOpen;
  static bool isResourceFailure(Object e)=>e is PlatformException&&e.code=='resource_unavailable';
  static bool isProcessFailure(Object e)=>e is PlatformException&&(e.code=='native_process_died'||e.code=='binding_died');
  static String failureCode(Object e)=>e.toString();
  Duration? openedPosition;String? openedFrame,openedWindow;
  Future<void> openSource(DataSource source,{bool? waitForPlaybackOutput,String? frameKey,String? windowKey,VoidCallback? onFirstVideoFrame,Duration? position,bool? audioOnly,bool? isLive,bool? flipX,bool? flipY,dynamic loudnessMode,dynamic loudnessValues,dynamic loudnessScenes,String? userAgent,String? referer})async{
  openedPosition=position;openedFrame=frameKey;openedWindow=windowKey;duringOpen?.call();await openGate?.future;
+ if(openError!=null)throw openError!;
  if(failAt!=null){processDead=true;throw PlatformException(code:'native_process_died');}
  state.position=position??Duration.zero;
  }
@@ -106,7 +107,18 @@ Future<void> main()async{
  final pendingFallback=OfficialPlayer()..processDead=true..disposeGate=Completer<void>();final stale=Controller(pendingFallback);
  final fallback=stale._switchToMpv('test');await settle();stale._sourceRevision++;pendingFallback.disposeGate!.complete();try{await fallback;}catch(_){}
  check(stale.opens==0&&!stale._forceMpv,'stale fallback affected next source');
- print('PASS: first/second crash, initial/open retry, shared budget, coalescing, state/ownership, pause, source/close cancellation, late death and stale fallback');
+ final timedOut=OfficialPlayer()..openError=TimeoutException('prepare')..disposeGate=Completer<void>();
+ final timeoutController=Controller(timedOut);
+ final timeoutWork=timeoutController._createVideoController(timeoutController.dataSource,Duration(seconds:123),null);
+ await settle();check(timeoutController.opens==0&&!timeoutController._forceMpv&&timedOut.disposals==1,'timeout created a second backend before release');
+ timedOut.disposeGate!.complete();await timeoutWork;
+ check(timeoutController._videoPlayerController is NativePlayer&&timeoutController.opens==1,'confirmed timeout release did not fall back');
+ check(timeoutController._videoPlayerController!.state.position==Duration(seconds:123),'timeout fallback lost requested position');
+ final unconfirmed=OfficialPlayer()..openError=TimeoutException('prepare')..disposalError=PlatformException(code:'stop_unconfirmed');
+ final blocked=Controller(unconfirmed);Object? stopError;
+ try{await blocked._createVideoController(blocked.dataSource,Duration(seconds:123),null);}catch(error){stopError=error;}
+ check(stopError is PlatformException&&stopError.code=='stop_unconfirmed'&&blocked.opens==0&&!blocked._forceMpv,'unconfirmed release allowed a second backend');
+ print('PASS: crash retry/budget, ownership, pause/cancel, late death, timeout disposal barrier and unconfirmed-stop rejection');
 }
 '''.replace('// METHODS',methods)
 with tempfile.TemporaryDirectory(prefix='pili-crash-recovery-') as tmp:

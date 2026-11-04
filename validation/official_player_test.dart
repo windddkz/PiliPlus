@@ -3250,6 +3250,51 @@ void main() {
   );
 
   test(
+    'preparation timeout keeps replacement behind confirmed disposal',
+    () async {
+      final player = await create();
+      final failure = expectLater(open(player), throwsA(isA<TimeoutException>()));
+      await Future<void>.delayed(Duration.zero);
+      await failure;
+      expect(player.state.playing, false);
+
+      final release = Completer<void>();
+      messenger.setMockMethodCallHandler(commands, (call) async {
+        calls.add(call);
+        if (call.method == 'dispose') await release.future;
+        return switch (call.method) {
+          'availability' => {'available': true},
+          'create' => {'session': 8},
+          _ => null,
+        };
+      });
+      final disposal = player.dispose();
+      final replacement = create();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls.where((call) => call.method == 'create').length, 1);
+      final late = emit({'event': 'prepared'});
+      await Future<void>.delayed(Duration.zero);
+      await late;
+      final seeking = expectLater(player.seek(Duration.zero), throwsStateError);
+      await Future<void>.delayed(Duration.zero);
+      await seeking;
+      expect(calls.where((call) => call.method == 'seek'), isEmpty);
+      expect(calls.where((call) => call.method == 'create').length, 1);
+
+      release.complete();
+      await Future<void>.delayed(Duration.zero);
+      await disposal;
+      final next = await replacement;
+      expect(next.session, 8);
+      expect(calls.where((call) => call.method == 'create').length, 2);
+      final finishing = next.dispose();
+      await Future<void>.delayed(Duration.zero);
+      await finishing;
+    },
+    timeout: const Timeout(Duration(seconds: 40)),
+  );
+
+  test(
     'disposing during prepare cancels open and ignores late prepared',
     () async {
       final player = await create();
