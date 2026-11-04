@@ -751,6 +751,15 @@ final class OfficialRuntime {
     }
     private void updateDisplaySize() throws Exception {
         Object media = invoke(item, "getMediaInfo");
+        if (videoPolicy != null) {
+            int quality = (Integer) invoke(media, "getVideoQn");
+            for (OfficialStream track : videoPolicy.tracks) {
+                if (track.id == quality) {
+                    actualVideoQuality = quality;
+                    break;
+                }
+            }
+        }
         int w = (Integer) invoke(media, "getWidth"), h = (Integer) invoke(media, "getHeight");
         // MediaCodec dimensions describe allocation; the page needs the source image dimensions.
         displayWidth = w > 0 && h > 0 ? w : width;
