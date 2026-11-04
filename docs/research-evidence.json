@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-11-05T04:53:11+08:00",
+  "as_of": "2026-11-05T05:08:35+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -8161,6 +8161,16 @@
       "public_text_sha256": "e350713b96c4775fc6fae594acf623467989702fd6e3a05bca058c2cb53548b8",
       "redacted": false,
       "text": "# 上游合并与模块提交复核\\n\\n## 合并范围\\n\\n本轮重新获取 origin/main，远端仍为 c7ff9683c0e64e74abe89df75fa49b10f8666664。14 处冲突已完成索引处理；合并提交 0e5637e 保留官方播放器、预载和页面过渡，并适配上游的番剧分组、页面结构、画质选择与账号接口。设置重组后，“提前缓冲视频”继续使用现有 Pref 默认值，避免界面默认关闭与官方内核默认预载不一致。\\n\\n收藏夹沿用上游排序控制器并保留预载作用域；稍后再看与 UP 主首页继续传递封面入口和可见候选；PGC 正片、分组和稍后再看通过上游 findEpisode 及 sectionIndex 导航。已删除的旧 related_scene_test 依赖旧控制器接口，新版 recommendation_test 中“late detail response cannot replace another video recommendation list”覆盖切换视频与页面关闭后的迟到响应。\\n\\n## 验证与失败记录\\n\\n为确认合并本身可以独立检查，从暂存区导出临时源码副本，使用现有依赖配置。首次静态检查发现恢复旧播放信息方法时漏掉 PlatformPlayer 导入，补齐后无错误、无警告，保留 42 条提示。首次测试因副本缺少 package_graph.json 而未开始，补齐既有工具元数据后，标准 test 与 DASH 选择、PGC 入口、画质恢复共 93 项通过。日志分别保存在 merge-analyze.log、merge-analyze-final.log、merge-tests.log 与 merge-tests-final.log。\\n\\n检查采用 4 GiB 内存上限并禁止 swap，没有重新构建 APK。所有任务结束后删除 /data/fast/swork-caches/bilibili-analysis/merge-review465，包括约 231 MB 的源码副本和测试缓存。清理后根分区剩余约 48.2 GiB，数据盘约 36.2 GiB。\\n\\n## 源码提交与 APK 对应关系\\n\\n| 提交 | 内容 |\\n|---|---|\\n| 0e5637e | 上游 main 合并及兼容 |\\n| 59db469 | 源代际约束、准备期 seek、焦点恢复及分 P 窗口交接 |\\n| b8d449b | 同 GL context 中释放缓存和直接 OES 资源 |\\n| b250dec | 视频、听音频与直播共用精简播放信息 |\\n| 564a2ba | 默认开启的窗口画质范围、预载一致性及返回保留 |\\n| 3bce5e9 | 初始实际画质读取，未知编号不阻断尺寸更新 |\\n\\n提交前后逐项核对 465 构建的 1544 个源码输入，内容完全一致；APK SHA-256 仍为 77c1d3f3f48026902cbbd2d903734e5a4bd877978fb64b3e549a7f4b5ade4087。本轮只整理提交边界，运行行为仍对应 E615 的 465 候选。当前上游已是功能分支的祖先，工作区原有源码没有被还原或覆盖。索引原件、拆分前补丁和文件清单保存在本目录。\\n\\n## 465 回归证据复核\\n\\n检查了 20 轮触屏切 P 采集的第 1、6、11、16 轮截图，均显示正确第 20 P 的画面与详情页，抽样未见黑屏、拉伸或页面叠加。截图之间的连续过渡仍需逐帧验证。现有 native.log 共 1278 行，覆盖东八区 03:57:27.555 至 03:57:38.041，只有末尾约 10.486 秒；该时间段未找到崩溃、seek 异常或回退关键词。20 轮播放正确性的结论依据各轮状态，完整过程的异常日志覆盖另列缺口。\\n\\n## 待完成事项\\n\\n手机仍在等待用户通过原设置导入界面恢复测试前配置。officialWindowQuality=false 尚待恢复为原来不存在的键，原快照与手机临时文件继续保留；本轮没有操作手机。恢复后需要核验 setting/video 整表、清理临时文件，再恢复真机操作。\\n\\n原目标中的更短准备期输入、真实超时恢复边界、特殊格式和音频链路、同条件首开矩阵、一加验收仍待完成。已提交代码与 465 候选的验证范围一致，稳定回退包继续保留 455。本轮没有上传云盘或推送远端仓库。\\n"
+    },
+    {
+      "id": "E617",
+      "source_ref": "execution/20261105-timeout-boundaries465/RESULTS.md",
+      "source_sha256": "c802036347967c70d6d126e1247df8c55d97a9310b3c06fc5b0b0fde0351e6a8",
+      "source_bytes": 2575,
+      "title": "准备超时、释放屏障与命令期限边界",
+      "public_text_sha256": "c802036347967c70d6d126e1247df8c55d97a9310b3c06fc5b0b0fde0351e6a8",
+      "redacted": false,
+      "text": "# 准备超时与回退边界验证\\n\\n## 验证对象\\n\\n本轮检查465同版生产源码中的Dart准备期限、控制器回退及Android命令期限。新增测试提交0332827，生产代码未修改；1544项构建输入与465逐项相同，APK哈希仍为77c1d3f3f48026902cbbd2d903734e5a4bd877978fb64b3e549a7f4b5ade4087。\\n\\n## 结果\\n\\n| 边界 | 实际检查 | 结果 |\\n|---|---|---|\\n| 准备超时 | 官方open命令已应答、prepared事件缺失，实际等待25秒 | open以TimeoutException结束 |\\n| 释放与迟到回调 | 阻塞dispose应答，再发送旧prepared并请求seek、新建播放器 | seek拒绝；新建命令等待释放确认 |\\n| 超时回退 | 从控制器实际方法触发准备超时，延迟释放确认 | 确认后创建一次mpv，保留123秒起点 |\\n| 释放未确认 | dispose返回stop_unconfirmed | 错误向调用者返回，未创建第二个后端 |\\n| 原生命令期限 | 提取实际send方法，调度open、warmUp、play的超时任务 | 前两项45秒、play为8秒；终止请求后再等3秒确认 |\\n| 过期会话与截图 | 改变会话编号后执行旧定时器；另执行截图超时 | 旧定时器不影响新会话；截图返回空值且不终止播放 |\\n| Binder发送失败 | 模拟RemoteException | 进入native_process_died处理入口 |\\n\\nDart用例使用实际OfficialPlayer对象与模拟平台通道，真实计时25秒后通过，见dart-timeout-real.log。控制器与Java测试提取实际生产方法，只替换外部播放器、Binder和调度器；结果见controller-timeout.log与native-timeout.log。这些检查确认了协议和对象生命周期，网络阻塞、系统回收及一加上的实际恢复耗时仍需要设备证据。\\n\\n首次Dart用例采用虚拟时钟，停在测试异步等待且未完成。确认进程仍在运行后主动停止，终态143，原日志dart-timeout.log保留；随后改用套件既有的真实异步等待方式并设置40秒用例上限。该次测试驱动等待未用于判定产品故障。\\n\\n## 手机与资源收尾\\n\\n只读检查确认小米14仍在系统文件选择器。setting/video整表比较仍只有officialWindowQuality不同，测试前不存在该键，当前为false。原设置快照与手机恢复JSON继续保留，本轮未点击界面或播放视频；新增只读快照在比较后删除。\\n\\nFlutter测试限制4GiB，两个提取测试各限制1GiB，均禁止swap；任务全部结束。清理约109MB构建测试缓存并核验APK哈希，根分区约48.1GiB、数据盘约36.2GiB可用。没有新构建、上传或远端推送。\\n"
     }
   ],
   "current_preload_validation": {
