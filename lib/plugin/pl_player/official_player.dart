@@ -331,8 +331,12 @@ class OfficialPlayer extends PlatformPlayer {
       null => null,
       _ => '格式 $outputEncoding',
     };
-    return '实际输出：$device'
-        '${outputSampleRate == null ? "" : " / $outputSampleRate Hz / $outputChannels 声道 / $format"}';
+    return '实际输出：${[
+      device,
+      if (outputSampleRate case final rate? when rate > 0) '$rate Hz',
+      if (outputChannels case final channels? when channels > 0) '$channels 声道',
+      ?format,
+    ].join(' / ')}';
   }
 
   int? audioSession;

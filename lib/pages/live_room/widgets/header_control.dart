@@ -7,7 +7,9 @@ import 'package:PiliPlus/common/widgets/marquee.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/pages/setting/models/play_settings.dart'
     show showPlayerVolumeDialog;
-import 'package:PiliPlus/pages/video/widgets/header_control.dart';
+import 'package:PiliPlus/pages/video/widgets/header_control.dart'
+    show TimeBatteryMixin;
+import 'package:PiliPlus/plugin/pl_player/widgets/player_info.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
@@ -265,7 +267,7 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                         Text('播放信息', style: TextStyle(fontSize: 14)),
                       ],
                     ),
-                    onTap: () => HeaderControlState.showPlayerInfo(
+                    onTap: () => showPlayerInfo(
                       context,
                       player: player,
                     ),

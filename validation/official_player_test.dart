@@ -2875,6 +2875,10 @@ void main() {
       player.outputDescription,
       contains('扬声器 / 48000 Hz / 2 声道 / PCM 16位'),
     );
+    player
+      ..outputChannels = null
+      ..outputEncoding = null;
+    expect(player.outputDescription, '实际输出：扬声器 / 48000 Hz');
     await emit(state);
     expect(player.actualRouteVerified, false);
     expect(player.outputSampleRate, null);

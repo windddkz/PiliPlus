@@ -234,7 +234,7 @@ class PlPlayerController
       _videoPlayerController is OfficialPlayer && !onlyPlayAudio.value;
 
   String get backendDescription => _videoPlayerController is OfficialPlayer
-      ? '官方国内版 9.14.0 / IJK 音视频内核（实验）\n${(_videoPlayerController! as OfficialPlayer).audioDescription}\n${(_videoPlayerController! as OfficialPlayer).routeDescription}\n${(_videoPlayerController! as OfficialPlayer).outputDescription}\n${(_videoPlayerController! as OfficialPlayer).speedDescription}\n${(_videoPlayerController! as OfficialPlayer).loudnessDescription}'
+      ? '官方 IJK · 9.14.0'
       : _officialFallbackReason == null
       ? 'mpv'
       : 'mpv（回退：$_officialFallbackReason）';

@@ -138,7 +138,7 @@ class AudioController extends GetxController
   }
 
   String get backendDescription => player is OfficialPlayer
-      ? '官方内核'
+      ? '官方 IJK · 9.14.0'
       : _officialFallbackReason == null
       ? 'mpv'
       : 'mpv（回退：$_officialFallbackReason）';

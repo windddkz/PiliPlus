@@ -24,8 +24,7 @@ import 'package:PiliPlus/pages/audio/volume_button.dart';
 import 'package:PiliPlus/pages/setting/models/play_settings.dart'
     show showPlayerVolumeDialog;
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
-import 'package:PiliPlus/pages/video/widgets/header_control.dart'
-    show HeaderControlState;
+import 'package:PiliPlus/plugin/pl_player/widgets/player_info.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
@@ -647,10 +646,11 @@ class _AudioPageState extends State<AudioPage> {
                   title: const Text('播放信息', style: TextStyle(fontSize: 14)),
                   onTap: () {
                     Get.back();
-                    HeaderControlState.showPlayerInfo(
+                    showPlayerInfo(
                       context,
                       player: player,
                       backendDescription: _controller.backendDescription,
+                      audioOnly: true,
                     );
                   },
                 ),
