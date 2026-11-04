@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "as_of": "2026-11-05T05:08:35+08:00",
+  "as_of": "2026-11-05T05:21:21+08:00",
   "scope": "Reports and source provenance; not raw private conversations or third-party binaries",
   "conversation_index": {
     "session_id": "01a1254c-fa18-7d11-91de-61853b425742",
@@ -8171,6 +8171,16 @@
       "public_text_sha256": "c802036347967c70d6d126e1247df8c55d97a9310b3c06fc5b0b0fde0351e6a8",
       "redacted": false,
       "text": "# 准备超时与回退边界验证\\n\\n## 验证对象\\n\\n本轮检查465同版生产源码中的Dart准备期限、控制器回退及Android命令期限。新增测试提交0332827，生产代码未修改；1544项构建输入与465逐项相同，APK哈希仍为77c1d3f3f48026902cbbd2d903734e5a4bd877978fb64b3e549a7f4b5ade4087。\\n\\n## 结果\\n\\n| 边界 | 实际检查 | 结果 |\\n|---|---|---|\\n| 准备超时 | 官方open命令已应答、prepared事件缺失，实际等待25秒 | open以TimeoutException结束 |\\n| 释放与迟到回调 | 阻塞dispose应答，再发送旧prepared并请求seek、新建播放器 | seek拒绝；新建命令等待释放确认 |\\n| 超时回退 | 从控制器实际方法触发准备超时，延迟释放确认 | 确认后创建一次mpv，保留123秒起点 |\\n| 释放未确认 | dispose返回stop_unconfirmed | 错误向调用者返回，未创建第二个后端 |\\n| 原生命令期限 | 提取实际send方法，调度open、warmUp、play的超时任务 | 前两项45秒、play为8秒；终止请求后再等3秒确认 |\\n| 过期会话与截图 | 改变会话编号后执行旧定时器；另执行截图超时 | 旧定时器不影响新会话；截图返回空值且不终止播放 |\\n| Binder发送失败 | 模拟RemoteException | 进入native_process_died处理入口 |\\n\\nDart用例使用实际OfficialPlayer对象与模拟平台通道，真实计时25秒后通过，见dart-timeout-real.log。控制器与Java测试提取实际生产方法，只替换外部播放器、Binder和调度器；结果见controller-timeout.log与native-timeout.log。这些检查确认了协议和对象生命周期，网络阻塞、系统回收及一加上的实际恢复耗时仍需要设备证据。\\n\\n首次Dart用例采用虚拟时钟，停在测试异步等待且未完成。确认进程仍在运行后主动停止，终态143，原日志dart-timeout.log保留；随后改用套件既有的真实异步等待方式并设置40秒用例上限。该次测试驱动等待未用于判定产品故障。\\n\\n## 手机与资源收尾\\n\\n只读检查确认小米14仍在系统文件选择器。setting/video整表比较仍只有officialWindowQuality不同，测试前不存在该键，当前为false。原设置快照与手机恢复JSON继续保留，本轮未点击界面或播放视频；新增只读快照在比较后删除。\\n\\nFlutter测试限制4GiB，两个提取测试各限制1GiB，均禁止swap；任务全部结束。清理约109MB构建测试缓存并核验APK哈希，根分区约48.1GiB、数据盘约36.2GiB可用。没有新构建、上传或远端推送。\\n"
+    },
+    {
+      "id": "E618",
+      "source_ref": "execution/20261105-special-quality465/RESULTS.md",
+      "source_sha256": "764862308d88c55b69b52c33017cf6ccdb9229e34304a7de9a670c183cf21b87",
+      "source_bytes": 4069,
+      "title": "特殊画质优先级与窗口范围控制链",
+      "public_text_sha256": "764862308d88c55b69b52c33017cf6ccdb9229e34304a7de9a670c183cf21b87",
+      "redacted": false,
+      "text": "# 特殊画质与窗口范围的官方控制链\\n\\n## 样本与范围\\n\\n本轮复核官方9.14.0原APK中classes12.dex的G、B、H、basic.a、playerbizcommon.utils.e和PCSFacadeImpl，并与E609的classes15窗口策略指令对照。原APK SHA为7c82d171f1fb7681b4e2bdf35c4b0842376acd27da810e85e1229d2f4e3c53cd；classes12与原包逐字节相同，身份见dex-identity.json。分析排除投稿编辑器，限定普通视频播放控制链。\\n\\n## 已确认的分支\\n\\n1. G分别保存specialQualityHalfRangeFlow、autoQualityRangeFlow与prioritizedQuality。两个范围和优先项是不同状态，不能把窗口上限视为所有视频共用的强制清晰度。\\n2. basic.a.c仅在0 < qn < Integer.MAX_VALUE时返回true，原DEX地址0x564570～0x564592。0和Integer.MAX_VALUE承担哨兵作用。E609的c.c在曾进入全屏后将特殊范围写成MAX～MAX；普通范围只有新上限更高时更新。这里确认的是状态流写入，特殊范围后续所有消费者仍需继续追踪。\\n3. H.a先排除空画质；SharingCurrent匹配任意非空当前画质，Qualities通过列表contains判断。原DEX地址0x577810～0x577860。它不能解释成所有特殊画质都无条件启用。\\n4. PCSFacadeImpl.M先取prioritizedQuality与当前目标画质作上述匹配。命中时调用onStopHalfSpecialAuto并令recommendedRange为空；未命中时读取普通autoQualityRangeFlow。原DEX地址0x570a60～0x570aaa。该分支解释了开启特殊优先项时为何可以绕过普通窗口起播范围。\\n5. E609的QualityStrategyProvider先判断业务状态，再读取云端priorityUseDolbyHDR；共享播放器已有qn129、126或125也能建立特殊优先项，会员试用共享状态另用SharingCurrent。classes15地址0x3d6dbe～0x3d6ebc。业务状态g.a的全部来源、优先列表在线配置与试用权限条件尚未完整追到，因此未将这些条件移植为默认开启规则。\\n\\nPCSFacadeImpl单类JADX退出3，报告一处反编译错误，原日志保留；本轮引用的M分支已经以上述原始指令交叉确认，其余失败方法保持未知。前四个目标类及H的反编译正常完成。没有修改官方APK或so。\\n\\n## 当前实现与验证\\n\\n465的Dart选轨对qn125/126/129关闭普通窗口上限，Java的OfficialVideoTracks限定同编码、同色彩族；特殊族只有自身轨道时，initialQuality传给官方助手的上下限均为该qn。手动选择直接保留目标轨道。当前实现保护已选HDR、杜比视界及HDR Vivid，尚未完整复现官方的优先级配置、跨色彩族自动选择和在线预测。\\n\\n测试提交edf0cfd在既有window_quality_runtime_test.py中补充3种特殊画质×5种窗口上限（0/32/64/80/116）的组合，核对实际生产方法的起播参数、窗口扩大、手动起播与拒绝混入SDR候选。新增断言与既有失效会话、未prepared、失败保持、刷新边界一起通过，日志runtime-test.log，退出0。测试使用真实Java策略及提取的Runtime方法，原生调用以记录器替代；它证明桥接参数和控制流，不证明手机HDR输出或切档时的音画连续性。\\n\\n本轮没有生产改动。465的1544个构建输入与当前逐项一致，APK SHA仍为77c1d3f3f48026902cbbd2d903734e5a4bd877978fb64b3e549a7f4b5ade4087，无需重复构建。\\n\\n## 后续验证与资源\\n\\n特殊格式真机输出、窗口升档连续性、纯音频和完整首开矩阵仍待执行。小米测试前设置恢复仍待用户确认，本轮未操作手机。保持既有HDR选择，后续先验证实际轨道与输出，再依据完整消费者链决定是否扩展特殊自动策略。\\n\\n反编译均单任务两线程、Java堆1280MiB、scope上限2GiB且禁swap；字节码筛选512MiB、测试1GiB。首次反编译scope观察到峰值约720MiB，其他任务未采峰值，不外推总峰值。所有scope已结束，本目录约404KiB，没有新增APK、DEX副本或媒体缓存；测试临时目录随退出回收。磁盘根分区约48.1GiB、数据盘约36.2GiB，详情见source-and-resources.json。\\n"
     }
   ],
   "current_preload_validation": {
