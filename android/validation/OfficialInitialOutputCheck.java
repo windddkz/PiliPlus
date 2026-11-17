@@ -122,6 +122,28 @@ public final class OfficialInitialOutputCheck {
                 OfficialInitialOutputCheck.class.getClassLoader());
         try (ImageReader first = ImageReader.newInstance(16,16,PixelFormat.RGBA_8888,2);
              ImageReader second = ImageReader.newInstance(16,16,PixelFormat.RGBA_8888,2)) {
+            for (String action : List.of("playing", "seek", "load", "generation", "surface", "release")) {
+                Case c = new Case(worker, loader, first.getSurface());
+                c.seekComplete(1000, 1000);
+                Object listener = c.output.first;
+                onWorker(worker, () -> {
+                    OfficialPreparedStateCheck.set(c.runtime, "retainedResume", true);
+                    OfficialPreparedStateCheck.set(c.runtime, "wantedPlaying", true);
+                    switch (action) {
+                        case "seek": OfficialPreparedStateCheck.set(c.runtime, "initialSeekComplete", false); break;
+                        case "load": OfficialPreparedStateCheck.set(c.runtime, "load", 8L); break;
+                        case "generation": OfficialPreparedStateCheck.set(c.runtime, "generation", 8L); break;
+                        case "surface": OfficialPreparedStateCheck.set(c.runtime, "outputSurface", second.getSurface()); break;
+                        case "release": c.runtime.release(); break;
+                    }
+                });
+                window(listener, worker);
+                c.check(0);
+                int expected = action.equals("playing") ? 1 : 0;
+                if (Collections.frequency(c.events, "retained_video_preview") != expected)
+                    throw new AssertionError("Autoplay preview handoff " + action + ": " + c.events);
+                c.close();
+            }
             for (String action : List.of("frame", "pause", "cancelStart", "completed", "surface",
                     "videoEnded", "sameSurface", "resize", "generation", "load", "release", "seek", "seekZero", "noSurface", "stalled",
                     "clockWarmup", "clockFallback", "clockPause")) {

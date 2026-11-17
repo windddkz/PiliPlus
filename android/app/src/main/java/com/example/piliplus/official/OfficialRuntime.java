@@ -838,7 +838,11 @@ final class OfficialRuntime {
                         case "hashCode": return System.identityHashCode(proxy);
                         case "equals": return proxy == args[0];
                         case "onFirstFrame":
-                            if (watch.armed()) worker.post(() -> run(watch.token, () -> {
+                            worker.post(() -> run(watch.token, () -> {
+                                if (!watch.current()) return;
+                                // Autoplay can replace the paused-window listener before its first frame.
+                                if (retainedResume && initialSeekComplete && startPosition == watch.baseline)
+                                    emit("retained_video_preview");
                                 watch.complete();
                             }));
                             return null;
@@ -2769,10 +2773,10 @@ final class OfficialRuntime {
                             // The official renderer calls this after swapBuffers and glFinish.
                             worker.post(() -> run(token, () -> {
                                 if (outputSurface != surface) return;
+                                // The retained frame is visible before fresh audio timestamps arrive.
+                                if (retainedResume && initialSeekComplete && startPosition == position)
+                                    emit("retained_video_preview");
                                 if (retainedResume && !wantedPlaying) {
-                                    // The retained frame is visible before fresh audio timestamps arrive.
-                                    if (initialSeekComplete && startPosition == position)
-                                        emit("retained_video_preview");
                                     pendingFirstVideoFrame = true;
                                     // Autoplay preparation precedes the separate play command from Dart.
                                     initialOutputReady = !waitForInitialOutput();
