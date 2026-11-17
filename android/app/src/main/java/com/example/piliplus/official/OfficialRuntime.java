@@ -412,6 +412,8 @@ final class OfficialRuntime {
         int[][] changes = {{0x1b5288, 0x7100029f, 0xb94012b4}, {0x1b528c, 0x5400030d, 0x34000314},
                 {0x1b52f8, 0xf9415ac8, 0xb9402ab3}, {0x1b52fc, 0xf9401100, 0xf94012a0},
                 {0x1b530c, 0xb9402913, 0xd503201f},
+                // Reuse small validated caches too; the original reader opens the network on a missing extent.
+                {0x1bb01c, 0xf140c91f, 0xf100011f},
                 // Relocate private pending/dispatch entries through the guarded import bridge before loading.
                 {0x1b8f84, 0xb9407808, 0xd0001370}, {0x1b8f88, 0x7100011f, 0xf9419e10},
                 {0x1b8f8c, 0x1a9f07e0, 0xd61f0200}, {0x1b8f90, 0xd65f03c0, 0xd503201f},

@@ -143,6 +143,7 @@ public final class OfficialRuntimeImageCheck {
             words.putInt(0x1b52f8, 0xb9402ab3);
             words.putInt(0x1b52fc, 0xf94012a0);
             words.putInt(0x1b530c, 0xd503201f);
+            words.putInt(0x1bb01c, 0xf100011f);
             words.putInt(0x1b8f84, 0xd0001370);
             words.putInt(0x1b8f88, 0xf9419e10);
             words.putInt(0x1b8f8c, 0xd61f0200);
@@ -188,7 +189,7 @@ public final class OfficialRuntimeImageCheck {
             } catch (SecurityException expectedFailure) {
             }
             System.out.println(
-                    "Exact thirteen-word demux image / unchanged original / read-only cache / corruption rejection passed");
+                    "Exact fourteen-word demux image / unchanged original / read-only cache / corruption rejection passed");
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList())
