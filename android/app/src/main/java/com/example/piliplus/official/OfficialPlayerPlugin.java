@@ -362,9 +362,6 @@ public final class OfficialPlayerPlugin
     }
     @Override
     public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
-        if (android.util.Log.isLoggable("PiliFrames", android.util.Log.DEBUG))
-            android.util.Log.d("PiliStartup", "platform_command=" + call.method
-                    + " session=" + session);
         if (call.method.equals("exportCrashReports") || call.method.equals("clearCrashReports")) {
             crashReports.exportOrClear(call.method.equals("clearCrashReports"), result);
             return;
@@ -912,9 +909,6 @@ public final class OfficialPlayerPlugin
         }
     }
     private void emit(Map<String, Object> data) {
-        if (android.util.Log.isLoggable("PiliFrames", android.util.Log.DEBUG))
-            android.util.Log.d("PiliStartup", "platform_event=" + data.get("event")
-                    + " session=" + session + " load=" + data.get("load"));
         crashReports.event("event", data);
         if (sink != null)
             sink.success(data);
