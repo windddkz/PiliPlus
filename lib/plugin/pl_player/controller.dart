@@ -1079,7 +1079,7 @@ class PlPlayerController
           (reason) => _fallbackToMpv(reason, expected: candidate),
         );
         await player.warmUp();
-        // _initPlayer applies the current volume when this idle player is claimed.
+        await player.setVolume(Pref.playerVolume);
         if (_playerCount == 0) {
           await _disposeBackend(player);
           return;
