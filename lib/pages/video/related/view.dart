@@ -53,7 +53,8 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
       child: SliverContentTransition(
         scene: loadingState.dataOrNull ?? loadingState.runtimeType,
         child: switch (loadingState) {
-          Loading() => gridSkeleton,
+          // Keep loading shimmer from competing with player startup.
+          Loading() => TickerMode(enabled: false, child: gridSkeleton),
           Success(:final response) => SliverMainAxisGroup(
             slivers: [
               if (response != null && response.isNotEmpty)
