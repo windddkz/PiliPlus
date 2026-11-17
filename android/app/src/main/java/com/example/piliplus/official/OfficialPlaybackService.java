@@ -101,6 +101,9 @@ public class OfficialPlaybackService extends Service {
         Bundle data = message.getData();
         data.setClassLoader(getClassLoader());
         String op = data.getString("op", "");
+        if (android.util.Log.isLoggable("PiliFrames", android.util.Log.DEBUG))
+            android.util.Log.d("PiliStartup", "worker_command=" + op
+                    + " session=" + data.getLong("session") + " load=" + data.getLong("load"));
         try {
             if (owner == null) {
                 if (!op.equals("create") || data.getLong("session") <= 0)

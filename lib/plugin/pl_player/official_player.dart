@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -641,6 +642,16 @@ class OfficialPlayer extends PlatformPlayer {
     if (_disposed || (_disposing != null && method != 'dispose')) {
       return Future.error(StateError('Official player is disposed'));
     }
+    if (const bool.fromEnvironment('PILI_STARTUP_TRACE')) {
+      developer.Timeline.instantSync(
+        'OfficialPlayer.send',
+        arguments: {
+          'method': method,
+          'session': session,
+          'load': _load,
+        },
+      );
+    }
     return _channel.invokeMethod<void>(method, {'session': session, ...data});
   }
 
@@ -845,6 +856,15 @@ class OfficialPlayer extends PlatformPlayer {
         }
       }
       await prepared.timeout(const Duration(seconds: 25));
+      if (const bool.fromEnvironment('PILI_STARTUP_TRACE')) {
+        developer.Timeline.instantSync(
+          'OfficialPlayer.openReady',
+          arguments: {
+            'session': session,
+            'load': _load,
+          },
+        );
+      }
       if (original is NetworkSource && !identical(original, source)) {
         original.onRefreshed?.call(original, _networkSource!);
       }
@@ -886,6 +906,16 @@ class OfficialPlayer extends PlatformPlayer {
     }
     if (raw.containsKey('load') && raw['load'] != _load) return;
     final event = Map<String, dynamic>.from(raw);
+    if (const bool.fromEnvironment('PILI_STARTUP_TRACE')) {
+      developer.Timeline.instantSync(
+        'OfficialPlayer.event',
+        arguments: {
+          'event': event['event'],
+          'session': session,
+          'load': _load,
+        },
+      );
+    }
     switch (event['event']) {
       case 'retained_video_preview':
         if (_disposing != null || _dead || event['load'] != _load) return;
