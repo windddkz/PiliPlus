@@ -990,14 +990,14 @@ class OfficialPlayer extends PlatformPlayer {
           }
         }
         _finishPreparation();
-        state.buffering = false;
-        bufferingController.add(false);
+        state.buffering = event['buffering'] == true;
+        bufferingController.add(state.buffering);
       case 'prepared':
         _nativePrepared = true;
         unawaited(_applyWindowMaximum());
         _finishPreparation();
-        state.buffering = false;
-        bufferingController.add(false);
+        state.buffering = event['buffering'] == true;
+        bufferingController.add(state.buffering);
       case 'error':
         _onFirstVideoFrame = null;
         final code = event['error'] as String? ?? 'native_error';

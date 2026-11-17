@@ -158,6 +158,32 @@ void main() {
     return player;
   }
 
+  for (final event in ['prepared', 'retained_prepared']) {
+    test('$event preserves native buffering until its end event', () async {
+      final p = await create();
+      final opening = p.openSource(
+        ladderSource(),
+        userAgent: 'test',
+        referer: 'test',
+        audioOnly: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await emit({'event': 'buffering', 'buffering': true});
+      await emit({
+        'event': event,
+        'buffering': true,
+        'target': 0,
+        'position': 0,
+        'duration': 60000,
+      });
+      await opening;
+      expect(p.state.buffering, true);
+      await emit({'event': 'buffering', 'buffering': false});
+      expect(p.state.buffering, false);
+      await p.dispose();
+    });
+  }
+
   test(
     'window growth waits for preparation and ignores obsolete layouts',
     () async {

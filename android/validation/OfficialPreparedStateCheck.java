@@ -62,13 +62,17 @@ public final class OfficialPreparedStateCheck {
                     OfficialPreparedStateCheck.class.getClassLoader());
             Class<?> state = loader.loadClass("com.bilibili.ijk.player.IJKState");
             Method box = state.getMethod("box-impl", int.class);
-            for (boolean ordinaryFirst : new boolean[] {false, true}) {
+            for (boolean ordinaryFirst : new boolean[] {false, true})
+              for (Boolean buffering : new Boolean[] {null, true, false}) {
                 int[] emitted = {0};
+                boolean[] reportedBuffering = {false};
                 OfficialRuntime runtime = new OfficialRuntime(context, worker, event -> {
                     if ("error".equals(event.getString("event")))
                         throw new AssertionError(event);
-                    if ("prepared".equals(event.getString("event")))
+                    if ("prepared".equals(event.getString("event"))) {
+                        reportedBuffering[0] = event.getBoolean("buffering");
                         emitted[0]++;
+                    }
                 });
                 Player player = new Player();
                 set(runtime, "loader", loader);
@@ -86,6 +90,11 @@ public final class OfficialPreparedStateCheck {
                 factory.setAccessible(true);
                 Object changed = factory.invoke(runtime, 3, "state", 7L);
                 Object prepared = factory.invoke(runtime, 1, "prepared", 7L);
+                Object buffer = factory.invoke(runtime, 2, "buffering", 7L);
+                if (buffering != null) {
+                    invoke(buffer, player, buffering);
+                    flush(worker);
+                }
                 invoke(changed, player, box.invoke(null, 0), box.invoke(null, 1));
                 flush(worker);
                 if (emitted[0] != 0)
@@ -96,11 +105,20 @@ public final class OfficialPreparedStateCheck {
                 flush(worker);
                 if (emitted[0] != 1 || player.starts != 1 || player.seeks != 1)
                     throw new AssertionError("Prepared state must start and seek exactly once");
+                if (reportedBuffering[0] != Boolean.TRUE.equals(buffering))
+                    throw new AssertionError("Prepared lost native buffering state");
                 invoke(prepared, player);
                 invoke(changed, player, box.invoke(null, 1), box.invoke(null, 2));
                 flush(worker);
                 if (emitted[0] != 1 || player.starts != 1 || player.seeks != 1)
                     throw new AssertionError("Duplicate preparation repeated playback actions");
+                if (OfficialPreloadQueueCheck.field("playbackBuffering").getBoolean(runtime)
+                        != Boolean.TRUE.equals(buffering))
+                    throw new AssertionError("Prepared cleared the preload buffering gate");
+                invoke(buffer, player, false);
+                flush(worker);
+                if (OfficialPreloadQueueCheck.field("playbackBuffering").getBoolean(runtime))
+                    throw new AssertionError("Buffer end failed to clear the gate");
                 set(runtime, "prepared", false);
                 set(runtime, "generation", 8L);
                 invoke(changed, player, box.invoke(null, 1), box.invoke(null, 2));

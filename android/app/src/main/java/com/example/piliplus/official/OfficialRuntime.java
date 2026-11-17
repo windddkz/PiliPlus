@@ -703,6 +703,9 @@ final class OfficialRuntime {
         if (parked && !"error".equals(data.getString("event"))
                 && !"resource_error".equals(data.getString("event"))) return;
         data.putLong("load", load);
+        if ("prepared".equals(data.getString("event"))
+                || "retained_prepared".equals(data.getString("event")))
+            data.putBoolean("buffering", playbackBuffering);
         if ("first_video_frame".equals(data.getString("event"))
                 || "frame_transform".equals(data.getString("event"))) {
             data.putInt("surfaceGeneration", outputWindowGeneration);
@@ -890,7 +893,6 @@ final class OfficialRuntime {
                             emitQuality();
                         }
                         prepared = true;
-                        playbackBuffering = false;
                         stage("playback");
                         if (route.endpoint() != appliedEndpoint)
                             applyRoute();
@@ -2145,7 +2147,7 @@ final class OfficialRuntime {
             volume = gain;
             startPosition = position;
             playbackBuffered = 0;
-            playbackBuffering = true;
+            playbackBuffering = false;
             wantedPlaying = request.getBoolean("play", false);
             openRequest = new Bundle(request);
             resourceUpdates = new AtomicInteger();
