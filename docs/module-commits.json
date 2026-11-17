@@ -2287,6 +2287,15 @@
       ],
       "validation": "E565: production callback red/green tests, window and pause tests, normal/candidate three real enter-return checks, 1127 selected frames reviewed",
       "stableDelivery": false
+    },
+    {
+      "commit": "872281daf43c5a7106f346ea9dad7f1ecdf3157d",
+      "title": "perf(video): stop recommendation placeholder shimmer during loading",
+      "files": [
+        "lib/pages/video/related/view.dart"
+      ],
+      "validation": "29 related transition tests; diagnostic skeleton builds 72/162 to 6/0; 6 interleaved normal entries and 18 matrix samples; AVC continuity anomaly retained with 6 targeted counter-checks, navigation stress regression still pending. See execution/20261118-related-loading471/.",
+      "stableDelivery": false
     }
   ]
 }
