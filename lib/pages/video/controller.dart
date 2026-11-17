@@ -1100,6 +1100,7 @@ class VideoDetailController extends GetxController
       pgcType: isUgc ? null : pgcType,
       videoType: videoType,
       onFirstVideoFrame: _revealEntryVideo,
+      onRetainedVideoPreview: entrySnapshot?.revealVideo,
       frameKey: frameKey,
       windowKey: heroTag,
       onInit: () {

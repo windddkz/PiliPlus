@@ -249,6 +249,7 @@ class OfficialPlayer extends PlatformPlayer {
   }
 
   void Function()? _onFirstVideoFrame;
+  void Function()? _onRetainedVideoPreview;
   NetworkSource? _networkSource;
   bool _isLive = false;
   bool _audioOnly = false;
@@ -694,6 +695,7 @@ class OfficialPlayer extends PlatformPlayer {
     List<num?>? loudnessValues,
     Map<String, String>? loudnessScenes,
     void Function()? onFirstVideoFrame,
+    void Function()? onRetainedVideoPreview,
     String? frameKey,
     String? windowKey,
   }) async {
@@ -732,6 +734,7 @@ class OfficialPlayer extends PlatformPlayer {
     _windowKey = windowKey;
     _frameKeys.add(frameKey);
     _onFirstVideoFrame = audioOnly ? null : onFirstVideoFrame;
+    _onRetainedVideoPreview = audioOnly ? null : onRetainedVideoPreview;
     _isLive = isLive;
     final original = source;
     _networkSource = source is NetworkSource ? source : null;
@@ -847,6 +850,7 @@ class OfficialPlayer extends PlatformPlayer {
       }
     } catch (error) {
       _onFirstVideoFrame = null;
+      _onRetainedVideoPreview = null;
       if (isResourceFailure(error) && !_disposed && _disposing == null) {
         resourceUnavailable = true;
         state.buffering = false;
@@ -883,10 +887,16 @@ class OfficialPlayer extends PlatformPlayer {
     if (raw.containsKey('load') && raw['load'] != _load) return;
     final event = Map<String, dynamic>.from(raw);
     switch (event['event']) {
+      case 'retained_video_preview':
+        if (_disposing != null || _dead || event['load'] != _load) return;
+        final preview = _onRetainedVideoPreview;
+        _onRetainedVideoPreview = null;
+        preview?.call();
       case 'first_video_frame':
         if (_disposing != null || _dead || event['load'] != _load) return;
         final callback = _onFirstVideoFrame;
         _onFirstVideoFrame = null;
+        _onRetainedVideoPreview = null;
         callback?.call();
       case 'video_size':
         state.width = (event['width'] as num).toInt();
@@ -941,6 +951,7 @@ class OfficialPlayer extends PlatformPlayer {
         }
       case 'resource_error':
         _onFirstVideoFrame = null;
+        _onRetainedVideoPreview = null;
         _nativePrepared = false;
         resourceUnavailable = true;
         _refreshRequest = null;
@@ -1000,6 +1011,7 @@ class OfficialPlayer extends PlatformPlayer {
         bufferingController.add(state.buffering);
       case 'error':
         _onFirstVideoFrame = null;
+        _onRetainedVideoPreview = null;
         final code = event['error'] as String? ?? 'native_error';
         _nativePrepared = false;
         _cancelSeek(PlatformException(code: code));
@@ -1611,6 +1623,7 @@ class OfficialPlayer extends PlatformPlayer {
     final position = await _checkpointPosition();
     _filePositionCheckpoint = null;
     _onFirstVideoFrame = null;
+    _onRetainedVideoPreview = null;
     ++_subtitleRevision;
     _subtitles = null;
     _cancelSeek(StateError('Playback disposed during seek'));

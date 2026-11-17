@@ -17,6 +17,7 @@ void main() {
   var checkpoint = 4500;
   var session = 80;
   var frameCount = 0;
+  var previewCount = 0;
   int getLoad() =>
       (calls.lastWhere((c) => c.method == 'open').arguments as Map)['load']
           as int;
@@ -58,6 +59,7 @@ void main() {
     userAgent: '',
     referer: '',
     onFirstVideoFrame: () => frameCount++,
+    onRetainedVideoPreview: () => previewCount++,
   );
   Future<void> prepare(String token) async {
     final opening = open(token);
@@ -85,6 +87,7 @@ void main() {
     saved.clear();
     checkpoint = 4500;
     frameCount = 0;
+    previewCount = 0;
     messenger
       ..setMockMethodCallHandler(events, (_) async => null)
       ..setMockMethodCallHandler(commands, (call) async {
@@ -104,6 +107,35 @@ void main() {
       ..setMockMethodCallHandler(events, null)
       ..setMockMethodCallHandler(commands, null);
   });
+
+  test('retained preview is separate, current and delivered only once', () async {
+    await prepare('preview_a');
+    final oldLoad = getLoad();
+    await prepare('preview_b');
+    await emit({'event': 'retained_video_preview', 'load': oldLoad});
+    await emit({'event': 'retained_video_preview', 'session': session - 1});
+    expect(previewCount, 0);
+    await emit({'event': 'retained_video_preview'});
+    await emit({'event': 'retained_video_preview'});
+    expect(previewCount, 1);
+    expect(frameCount, 0);
+    expect(player.state.playing, false);
+    await emit({'event': 'first_video_frame'});
+    expect(frameCount, 1);
+  });
+
+  for (final terminal in ['first_video_frame', 'error', 'dispose']) {
+    test('retained preview after $terminal cannot reveal the entry', () async {
+      await prepare('preview_finished');
+      if (terminal == 'dispose') {
+        await player.dispose();
+      } else {
+        await emit({'event': terminal, 'error': 'native_error'});
+      }
+      await emit({'event': 'retained_video_preview'});
+      expect(previewCount, 0);
+    });
+  }
 
   test('retained preparation accepts current checkpoint without inventing a seek or frame', () async {
     final opening = open('retained_valid', position: 4500);

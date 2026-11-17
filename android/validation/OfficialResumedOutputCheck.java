@@ -13,6 +13,7 @@ public final class OfficialResumedOutputCheck {
     public static final class Output {
         Object listener;
         public void setOnFirstFrameListener(Object listener) { this.listener = listener; }
+        public void setOnFrameRenderedListener(Object listener) {}
     }
     public static final class Renderer {
         int resets;
@@ -56,6 +57,27 @@ public final class OfficialResumedOutputCheck {
             Object current = output.listener;
             OfficialPreparedStateCheck.set(runtime,"firstVideoFrameDelivered",false);
             notify(current,worker);
+            Bundle request = new Bundle(); request.putBoolean("waitForPlaybackOutput",true);
+            OfficialPreparedStateCheck.set(runtime,"openRequest",request);
+            OfficialPreparedStateCheck.set(runtime,"retainedResume",true);
+            OfficialPreparedStateCheck.set(runtime,"startPosition",1000L);
+            OfficialPreparedStateCheck.set(runtime,"initialSeekComplete",true);
+            watch.invoke(runtime,second.getSurface());
+            current = output.listener;
+            notify(current,worker);
+            if (!events.equals(List.of("retained_video_preview"))
+                    || OfficialPreloadQueueCheck.field("firstVideoFrameDelivered").getBoolean(runtime))
+                throw new AssertionError("Retained preview was not delivered independently: "+events);
+            events.clear();
+            OfficialPreparedStateCheck.set(runtime,"initialSeekComplete",false);
+            notify(current,worker);
+            OfficialPreparedStateCheck.set(runtime,"initialSeekComplete",true);
+            OfficialPreparedStateCheck.set(runtime,"startPosition",2000L);
+            notify(current,worker);
+            OfficialPreparedStateCheck.set(runtime,"startPosition",1000L);
+            Method cancel = OfficialRuntime.class.getDeclaredMethod("cancelInitialOutput");
+            cancel.setAccessible(true); cancel.invoke(runtime);
+            OfficialPreparedStateCheck.set(runtime,"retainedResume",false);
             OfficialPreparedStateCheck.set(runtime,"firstVideoFrameDelivered",true);
             OfficialPreparedStateCheck.set(runtime,"generation",8L);
             notify(current,worker);

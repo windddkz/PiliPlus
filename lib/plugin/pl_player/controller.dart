@@ -905,6 +905,7 @@ class PlPlayerController
     VideoType? videoType,
     VoidCallback? onInit,
     VoidCallback? onFirstVideoFrame,
+    VoidCallback? onRetainedVideoPreview,
     String? frameKey,
     String? windowKey,
     Volume? volume,
@@ -960,6 +961,7 @@ class PlPlayerController
           volume,
           rotate: rotate,
           onFirstVideoFrame: onFirstVideoFrame,
+          onRetainedVideoPreview: onRetainedVideoPreview,
           frameKey: frameKey,
           windowKey: windowKey,
         );
@@ -1207,6 +1209,7 @@ class PlPlayerController
     Volume? volume, {
     int? rotate,
     VoidCallback? onFirstVideoFrame,
+    VoidCallback? onRetainedVideoPreview,
     String? frameKey,
     String? windowKey,
   }) async {
@@ -1246,6 +1249,12 @@ class PlPlayerController
             if (_currentSource(revision) &&
                 identical(_videoPlayerController, player)) {
               onFirstVideoFrame?.call();
+            }
+          },
+          onRetainedVideoPreview: () {
+            if (_currentSource(revision) &&
+                identical(_videoPlayerController, player)) {
+              onRetainedVideoPreview?.call();
             }
           },
           position: seekTo,

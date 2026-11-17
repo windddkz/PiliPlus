@@ -707,6 +707,7 @@ final class OfficialRuntime {
                 || "retained_prepared".equals(data.getString("event")))
             data.putBoolean("buffering", playbackBuffering);
         if ("first_video_frame".equals(data.getString("event"))
+                || "retained_video_preview".equals(data.getString("event"))
                 || "frame_transform".equals(data.getString("event"))) {
             data.putInt("surfaceGeneration", outputWindowGeneration);
             data.putBoolean("pausedPreview", !wantedPlaying);
@@ -2755,6 +2756,7 @@ final class OfficialRuntime {
     }
     private void watchResumedOutput(Surface surface) throws Exception {
         long token = generation;
+        long position = startPosition;
         Object listener = Proxy.newProxyInstance(loader,
                 new Class<?>[] {cls(
                         "tv.danmaku.ijk.media.player.render.output.IJKEXTRendererInterface$OnFirstFrameListener")},
@@ -2768,6 +2770,9 @@ final class OfficialRuntime {
                             worker.post(() -> run(token, () -> {
                                 if (outputSurface != surface) return;
                                 if (retainedResume && !wantedPlaying) {
+                                    // The retained frame is visible before fresh audio timestamps arrive.
+                                    if (initialSeekComplete && startPosition == position)
+                                        emit("retained_video_preview");
                                     pendingFirstVideoFrame = true;
                                     // Autoplay preparation precedes the separate play command from Dart.
                                     initialOutputReady = !waitForInitialOutput();

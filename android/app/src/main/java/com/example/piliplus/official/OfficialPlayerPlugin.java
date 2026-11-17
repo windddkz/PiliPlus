@@ -857,6 +857,13 @@ public final class OfficialPlayerPlugin
             } else if (message.what == OfficialPlaybackService.EVENT) {
                 if ("error".equals(data.getString("event"))
                         && data.getLong("load") == frameLoad) videoFrames.release(frameKey);
+                if ("retained_video_preview".equals(data.getString("event"))) {
+                    if (data.getLong("load") != frameLoad
+                            || data.getInt("surfaceGeneration", -1) != surfaceGeneration
+                            || surface == null || !surface.isValid() || !matchingFrameWindow(frameKey))
+                        return true;
+                    OfficialVideoFrames.trace("retained_preview key=" + frameKey + " load=" + frameLoad);
+                }
                 boolean transformChanged = "frame_transform".equals(data.getString("event"));
                 if (transformChanged || "first_video_frame".equals(data.getString("event"))) {
                     OfficialVideoFrames.trace((transformChanged ? "transform" : "first")
