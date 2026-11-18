@@ -170,6 +170,44 @@ int main(void) {
     FIELD(other, 0, uintptr_t) = base + 0x2b9b30;
     assert(play_with_clock_resume(engine) == 0 && clock_resume_pending == clock_state &&
            clock_resume_paused);
+    // Flush resets AudioTrack frame numbering; an interleaved old sample can survive in the clock.
+    setup(0);
+    play_with_clock_resume(engine);
+    pause_with_clock_resume(engine);
+    FIELD(engine, 0xb8, int) = 1;
+    tick = 40000000000;
+    assert(play_with_clock_resume(engine) == 0);
+    assert(!resume_clock_timestamp(clock_state, 1, 528, 39999999, 40010000));
+    assert(!resume_clock_timestamp(clock_state, 1, 0, 40010000, 40010000));
+    assert(!resume_clock_timestamp(clock_state, 0, 528, 40010000, 40010000));
+    assert(!resume_clock_timestamp(other, 1, 528, 40010000, 40010000));
+    assert(resume_clock_timestamp(clock_state, 1, 528, 40010000, 40010000) == 1);
+    assert(!clock_resume_pending && !FIELD(clock_state, 0x39, unsigned char));
+    assert(FIELD(clock_state, 0x50, int64_t) == 0);
+    // A later ordinary pause must still reject a lower frame number.
+    FIELD(clock_state, 0x60, int64_t) = 528;
+    pause_with_clock_resume(engine);
+    tick = 41000000000;
+    assert(play_with_clock_resume(engine) == 0);
+    assert(!resume_clock_timestamp(clock_state, 1, 480, 41010000, 41010000));
+    assert(resume_clock_timestamp(clock_state, 1, 528, 41010000, 41010000) == 2);
+    assert(resume_clock_timestamp(clock_state, 1, 576, 41020000, 41020000) == 1);
+    setup(0);
+    play_with_clock_resume(engine);
+    pause_with_clock_resume(engine);
+    FIELD(engine, 0xb8, int) = 1;
+    tick = 42000000000;
+    play_with_clock_resume(engine);
+    // Equal counts can also belong to different output segments after flush.
+    assert(resume_clock_timestamp(clock_state, 1, 96000, 42010000, 42010000) == 1);
+    setup(0);
+    play_with_clock_resume(engine);
+    pause_with_clock_resume(engine);
+    FIELD(engine, 0xb8, int) = 1;
+    tick = 43000000000;
+    play_with_clock_resume(engine);
+    assert(clock_estimate_time(clock_state, 43500001) == 43500001);
+    assert(!resume_clock_timestamp(clock_state, 1, 528, 43510000, 43510000));
     assert(log_count == 0);
     setup(1);
     clock_diagnostics = 1;
@@ -180,4 +218,5 @@ int main(void) {
     assert(pause_with_clock_resume(engine) == 0 && clock_resume_paused && log_count == 5);
     puts(
         "PASS: lifecycle success/failure, seek Prepared resume, repeated Play, clock ownership, paused sampling, timestamp rejection and preserved monotonic bound");
+    return 0;
 }

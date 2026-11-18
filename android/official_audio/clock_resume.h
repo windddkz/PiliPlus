@@ -3,6 +3,7 @@ static int clock_diagnostics;
 static void *clock_resume_pending;
 static int64_t clock_resume_since;
 static int clock_resume_paused;
+static int clock_resume_reset_frames;
 static int (*clock_play_original)(void *);
 static int (*clock_pause_original)(void *);
 
@@ -11,9 +12,10 @@ static void clear_clock_resume(void) {
     clock_resume_pending = NULL;
     clock_resume_since = 0;
     clock_resume_paused = 0;
+    clock_resume_reset_frames = 0;
     pthread_mutex_unlock(&clock_resume_lock);
 }
-static void mark_clock_lifecycle(void *engine, int paused, int require_pending) {
+static void mark_clock_lifecycle(void *engine, int paused, int require_pending, int reset_frames) {
     void *sink = FIELD(engine, 0x88, void *);
     void *tracker = sink ? FIELD(sink, 0x60, void *) : NULL;
     void *clock = tracker ? FIELD(tracker, 0x20, void *) : NULL;
@@ -23,12 +25,13 @@ static void mark_clock_lifecycle(void *engine, int paused, int require_pending) 
             clock_resume_pending = clock;
             clock_resume_since = (int64_t)(monotonic_ns() / 1000);
             clock_resume_paused = paused;
+            clock_resume_reset_frames = reset_frames;
         }
         if (clock_diagnostics)
             __android_log_print(ANDROID_LOG_INFO, "PiliClockLife",
-                                "mark engine=%p clock=%p paused=%d require_pending=%d pending=%p pending_paused=%d since=%lld",
+                                "mark engine=%p clock=%p paused=%d require_pending=%d pending=%p pending_paused=%d since=%lld reset_frames=%d",
                                 engine, clock, paused, require_pending, clock_resume_pending,
-                                clock_resume_paused, (long long)clock_resume_since);
+                                clock_resume_paused, (long long)clock_resume_since, clock_resume_reset_frames);
         pthread_mutex_unlock(&clock_resume_lock);
     }
 }
@@ -40,7 +43,7 @@ static int play_with_clock_resume(void *engine) {
                             engine, previous, rc);
     // Seek flush changes Paused to Prepared; its pending clock still needs resume handling.
     if (!rc && previous != 2)
-        mark_clock_lifecycle(engine, 0, previous != 3);
+        mark_clock_lifecycle(engine, 0, previous != 3, previous == 1);
     return rc;
 }
 static int pause_with_clock_resume(void *engine) {
@@ -50,27 +53,34 @@ static int pause_with_clock_resume(void *engine) {
         __android_log_print(ANDROID_LOG_INFO, "PiliClockLife", "pause engine=%p playing=%d rc=%d",
                             engine, playing, rc);
     if (!rc && playing)
-        mark_clock_lifecycle(engine, 1, 0);
+        mark_clock_lifecycle(engine, 1, 0, 0);
     return rc;
 }
 static int resume_clock_timestamp(void *state, int valid, int64_t frames, int64_t stamp,
                                   int64_t now) {
-    int rebase = 0;
+    int rebase = 0, reset_frames = 0;
     pthread_mutex_lock(&clock_resume_lock);
     if (state == clock_resume_pending && valid && frames > 0 && stamp >= clock_resume_since &&
-        frames >= FIELD(state, 0x60, int64_t) && now > 0 && stamp > 0 &&
+        (clock_resume_reset_frames || frames >= FIELD(state, 0x60, int64_t)) && now > 0 && stamp > 0 &&
         (now >= stamp ? now - stamp : stamp - now) <= FIELD(state, 0x28, int64_t)) {
         // The native caller samples now before GetTimestamp, so stamp can be slightly later.
-        rebase = clock_resume_paused || frames == FIELD(state, 0x60, int64_t) ? 2 : 1;
+        // A successful seek flush starts a new AudioTrack frame count; old frames cannot bound it.
+        rebase = clock_resume_paused ||
+                         (!clock_resume_reset_frames && frames == FIELD(state, 0x60, int64_t))
+                     ? 2 : 1;
         if (rebase == 1) {
+            reset_frames = clock_resume_reset_frames;
             clock_resume_pending = NULL;
             clock_resume_since = 0;
+            clock_resume_reset_frames = 0;
         }
     }
     pthread_mutex_unlock(&clock_resume_lock);
     if (rebase) {
         // Paused wall time is not audio drift; rebuild the anchor inside its normal update callback.
         FIELD(state, 0x39, unsigned char) = 0;
+        if (reset_frames)
+            FIELD(state, 0x50, int64_t) = 0;
     }
     return rebase;
 }
@@ -88,6 +98,7 @@ static int64_t clock_estimate_time(void *state, int64_t now) {
                                     FIELD(state, 0x39, unsigned char));
             clock_resume_pending = NULL;
             clock_resume_since = 0;
+            clock_resume_reset_frames = 0;
             FIELD(state, 0x39, unsigned char) =
                 0; // Use the original latency fallback if timestamps stay unavailable.
         } else {
