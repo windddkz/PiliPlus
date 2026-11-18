@@ -65,7 +65,9 @@ static void corrected_timestamp(void *state, int valid, int64_t frames, int64_t 
                             "fresh timestamp accepted after resume frames=%lld", (long long)frames);
     if (clock_diagnostics)
         __android_log_print(
-            ANDROID_LOG_INFO, "PiliClockTrace",
+            valid && frames > 0 && FIELD(state, 0x70, int64_t) > previous_errors
+                ? ANDROID_LOG_WARN : ANDROID_LOG_INFO,
+            "PiliClockTrace",
             "state=%p raw_valid=%d valid=%d frames=%lld stamp=%lld now=%lld rate=%d before=%d,%lld,%lld,%lld after=%d,%lld,%lld,%lld last_out=%lld last_stamp_frame=%lld drift_limit=%lld drift_instruction=%08x pending=%p pending_paused=%d pending_since=%lld rebase=%d",
             state, raw_valid, valid, (long long)frames, (long long)stamp, (long long)now,
             FIELD(state, 8, int), anchored, (long long)anchor, (long long)anchor_time,
