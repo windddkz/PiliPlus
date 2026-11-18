@@ -2175,8 +2175,9 @@ final class OfficialRuntime {
                 appliedEndpoint = route.endpoint();
                 stage("graph_adapter");
                 bridge("startGraphAdapter", !loudness.filter.isEmpty(), loudness.appInGainDb,
-                        com.example.piliplus.BuildConfig.DEBUG
-                                && request.getBoolean("clockDiagnostics", false),
+                        (com.example.piliplus.BuildConfig.DEBUG
+                                && request.getBoolean("clockDiagnostics", false))
+                                || android.util.Log.isLoggable("PiliClockTrace", android.util.Log.DEBUG),
                         com.example.piliplus.BuildConfig.DEBUG
                                 && request.getBoolean("startupPrefill", false),
                         com.example.piliplus.BuildConfig.DEBUG

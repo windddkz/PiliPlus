@@ -1,7 +1,6 @@
 #include "clock_resume.h"
 typedef void (*TimestampFn)(void *, int, int64_t, int64_t, int64_t);
 static uint64_t zero_timestamp_rejections;
-static int clock_diagnostics;
 typedef struct {
     int64_t frames, now, drift;
     unsigned char flags[8];
@@ -40,8 +39,16 @@ static void corrected_timestamp(void *state, int valid, int64_t frames, int64_t 
                                 int64_t now) {
     int raw_valid = valid;
     int anchored = 0;
+    void *pending = NULL;
+    int pending_paused = 0;
+    int64_t pending_since = 0;
     int64_t anchor = 0, anchor_time = 0, previous_errors = 0;
     if (clock_diagnostics) {
+        pthread_mutex_lock(&clock_resume_lock);
+        pending = clock_resume_pending;
+        pending_paused = clock_resume_paused;
+        pending_since = clock_resume_since;
+        pthread_mutex_unlock(&clock_resume_lock);
         anchored = FIELD(state, 0x39, unsigned char);
         anchor = FIELD(state, 0x40, int64_t);
         anchor_time = FIELD(state, 0x48, int64_t);
@@ -59,14 +66,15 @@ static void corrected_timestamp(void *state, int valid, int64_t frames, int64_t 
     if (clock_diagnostics)
         __android_log_print(
             ANDROID_LOG_INFO, "PiliClockTrace",
-            "state=%p raw_valid=%d valid=%d frames=%lld stamp=%lld now=%lld rate=%d before=%d,%lld,%lld,%lld after=%d,%lld,%lld,%lld last_out=%lld last_stamp_frame=%lld drift_limit=%lld drift_instruction=%08x",
+            "state=%p raw_valid=%d valid=%d frames=%lld stamp=%lld now=%lld rate=%d before=%d,%lld,%lld,%lld after=%d,%lld,%lld,%lld last_out=%lld last_stamp_frame=%lld drift_limit=%lld drift_instruction=%08x pending=%p pending_paused=%d pending_since=%lld rebase=%d",
             state, raw_valid, valid, (long long)frames, (long long)stamp, (long long)now,
             FIELD(state, 8, int), anchored, (long long)anchor, (long long)anchor_time,
             (long long)previous_errors, FIELD(state, 0x39, unsigned char),
             (long long)FIELD(state, 0x40, int64_t), (long long)FIELD(state, 0x48, int64_t),
             (long long)FIELD(state, 0x70, int64_t), (long long)FIELD(state, 0x50, int64_t),
             (long long)FIELD(state, 0x60, int64_t), (long long)FIELD(state, 0x30, int64_t),
-            FIELD((void *)base, 0x18b488, uint32_t));
+            FIELD((void *)base, 0x18b488, uint32_t), pending, pending_paused,
+            (long long)pending_since, rebased);
 }
 static int replace_clock_timestamp(int install) {
     uintptr_t old[2] = {base + 0x18b394, base + 0x18b4f4},

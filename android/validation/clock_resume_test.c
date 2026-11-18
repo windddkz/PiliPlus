@@ -5,6 +5,20 @@
 #include <string.h>
 #include <pthread.h>
 #include <sys/mman.h>
+#include <stdarg.h>
+#define ANDROID_LOG_INFO 4
+static int log_count;
+static int __android_log_print(int level, const char *tag, const char *format, ...) {
+    assert(level == ANDROID_LOG_INFO && !strcmp(tag, "PiliClockLife"));
+    char text[512];
+    va_list args;
+    va_start(args, format);
+    int length = vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    assert(length > 0 && (size_t)length < sizeof text);
+    ++log_count;
+    return length;
+}
 #define FIELD(p, o, T) (*(T *)((char *)(p) + (o)))
 static uintptr_t base = 0x100000;
 static uint64_t tick = 2000000000;
@@ -156,6 +170,14 @@ int main(void) {
     FIELD(other, 0, uintptr_t) = base + 0x2b9b30;
     assert(play_with_clock_resume(engine) == 0 && clock_resume_pending == clock_state &&
            clock_resume_paused);
+    assert(log_count == 0);
+    setup(1);
+    clock_diagnostics = 1;
+    assert(play_with_clock_resume(engine) == 0 && clock_resume_pending == clock_state);
+    assert(log_count == 2);
+    assert(clock_estimate_time(clock_state, (int64_t)(tick / 1000) + 500001) > 0);
+    assert(!clock_resume_pending && log_count == 3);
+    assert(pause_with_clock_resume(engine) == 0 && clock_resume_paused && log_count == 5);
     puts(
         "PASS: lifecycle success/failure, seek Prepared resume, repeated Play, clock ownership, paused sampling, timestamp rejection and preserved monotonic bound");
 }
