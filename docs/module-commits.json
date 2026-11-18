@@ -2296,6 +2296,48 @@
       ],
       "validation": "29 related transition tests; diagnostic skeleton builds 72/162 to 6/0; 6 interleaved normal entries and 18 matrix samples; AVC continuity anomaly retained with 6 targeted counter-checks, navigation stress regression still pending. See execution/20261118-related-loading471/.",
       "stableDelivery": false
+    },
+    {
+      "commit": "b5066079ffdfef7b25ba4a0f7a1e15db6e23b3d5",
+      "title": "diag(player): trace clock ownership and resume lifecycle on demand",
+      "files": [
+        "android/app/src/main/java/com/example/piliplus/official/OfficialRuntime.java",
+        "android/official_audio/clock_adapter.h",
+        "android/official_audio/clock_resume.h",
+        "android/validation/clock_resume_test.c"
+      ],
+      "validation": "Default-off clock ownership and lifecycle diagnostics; targeted clock checks, live diagnostic resumes and production default-off identity preserved. See execution/20261118-clock-diagnostics/.",
+      "stableDelivery": false
+    },
+    {
+      "commit": "8c3e83a30cd75abbf9116f5f1e569d03f66bf71e",
+      "title": "fix(diagnostics): retain rejected timestamp snapshots at warning level",
+      "files": [
+        "android/official_audio/clock_adapter.h",
+        "android/validation/clock_timestamp_test.c"
+      ],
+      "validation": "Rejected valid timestamp snapshots retained at warning level after diagnostics enabled; targeted rejection checks and official instruction analysis. See execution/20261118-clock-reject-diagnostics/.",
+      "stableDelivery": false
+    },
+    {
+      "commit": "48bc3592a38c829d4b53bff85d3b8934059544c3",
+      "title": "fix(player): reset frame bounds when resuming a flushed audio output",
+      "files": [
+        "android/official_audio/clock_resume.h",
+        "android/validation/clock_resume_test.c"
+      ],
+      "validation": "Old/new actual C adapter plus official ARM64 instruction interleave counterexample; Xiaomi14 Prepared restore and three ordinary pause resumes pass; nine production resumes accept fresh timestamps. Natural race ordering remains unproven. See execution/20261118-clock-device-flush/.",
+      "stableDelivery": false
+    },
+    {
+      "commit": "444f5812dfcf559c0c4cf238b0cf28cf8b81c631",
+      "title": "fix(player): clear flushed frame bound on timestamp timeout",
+      "files": [
+        "android/official_audio/clock_resume.h",
+        "android/validation/clock_resume_test.c"
+      ],
+      "validation": "Timeout old-frame-floor counterexample fails before and passes after; four native checks pass. Candidate472 has18 measured startup/resume windows and six interleaved HEVC runs; 12 rapid entries,24 multi-P switches,6 rotations and3 nested rounds pass on Xiaomi14; cleanup/settings verified. See execution/20261118-clock-device-flush/regression472/. Physical first sound and OnePlus remain unverified.",
+      "stableDelivery": false
     }
   ]
 }
