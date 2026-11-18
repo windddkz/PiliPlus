@@ -98,6 +98,8 @@ static int64_t clock_estimate_time(void *state, int64_t now) {
                                     FIELD(state, 0x39, unsigned char));
             clock_resume_pending = NULL;
             clock_resume_since = 0;
+            if (clock_resume_reset_frames)
+                FIELD(state, 0x50, int64_t) = 0;
             clock_resume_reset_frames = 0;
             FIELD(state, 0x39, unsigned char) =
                 0; // Use the original latency fallback if timestamps stay unavailable.

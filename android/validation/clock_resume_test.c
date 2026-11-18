@@ -145,6 +145,7 @@ int main(void) {
     assert(clock_estimate_time(clock_state, 3500000) == 2000000);
     assert(clock_estimate_time(clock_state, 3500001) == 3500001 && !clock_resume_pending &&
            !FIELD(clock_state, 0x39, unsigned char));
+    assert(FIELD(clock_state, 0x50, int64_t) == 96128);
     setup(0);
     play_with_clock_resume(engine);
     pause_with_clock_resume(engine);
@@ -207,6 +208,7 @@ int main(void) {
     tick = 43000000000;
     play_with_clock_resume(engine);
     assert(clock_estimate_time(clock_state, 43500001) == 43500001);
+    assert(FIELD(clock_state, 0x50, int64_t) == 0);
     assert(!resume_clock_timestamp(clock_state, 1, 528, 43510000, 43510000));
     assert(log_count == 0);
     setup(1);
