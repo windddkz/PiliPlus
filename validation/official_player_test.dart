@@ -1835,6 +1835,32 @@ void main() {
     expect(calls.map((c) => c.method), ['availability', 'create', 'preload']);
     await player.dispose();
   });
+  test('pausing idle preloads reuses known codec capabilities', () async {
+    messenger.setMockMethodCallHandler(commands, (call) async {
+      calls.add(call);
+      return switch (call.method) {
+        'availability' => {'available': true},
+        'create' => {'session': 7},
+        'warmUp' => {
+          'videoCodecs': ['AVC'],
+        },
+        _ => null,
+      };
+    });
+    await OfficialPlayer.warmUpWhenIdle();
+    calls.clear();
+    await OfficialPlayer.enablePreloads(false);
+    expect(calls.map((call) => call.method), [
+      'availability',
+      'create',
+      'preloadControl',
+      'dispose',
+    ]);
+    final control = calls.singleWhere(
+      (call) => call.method == 'preloadControl',
+    );
+    expect(control.arguments['enabled'], false);
+  });
   test('page priority reaches both idle and playing native sessions', () async {
     const candidates = ['BV1Sc411U7m6:1', 'BV1Sc411U7m6:2'];
     await OfficialPlayer.enablePreloads(

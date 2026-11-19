@@ -507,7 +507,10 @@ class OfficialPlayer extends PlatformPlayer {
         (reason) => Future.error(StateError(reason)),
         _pendingDisposal,
       );
-      await player.warmUp();
+      // Pausing the queue only sends a control message to the existing workers.
+      if (enablePreloads != false || _preferredVideoCodecs == null) {
+        await player.warmUp();
+      }
       if (enablePreloads != null) {
         await player._send('preloadControl', {
           'enabled': enablePreloads,
