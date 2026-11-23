@@ -20,6 +20,7 @@ public final class OfficialPlaybackCoordinator extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Slot[] slots = new Slot[SLOT_COUNT];
     private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
+    private CompletableFuture<Void> entryReset = CompletableFuture.completedFuture(null);
     private Messenger client;
     private IBinder owner;
     private long session;
@@ -221,9 +222,9 @@ public final class OfficialPlaybackCoordinator extends Service {
         if (message.what == OfficialPlaybackService.PREPARE_LIST_ENTRY) {
             if (!terminating && message.sendingUid == android.os.Process.myUid()
                     && message.replyTo != null && (owner == null || owner.equals(message.replyTo.getBinder()))
-                    && tail.isDone() && active == null) {
+                    && tail.isDone() && entryReset.isDone() && active == null) {
                 Bundle hint = message.getData();
-                tail = prepareListEntry(hint).exceptionally(error -> null);
+                entryReset = prepareListEntry(hint).exceptionally(error -> null);
             }
             return true;
         }
@@ -328,7 +329,9 @@ public final class OfficialPlaybackCoordinator extends Service {
                         ? attach(active, op) : CompletableFuture.completedFuture(success());
             case "volume": case "speed":
                 return (active == null ? slot(0) : active).call(op, data);
-            case "open": return syncScope(data).thenCompose(ignored -> open(data));
+            case "open":
+                // The new session and surface can be set up while the parked player stops.
+                return entryReset.thenCompose(done -> syncScope(data)).thenCompose(done -> open(data));
             case "close":
                 return depart(data.getBoolean("retain"), data.getLong("load", -1), data.getLong("position", -1))
                         .thenApply(ignored -> { releaseWindow(window); window = null; gate(true, 4); return success(); });
@@ -517,7 +520,8 @@ public final class OfficialPlaybackCoordinator extends Service {
         Bundle probe = new Bundle(request);
         probe.putBoolean("requireReady", true);
         return slot.call("preloadAvailable", probe).thenCompose(reply -> {
-            if (!reply.getBoolean("preloadAvailable") || slot.retired || slot.epoch != epoch)
+            if (!reply.getBoolean("preloadAvailable") || slot.retired || slots[index] != slot
+                    || slot.epoch != epoch || !Objects.equals(scope, request.getString("preloadScope")))
                 return CompletableFuture.completedFuture(null);
             trace("ENTRY_RESET slot=" + index);
             return release(slot, true).handle((done, error) -> error == null

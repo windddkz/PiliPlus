@@ -3037,14 +3037,14 @@ final class OfficialRuntime {
         if (!Float.isFinite(value) || value < .25f || value > 4)
             throw new IllegalArgumentException("Invalid speed");
         // Official 9.14 setPlaySpeed uses 1.99 internally while displaying and saving 2x.
-        if (player != null)
+        if (player != null && resettingPlayer == null)
             invoke(player, "setSpeed", value == 2f ? 1.99f : value);
         speed = value;
     }
     void volume(float value) throws Exception {
         if (!Float.isFinite(value) || value < 0 || value > 1)
             throw new IllegalArgumentException("Invalid volume");
-        if (player != null)
+        if (player != null && resettingPlayer == null)
             invoke(player, "setVolume", value);
         volume = value;
     }
