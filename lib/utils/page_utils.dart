@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:PiliPlus/router/video_entry_transition.dart';
+import 'package:PiliPlus/plugin/pl_player/official_player.dart';
 
 import 'package:PiliPlus/common/widgets/fractionally_sized_box.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/gallery_viewer.dart';
@@ -603,13 +604,25 @@ abstract final class PageUtils {
       ...?extraArguments,
       'videoEntry': ?entry,
     };
+    final listEntry =
+        videoType == VideoType.ugc &&
+        epId == null &&
+        !off &&
+        extraArguments?['sourceType'] != video.SourceType.file &&
+        VideoHttp.prefetchEnabled &&
+        Get.currentRoute != '/videoV' &&
+        !VideoHttp.preloadQueue.hasReturnCandidates;
     try {
       final result = PageUtils.toDupNamed<void>(
         '/videoV',
         arguments: arguments,
         off: off,
       );
-      if (result == null) entry?.dispose();
+      if (result == null) {
+        entry?.dispose();
+      } else if (listEntry && (progress ?? 0) == 0) {
+        OfficialPlayer.prepareListEntry('${arguments['bvid']}:$cid');
+      }
       return result;
     } catch (_) {
       entry?.dispose();

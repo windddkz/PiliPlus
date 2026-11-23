@@ -385,6 +385,18 @@ class OfficialPlayer extends PlatformPlayer {
     unawaited(enablePreloads(false).catchError((Object _) {}));
   }
 
+  static void prepareListEntry(String candidate) {
+    if (_preloadCacheScope == null) return;
+    unawaited(
+      _channel
+          .invokeMethod<void>('prepareListEntry', {
+            'candidate': candidate,
+            'preloadScope': _preloadScope,
+          })
+          .catchError((Object _) {}),
+    );
+  }
+
   static Future<void> warmUpWhenIdle() {
     if (_idleWarmup case final pending?) return pending;
     if (_creatingPlayers != 0 || _livePlayers.isNotEmpty) {

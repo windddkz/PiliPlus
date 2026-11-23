@@ -31,6 +31,7 @@ public final class OfficialPlaybackCoordinator extends Service {
     private final Map<String, Integer> preloadOwners = new LinkedHashMap<>();
     private final Map<String, String> preloadCandidates = new HashMap<>();
     private List<String> playbackCandidates = Collections.emptyList();
+    private final Map<String, Bundle> listPreloads = new LinkedHashMap<>();
     private int nextPreloadOwner, preloadTurn;
     private long nextPreloadTurn;
     private Bundle preloadControl;
@@ -217,6 +218,15 @@ public final class OfficialPlaybackCoordinator extends Service {
         } finally { releaseFrame(data); }
     }
     private boolean receive(Message message) {
+        if (message.what == OfficialPlaybackService.PREPARE_LIST_ENTRY) {
+            if (!terminating && message.sendingUid == android.os.Process.myUid()
+                    && message.replyTo != null && (owner == null || owner.equals(message.replyTo.getBinder()))
+                    && tail.isDone() && active == null) {
+                Bundle hint = message.getData();
+                tail = prepareListEntry(hint).exceptionally(error -> null);
+            }
+            return true;
+        }
         if (message.what == OfficialPlaybackService.TERMINATE_IDLE) {
             if (owner == null) terminate(); return true;
         }
@@ -290,7 +300,16 @@ public final class OfficialPlaybackCoordinator extends Service {
                 });
             case "preload": return syncScope(data).thenCompose(ignored -> {
                 Slot target = slot(preloadOwnerIndex(data, true));
-                return configurePreloads(target).thenCompose(done -> target.call(op, data));
+                return configurePreloads(target).thenCompose(done -> target.call(op, data)).thenApply(reply -> {
+                    String candidate = data.getString("preloadCandidate");
+                    if (candidate != null) {
+                        listPreloads.remove(candidate);
+                        if (data.getLong("position") == 0) listPreloads.put(candidate, data);
+                        if (listPreloads.size() > OfficialPreloadCache.MAX_ENTRIES)
+                            listPreloads.remove(listPreloads.keySet().iterator().next());
+                    }
+                    return reply;
+                });
             });
             case "preloadControl":
                 rememberPlaybackWindow(data);
@@ -398,7 +417,7 @@ public final class OfficialPlaybackCoordinator extends Service {
         String incoming = request.getString("preloadScope");
         if (incoming == null || Objects.equals(incoming, scope)) return CompletableFuture.completedFuture(null);
         String previous = scope; scope = incoming;
-        preloadOwners.clear(); preloadCandidates.clear(); nextPreloadOwner = 0;
+        preloadOwners.clear(); preloadCandidates.clear(); listPreloads.clear(); nextPreloadOwner = 0;
         if (previous != null) playbackCandidates = Collections.emptyList();
         if (previous == null) return CompletableFuture.completedFuture(null);
         List<CompletableFuture<Void>> stops = new ArrayList<>();
@@ -477,6 +496,33 @@ public final class OfficialPlaybackCoordinator extends Service {
             });
         }
         return selectPreloadOwner(request);
+    }
+    private CompletableFuture<Void> prepareListEntry(Bundle hint) {
+        String candidate = hint.getString("candidate");
+        Bundle request = listPreloads.get(candidate);
+        if (request == null || scope == null || !scope.equals(hint.getString("preloadScope"))
+                || !scope.equals(request.getString("preloadScope"))
+                || !playbackCandidates.contains(candidate)) return CompletableFuture.completedFuture(null);
+        int index = preloadOwnerIndex(request, false);
+        if (index < 0) return CompletableFuture.completedFuture(null);
+        for (int i = 0; i < slotCount; i++) {
+            Slot held = slots[i];
+            if (held == null || held.retired || !held.retained || held.source == null
+                    || candidate.equals(held.source.getString("preloadCandidate")) || sameSource(held, request))
+                return CompletableFuture.completedFuture(null);
+        }
+        Slot slot = slots[index];
+        if (slot.checkpoint == null) return CompletableFuture.completedFuture(null);
+        long epoch = slot.epoch;
+        Bundle probe = new Bundle(request);
+        probe.putBoolean("requireReady", true);
+        return slot.call("preloadAvailable", probe).thenCompose(reply -> {
+            if (!reply.getBoolean("preloadAvailable") || slot.retired || slot.epoch != epoch)
+                return CompletableFuture.completedFuture(null);
+            trace("ENTRY_RESET slot=" + index);
+            return release(slot, true).handle((done, error) -> error == null
+                    ? CompletableFuture.<Void>completedFuture(null) : retire(slot)).thenCompose(done -> done);
+        });
     }
     private CompletableFuture<Slot> selectPreloadOwner(Bundle request) {
         int index = preloadOwnerIndex(request, false);

@@ -8,7 +8,7 @@ def method(signature):
     while depth:
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
-methods='\n'.join(method(s) for s in ['    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot(', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
+methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot(', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
 methods+='\n'+'\n'.join(method(sig) for sig in ['    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
 fixture=r'''
 import java.util.*;
@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 public class Check {
  static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
  class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate;int index;long epoch,exitPosition,touched;CompletableFuture<Void> gone=new CompletableFuture<>();boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}probes++;return probe;}}
- String scope;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
+ Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
  void trace(String s){}
  Slot slot(int index){allocations++;Slot fresh=new Slot();fresh.index=index;fresh.source=null;slots[index]=fresh;return fresh;}static <T> CompletableFuture<T> failed(String reason){return CompletableFuture.failedFuture(new IllegalStateException(reason));}
  CompletableFuture<Void> retire(Slot s){s.retired=true;return CompletableFuture.completedFuture(null);}
@@ -50,6 +50,24 @@ public class Check {
   Bundle siblingEntry=request();siblingEntry.putBoolean("preferPreloadOwner",true);
   check(sibling.select(siblingEntry).join()==preparedOwner && offPage.retained && sibling.releases==1,
           "A root list entry moved prepared media between two occupied workers");
+  Check early=new Check().full();
+  early.scope="scope";
+  Bundle hint=new Bundle();hint.putString("candidate",D);hint.putString("preloadScope","scope");
+  Bundle source=request();source.putString("preloadCandidate",D);source.putString("preloadScope","scope");
+  early.listPreloads.put(D,source);early.preloadOwners.put("prepared",0);
+  Slot busy=early.slots[0];busy.source.putString("preloadCandidate",A);
+  early.slots[1].source.putString("preloadCandidate",D);
+  early.prepareListEntry(hint).join();
+  check(early.probes==0,"A retained return target was reset");
+  early.slots[1].source.putString("preloadCandidate",B);
+  early.slots[3]=null;
+  early.prepareListEntry(hint).join();
+  check(early.probes==0,"A free worker existed");
+  early.slots[3]=early.new Slot();
+  CompletableFuture<Void> preparing=early.prepareListEntry(hint);
+  check(early.probes==1 && early.releases==0,"Reset before verifying ready media");
+  busy.probe.complete(hit(true));preparing.join();
+  check(early.releases==1 && !busy.retained,"Verified worker was not prepared early");
   Check lateRank=new Check().full();Slot rankOwner=lateRank.slots[0];lateRank.preloadOwners.put("prepared",0);CompletableFuture<Slot> rankResult=lateRank.select(request());lateRank.rememberPlaybackWindow(window(true,E,C,B,A));rankOwner.probe.complete(hit(true));check(rankResult.join()==rankOwner,"Late native availability ignored latest page ranking");
   Check malformed=new Check().full();for(String bad:new String[]{"", "BVbad:1", "BV1LpMJ6BE4s:0"}){try{malformed.rememberPlaybackWindow(window(true,bad));throw new AssertionError("Invalid candidate accepted");}catch(IllegalArgumentException expected){}}check(malformed.playbackCandidates.equals(Arrays.asList(A,B,C,D)),"Invalid update mutated page ranking");
   Bundle tooMany=window(true);for(int i=0;i<65;i++)tooMany.getStringArrayList("candidates").add(A);try{malformed.rememberPlaybackWindow(tooMany);throw new AssertionError("Unbounded window accepted");}catch(IllegalArgumentException expected){}

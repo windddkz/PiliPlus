@@ -17,7 +17,7 @@ fixture = r'''
 package com.example.piliplus.official;
 import java.util.*;
 public final class Check {
- static final class Bundle {String key; Bundle(String key){this.key=key;}}
+ static final class Bundle {String key; boolean requireReady; boolean getBoolean(String ignored){return requireReady;} Bundle(String key){this.key=key;}}
  static final class NativeMedia {boolean preloadComplete;}
  OfficialPreloadCache<NativeMedia> preloads;
  String preloadKey(Bundle request){return request.key;}
@@ -40,6 +40,7 @@ public final class Check {
   NativeMedia media=new NativeMedia();runtime.preloads.add(request.key,media);
   long added=backend.request,task=backend.task;
   check(runtime.preloadAvailable(request),"In-progress media rejected despite transferable ownership");
+  request.requireReady=true;check(!runtime.preloadAvailable(request),"List hint accepted an unfinished item");request.requireReady=false;
   runtime.preloads.event(added,task,"ADDED",0);
   check(runtime.preloadAvailable(request),"ADDED media forced to await buffer target");
   check(!runtime.preloadAvailable(new Bundle("another-position")),"Wrong position matched");

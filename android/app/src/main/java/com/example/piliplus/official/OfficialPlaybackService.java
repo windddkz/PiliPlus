@@ -8,7 +8,7 @@ import android.view.Surface;
 
 /** Non-exported, bound service; all native calls are serialized off the Binder/UI thread. */
 public class OfficialPlaybackService extends Service {
-    public static final int COMMAND = 1, EVENT = 2, REPLY = 3, TERMINATE = 4, TERMINATE_IDLE = 5;
+    public static final int COMMAND = 1, EVENT = 2, REPLY = 3, TERMINATE = 4, TERMINATE_IDLE = 5, PREPARE_LIST_ENTRY = 6;
     private HandlerThread thread;
     private Handler worker;
     private OfficialRuntime runtime;

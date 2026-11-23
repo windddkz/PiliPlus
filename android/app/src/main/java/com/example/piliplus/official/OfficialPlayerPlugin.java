@@ -366,6 +366,19 @@ public final class OfficialPlayerPlugin
             crashReports.exportOrClear(call.method.equals("clearCrashReports"), result);
             return;
         }
+        if (call.method.equals("prepareListEntry")) {
+            if (remote != null && !closing && !retiringIdle) {
+                Bundle hint = new Bundle();
+                hint.putString("candidate", call.argument("candidate"));
+                hint.putString("preloadScope", call.argument("preloadScope"));
+                Message message = Message.obtain(null, OfficialPlaybackService.PREPARE_LIST_ENTRY);
+                message.replyTo = receiver;
+                message.setData(hint);
+                try { remote.send(message); } catch (RemoteException ignored) {}
+            }
+            result.success(null);
+            return;
+        }
         if (call.method.equals("availability")) {
             String reason = unavailable();
             result.success(
