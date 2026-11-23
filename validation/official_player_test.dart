@@ -158,6 +158,25 @@ void main() {
     return player;
   }
 
+  test('open forwards the caller’s preload owner preference', () async {
+    for (final preferOwner in [false, true]) {
+      final player = await create();
+      final opening = player.openSource(
+        ladderSource(),
+        userAgent: 'test',
+        referer: 'test',
+        audioOnly: false,
+        preferPreloadOwner: preferOwner,
+      );
+      await Future<void>.delayed(Duration.zero);
+      final open = calls.lastWhere((call) => call.method == 'open');
+      expect(open.arguments['preferPreloadOwner'], preferOwner);
+      await emit({'event': 'prepared'});
+      await opening;
+      await player.dispose();
+    }
+  });
+
   for (final event in ['prepared', 'retained_prepared']) {
     test('$event preserves native buffering until its end event', () async {
       final p = await create();

@@ -692,6 +692,7 @@ class OfficialPlayer extends PlatformPlayer {
     required bool audioOnly,
     bool isLive = false,
     bool waitForPlaybackOutput = false,
+    bool preferPreloadOwner = false,
     bool flipX = false,
     bool flipY = false,
     String loudnessMode = 'off',
@@ -796,6 +797,7 @@ class OfficialPlayer extends PlatformPlayer {
             'load': load,
             'retainPrevious':
                 attempt == 0 && retainPrevious && departingPosition != null,
+            'preferPreloadOwner': preferPreloadOwner,
             'previousLoad': departingLoad,
             'previousPosition': departingPosition,
             'resumeFromCheckpoint':

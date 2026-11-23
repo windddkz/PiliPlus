@@ -1243,6 +1243,11 @@ class PlPlayerController
         await player.openSource(
           dataSource,
           waitForPlaybackOutput: _autoPlay,
+          preferPreloadOwner:
+              windowKey != null &&
+              !isLive &&
+              !onlyPlayAudio.value &&
+              !VideoHttp.preloadQueue.hasReturnCandidates,
           frameKey: frameKey,
           windowKey: windowKey,
           onFirstVideoFrame: () {

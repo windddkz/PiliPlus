@@ -509,6 +509,7 @@ public final class OfficialPlayerPlugin
                 }
                 if (BuildConfig.DEBUG)
                     data.putBoolean("videoTrace", Boolean.TRUE.equals(call.argument("videoTrace")));
+                data.putBoolean("preferPreloadOwner", Boolean.TRUE.equals(call.argument("preferPreloadOwner")));
                 data.putBoolean("retainPrevious", Boolean.TRUE.equals(call.argument("retainPrevious")));
                 data.putLong("previousLoad", number(call, "previousLoad", -1).longValue());
                 data.putLong("previousPosition", number(call, "previousPosition", -1).longValue());
