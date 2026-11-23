@@ -68,6 +68,23 @@ public class Check {
   check(early.probes==1 && early.releases==0,"Reset before verifying ready media");
   busy.probe.complete(hit(true));preparing.join();
   check(early.releases==1 && !busy.retained,"Verified worker was not prepared early");
+  for (String change : Arrays.asList("account","replacement","epoch")) {
+   Check stale=new Check().full();
+   stale.scope="scope";
+   stale.listPreloads.put(D,source);
+   stale.preloadOwners.put("prepared",0);
+   Slot original=stale.slots[0];
+   CompletableFuture<Void> pendingHint=stale.prepareListEntry(hint);
+   check(stale.probes==1 && !pendingHint.isDone(),"Missing pending readiness check");
+   switch(change) {
+    case "account": stale.scope="other"; break;
+    case "replacement": stale.slot(0); break;
+    case "epoch": original.epoch++; break;
+   }
+   original.probe.complete(hit(true));
+   pendingHint.join();
+   check(stale.releases==0 && original.retained,"Late entry hint discarded playback after "+change);
+  }
   Check lateRank=new Check().full();Slot rankOwner=lateRank.slots[0];lateRank.preloadOwners.put("prepared",0);CompletableFuture<Slot> rankResult=lateRank.select(request());lateRank.rememberPlaybackWindow(window(true,E,C,B,A));rankOwner.probe.complete(hit(true));check(rankResult.join()==rankOwner,"Late native availability ignored latest page ranking");
   Check malformed=new Check().full();for(String bad:new String[]{"", "BVbad:1", "BV1LpMJ6BE4s:0"}){try{malformed.rememberPlaybackWindow(window(true,bad));throw new AssertionError("Invalid candidate accepted");}catch(IllegalArgumentException expected){}}check(malformed.playbackCandidates.equals(Arrays.asList(A,B,C,D)),"Invalid update mutated page ranking");
   Bundle tooMany=window(true);for(int i=0;i<65;i++)tooMany.getStringArrayList("candidates").add(A);try{malformed.rememberPlaybackWindow(tooMany);throw new AssertionError("Unbounded window accepted");}catch(IllegalArgumentException expected){}
