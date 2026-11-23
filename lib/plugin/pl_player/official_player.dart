@@ -513,12 +513,15 @@ class OfficialPlayer extends PlatformPlayer {
     String referer = '',
     bool? enablePreloads,
   }) async {
+    final priorDisposal = _pendingDisposal;
     OfficialPlayer? player;
     try {
       if (enablePreloads == false &&
           candidates.isEmpty &&
           priorityCount == 0 &&
           _preferredVideoCodecs != null) {
+        await priorDisposal;
+        await _confirmStoppedPlayers();
         try {
           if (await _channel.invokeMethod<bool>('pauseIdlePreloads') == true) {
             return 'idle';
@@ -531,7 +534,7 @@ class OfficialPlayer extends PlatformPlayer {
       }
       player = await _create(
         (reason) => Future.error(StateError(reason)),
-        _pendingDisposal,
+        priorDisposal,
       );
       // Pausing the queue only sends a control message to the existing workers.
       if (enablePreloads != false || _preferredVideoCodecs == null) {

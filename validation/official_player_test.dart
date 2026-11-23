@@ -1884,7 +1884,13 @@ void main() {
     expect(control.arguments['enabled'], false);
     calls.clear();
     idleBound = true;
-    await OfficialPlayer.enablePreloads(false, priorityCount: 0);
+    final departing = Completer<void>();
+    OfficialPlayer.deferCreationUntil(departing.future);
+    final pause = OfficialPlayer.enablePreloads(false, priorityCount: 0);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, isEmpty);
+    departing.complete();
+    await pause;
     expect(calls.map((call) => call.method), ['pauseIdlePreloads']);
   });
   test('page priority reaches both idle and playing native sessions', () async {
