@@ -43,6 +43,13 @@ public class Check {
   Check unknown=new Check().full();unknown.preloadCandidates.clear();check(unknown.freeSlot().join().index==1,"Unknown identities lost deterministic LRU fallback");
   Check protectedActive=new Check().full();protectedActive.active=protectedActive.slots[3];check(protectedActive.freeSlot().join().index==2 && protectedActive.active.retained,"Current playback was selected for eviction");
   Check valuable=new Check().full();Slot valuableOwner=valuable.slots[0];valuable.preloadOwners.put("prepared",0);valuableOwner.probe.complete(hit(true));check(valuable.select(request()).join().index==3 && valuableOwner.retained,"Prepared media discarded a higher-priority retained session");
+  Check sibling=new Check().full();
+  Slot preparedOwner=sibling.slots[0], offPage=sibling.slots[3];
+  sibling.preloadOwners.put("prepared",0);
+  preparedOwner.probe.complete(hit(true));
+  Bundle siblingEntry=request();siblingEntry.putBoolean("preferPreloadOwner",true);
+  check(sibling.select(siblingEntry).join()==preparedOwner && offPage.retained && sibling.releases==1,
+          "A root list entry moved prepared media between two occupied workers");
   Check lateRank=new Check().full();Slot rankOwner=lateRank.slots[0];lateRank.preloadOwners.put("prepared",0);CompletableFuture<Slot> rankResult=lateRank.select(request());lateRank.rememberPlaybackWindow(window(true,E,C,B,A));rankOwner.probe.complete(hit(true));check(rankResult.join()==rankOwner,"Late native availability ignored latest page ranking");
   Check malformed=new Check().full();for(String bad:new String[]{"", "BVbad:1", "BV1LpMJ6BE4s:0"}){try{malformed.rememberPlaybackWindow(window(true,bad));throw new AssertionError("Invalid candidate accepted");}catch(IllegalArgumentException expected){}}check(malformed.playbackCandidates.equals(Arrays.asList(A,B,C,D)),"Invalid update mutated page ranking");
   Bundle tooMany=window(true);for(int i=0;i<65;i++)tooMany.getStringArrayList("candidates").add(A);try{malformed.rememberPlaybackWindow(tooMany);throw new AssertionError("Unbounded window accepted");}catch(IllegalArgumentException expected){}
