@@ -239,6 +239,17 @@ public final class OfficialPlaybackCoordinator extends Service {
         Bundle data = new Bundle(message.getData()); data.setClassLoader(getClassLoader());
         Messenger caller = message.replyTo; int id = message.arg1;
         long token = data.getLong("session"); String op = data.getString("op", "");
+        if (token == 0 && op.equals("pauseIdlePreloads")
+                && message.sendingUid == android.os.Process.myUid()) {
+            Bundle pause = new Bundle();
+            pause.putBoolean("enabled", false);
+            pause.putInt("priorityCount", 0);
+            pause.putStringArrayList("candidates", new ArrayList<>());
+            tail = tail.handle((done, error) -> null).thenCompose(done ->
+                    reply(caller, id, token, owner == null && active == null && !terminating
+                            ? dispatch("preloadControl", pause) : failed("session_changed"), op));
+            return true;
+        }
         try {
             if (owner == null) {
                 if (!op.equals("create") || token <= 0) throw new IOException("create_first");

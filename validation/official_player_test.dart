@@ -1855,9 +1855,11 @@ void main() {
     await player.dispose();
   });
   test('pausing idle preloads reuses known codec capabilities', () async {
+    var idleBound = false;
     messenger.setMockMethodCallHandler(commands, (call) async {
       calls.add(call);
       return switch (call.method) {
+        'pauseIdlePreloads' => idleBound,
         'availability' => {'available': true},
         'create' => {'session': 7},
         'warmUp' => {
@@ -1868,8 +1870,9 @@ void main() {
     });
     await OfficialPlayer.warmUpWhenIdle();
     calls.clear();
-    await OfficialPlayer.enablePreloads(false);
+    await OfficialPlayer.enablePreloads(false, priorityCount: 0);
     expect(calls.map((call) => call.method), [
+      'pauseIdlePreloads',
       'availability',
       'create',
       'preloadControl',
@@ -1879,6 +1882,10 @@ void main() {
       (call) => call.method == 'preloadControl',
     );
     expect(control.arguments['enabled'], false);
+    calls.clear();
+    idleBound = true;
+    await OfficialPlayer.enablePreloads(false, priorityCount: 0);
+    expect(calls.map((call) => call.method), ['pauseIdlePreloads']);
   });
   test('page priority reaches both idle and playing native sessions', () async {
     const candidates = ['BV1Sc411U7m6:1', 'BV1Sc411U7m6:2'];

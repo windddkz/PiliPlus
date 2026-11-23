@@ -366,6 +366,14 @@ public final class OfficialPlayerPlugin
             crashReports.exportOrClear(call.method.equals("clearCrashReports"), result);
             return;
         }
+        if (call.method.equals("pauseIdlePreloads")) {
+            if (session == 0 && remote != null && !closing && !retiringIdle) {
+                ui.removeCallbacks(retireIdle);
+                ui.postDelayed(retireIdle, OfficialMediaCache.TTL_MILLIS);
+                send("pauseIdlePreloads", new Bundle(), result, null);
+            } else result.success(false);
+            return;
+        }
         if (call.method.equals("prepareListEntry")) {
             if (remote != null && !closing && !retiringIdle) {
                 Bundle hint = new Bundle();
@@ -781,6 +789,10 @@ public final class OfficialPlayerPlugin
         int id = ++request;
         long token = session;
         Runnable timeout = () -> {
+            if (op.equals("pauseIdlePreloads")) {
+                if (pending.remove(id) != null) result.success(false);
+                return;
+            }
             if (token != session || !pending.containsKey(id))
                 return;
             if (op.equals("screenshot")) {
@@ -823,6 +835,16 @@ public final class OfficialPlayerPlugin
         float[] frameTransform = data.getFloatArray("frameTransform");
         data.remove("frameTransform");
         try {
+            if (message.what == OfficialPlaybackService.REPLY && data.getLong("session") == 0) {
+                Pending idle = pending.get(message.arg1);
+                if (idle != null && idle.op.equals("pauseIdlePreloads")) {
+                    pending.remove(message.arg1);
+                    ui.removeCallbacks(idle.timeout);
+                    OfficialVideoFrames.trace("idle_preloads paused=" + data.getBoolean("ok"));
+                    idle.result.success(data.getBoolean("ok"));
+                    return true;
+                }
+            }
             if (session == 0 || data.getLong("session") != session) {
                 String capture = data.getString("screenshot");
                 if (capture != null)

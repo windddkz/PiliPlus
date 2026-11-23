@@ -515,6 +515,20 @@ class OfficialPlayer extends PlatformPlayer {
   }) async {
     OfficialPlayer? player;
     try {
+      if (enablePreloads == false &&
+          candidates.isEmpty &&
+          priorityCount == 0 &&
+          _preferredVideoCodecs != null) {
+        try {
+          if (await _channel.invokeMethod<bool>('pauseIdlePreloads') == true) {
+            return 'idle';
+          }
+        } on PlatformException {
+          // A retired binding can still be reopened through the regular session.
+        } on MissingPluginException {
+          // Older platform bridges use the regular session.
+        }
+      }
       player = await _create(
         (reason) => Future.error(StateError(reason)),
         _pendingDisposal,
