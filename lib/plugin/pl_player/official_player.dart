@@ -1519,6 +1519,14 @@ class OfficialPlayer extends PlatformPlayer {
     }
   }
 
+  Future<void> _applyVolume() {
+    // The first open sends the gain to the worker selected for this source.
+    if (_load == 0 && !_dead && !_disposed && _disposing == null) {
+      return Future.value();
+    }
+    return _send('volume', {'volume': _outputVolume(state.volume)});
+  }
+
   @override
   Future<void> setVolume(double volume) async {
     if (!volume.isFinite || volume < 0) {
@@ -1532,7 +1540,7 @@ class OfficialPlayer extends PlatformPlayer {
     final revision = ++_volumeRevision;
     state.volume = volume;
     try {
-      await _send('volume', {'volume': _outputVolume(volume)});
+      await _applyVolume();
     } catch (_) {
       if (revision == _volumeRevision) state.volume = previous;
       rethrow;
@@ -1545,7 +1553,7 @@ class OfficialPlayer extends PlatformPlayer {
     final revision = ++_volumeRevision;
     _ducked = ducked;
     try {
-      await _send('volume', {'volume': _outputVolume(state.volume)});
+      await _applyVolume();
     } catch (_) {
       if (revision == _volumeRevision) _ducked = previous;
       rethrow;

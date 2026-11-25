@@ -2818,9 +2818,34 @@ void main() {
   );
 
   test(
+    'first open applies the latest initial gain without worker commands',
+    () async {
+      final player = await create();
+      await player.setVolume(80);
+      await player.setDucked(true);
+      await player.setVolume(0);
+      expect(calls.where((call) => call.method == 'volume'), isEmpty);
+      final opening = open(player);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls.last.method, 'open');
+      expect((calls.last.arguments as Map)['volume'], 0);
+      await emit({'event': 'prepared'});
+      await opening;
+      await player.setVolume(50);
+      expect(calls.last.method, 'volume');
+      expect((calls.last.arguments as Map)['volume'], closeTo(.0625, 1e-9));
+      await player.dispose();
+    },
+  );
+
+  test(
     'duck preserves user volume and survives volume changes and source reload',
     () async {
       final player = await create();
+      final initial = open(player);
+      await Future<void>.delayed(Duration.zero);
+      await emit({'event': 'prepared'});
+      await initial;
       await player.setVolume(80);
       await player.setDucked(true);
       await player.setDucked(true);
@@ -2831,7 +2856,7 @@ void main() {
       final opening = open(player);
       await Future<void>.delayed(Duration.zero);
       expect((calls.last.arguments as Map)['volume'], closeTo(.0625, 1e-9));
-      await emit({'event': 'prepared'});
+      await emit({'event': 'prepared', 'load': 2});
       await opening;
       await player.setDucked(false);
       expect(player.state.volume, 50);
@@ -2842,6 +2867,10 @@ void main() {
 
   test('volume changed while duck command is pending remains ducked', () async {
     final player = await create();
+    final initial = open(player);
+    await Future<void>.delayed(Duration.zero);
+    await emit({'event': 'prepared'});
+    await initial;
     final pending = Completer<void>();
     messenger.setMockMethodCallHandler(commands, (call) async {
       calls.add(call);
@@ -3032,6 +3061,10 @@ void main() {
     'volume follows existing cubic scale and invalid values never reach native',
     () async {
       final player = await create();
+      final initial = open(player);
+      await Future<void>.delayed(Duration.zero);
+      await emit({'event': 'prepared'});
+      await initial;
       await player.setVolume(50);
       expect((calls.last.arguments as Map)['volume'], .125);
       final before = calls.length;
@@ -3309,7 +3342,10 @@ void main() {
     'preparation timeout keeps replacement behind confirmed disposal',
     () async {
       final player = await create();
-      final failure = expectLater(open(player), throwsA(isA<TimeoutException>()));
+      final failure = expectLater(
+        open(player),
+        throwsA(isA<TimeoutException>()),
+      );
       await Future<void>.delayed(Duration.zero);
       await failure;
       expect(player.state.playing, false);
