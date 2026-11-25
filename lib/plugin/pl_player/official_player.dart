@@ -615,14 +615,6 @@ class OfficialPlayer extends PlatformPlayer {
   ) async {
     await priorDisposal;
     await _confirmStoppedPlayers();
-    final availability = await _channel.invokeMapMethod<String, dynamic>(
-      'availability',
-    );
-    if (availability?['available'] != true) {
-      throw PlatformException(
-        code: availability?['reason'] as String? ?? 'unavailable',
-      );
-    }
     final player = OfficialPlayer._(fallback);
     // No playback events are produced until open, after session has been assigned.
     player._events = _eventChannel.receiveBroadcastStream().listen(

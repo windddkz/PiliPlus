@@ -23,7 +23,6 @@ void main() {
         (call) async {
           calls.add(call);
           return switch (call.method) {
-            'availability' => {'available': true},
             'create' => {'session': 7},
             _ => null,
           };
