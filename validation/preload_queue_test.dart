@@ -293,6 +293,36 @@ void main() {
     expect(controls.last, false);
   });
 
+  for (final leave in [false, true]) {
+    final action = leave ? 'pause' : 'feed';
+    test('late control failure preserves a newer $action', () async {
+      final pending = Completer<void>();
+      final controls = <List<PreloadCandidate>>[];
+      final loaded = <PreloadCandidate>[];
+      final owner = Object();
+      final queue = PreloadQueue(
+        enable: (enabled, items, _) {
+          controls.add(enabled ? items : []);
+          return controls.length == 1 ? pending.future : Future.value();
+        },
+        load: (item, _) async {
+          loaded.add(item);
+          return 'queued';
+        },
+      )..refill(owner, [candidate(1)]);
+      if (leave) {
+        queue.pause(owner);
+      } else {
+        queue.refill(owner, [candidate(2)]);
+      }
+      pending.completeError(StateError('old request failed'));
+      await settle();
+      final latest = leave ? <PreloadCandidate>[] : [candidate(2)];
+      expect(controls, [[candidate(1)], latest]);
+      expect(loaded, latest);
+    });
+  }
+
   test('failed control does not spin and can be retried on refill', () async {
     var calls = 0, loads = 0;
     final queue = PreloadQueue(

@@ -139,15 +139,15 @@ class PreloadQueue {
   }
 
   Future<void> _drain() async {
-    try {
-      while (true) {
-        final revision = _revision;
-        final wanted = _owner != null;
-        if (_controlDirty || _enabled != wanted) {
-          _controlDirty = false;
-          final candidates = wanted
-              ? _orderedCandidates.take(window).toList()
-              : <PreloadCandidate>[];
+    while (true) {
+      final revision = _revision;
+      final wanted = _owner != null;
+      if (_controlDirty || _enabled != wanted) {
+        _controlDirty = false;
+        final candidates = wanted
+            ? _orderedCandidates.take(window).toList()
+            : <PreloadCandidate>[];
+        try {
           await enable(
             wanted,
             candidates,
@@ -156,26 +156,28 @@ class PreloadQueue {
               candidates.length,
             ),
           );
-          _enabled = wanted;
-          if (revision != _revision) continue;
-        }
-        if (!wanted || _pending.isEmpty) return;
-        final candidate = _pending.removeAt(0);
-        try {
-          final prepare = _returnCandidates.values
-              .where((entry) => entry.candidate == candidate)
-              .lastOrNull
-              ?.prepare;
-          await (prepare?.call() ?? load(candidate, _positions[candidate]));
         } catch (_) {
-          // A page refill retries this optional request; playback remains independent.
+          _controlDirty = true;
+          if (revision != _revision) continue;
+          // A later refill can retry this request without spinning on failure.
+          _pending = [];
+          return;
         }
-        if (revision == _revision) _visited.add(candidate);
+        _enabled = wanted;
+        if (revision != _revision) continue;
       }
-    } catch (_) {
-      // Retry the control command on the next page update, avoiding an unbounded failure loop.
-      _controlDirty = true;
-      _pending = [];
+      if (!wanted || _pending.isEmpty) return;
+      final candidate = _pending.removeAt(0);
+      try {
+        final prepare = _returnCandidates.values
+            .where((entry) => entry.candidate == candidate)
+            .lastOrNull
+            ?.prepare;
+        await (prepare?.call() ?? load(candidate, _positions[candidate]));
+      } catch (_) {
+        // A page refill retries this optional request; playback remains independent.
+      }
+      if (revision == _revision) _visited.add(candidate);
     }
   }
 }
