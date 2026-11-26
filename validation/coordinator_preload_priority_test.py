@@ -9,7 +9,7 @@ def method(signature):
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
 methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot(', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
-methods+='\n'+'\n'.join(method(sig) for sig in ['    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
+methods+='\n'+'\n'.join(method(sig) for sig in ['    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
 fixture=r'''
 import java.util.*;
 import java.util.concurrent.*;
@@ -113,6 +113,18 @@ public class Check {
   Check changed=new Check();Slot x=changed.old();CompletableFuture<Slot> changedResult=changed.select(request());x.epoch++;x.probe.complete(hit(true));check(changedResult.join()!=x&&changed.releases==0,"Probe result crossed slot generation");
   Check stop=new Check();Slot s=stop.old();stop.releaseFails=true;s.probe.complete(hit(true));try{stop.select(request()).join();throw new AssertionError("Release failure was hidden");}catch(CompletionException expected){}check(stop.allocations==0,"Failed release opened another worker");
   Check same=new Check();Slot held=same.old();held.source=request();held.checkpoint.put("position",50L);check(same.select(request()).join()==held&&same.probes==0&&same.releases==0,"Same-video restore lost priority");
+  Check duplicate=new Check();Slot resident=duplicate.old();resident.source=request();
+  resident.checkpoint.put("position",50L);Bundle resumeRequest=request();
+  check(duplicate.holdsPreloadPosition(resumeRequest),"Settled matching resume was queued again");
+  resumeRequest.put("position",51L);check(!duplicate.holdsPreloadPosition(resumeRequest),"A different resume point was skipped");
+  resumeRequest.put("position",0L);resident.checkpoint.put("position",0L);check(!duplicate.holdsPreloadPosition(resumeRequest),"Initial media was skipped");
+  resumeRequest=request();resident.checkpoint.put("position",50L);
+  for(String key:new String[]{"cacheScope","preloadScope","source","audio","preloadToken"}){
+   Bundle differentRequest=new Bundle(resumeRequest);differentRequest.putString(key,"different");
+   check(!duplicate.holdsPreloadPosition(differentRequest),"Reused a different "+key);
+  }
+  resident.retired=true;check(!duplicate.holdsPreloadPosition(resumeRequest),"Retired worker still counted");
+  resident.retired=false;resident.checkpoint=null;check(!duplicate.holdsPreloadPosition(resumeRequest),"Unsettled worker still counted");
   Check noToken=new Check();Slot nt=noToken.old();Bundle no=request();no.remove("preloadToken");check(noToken.select(no).join()!=nt&&noToken.probes==0,"Unidentified source probed native media");
   Check cold=new Check();check(cold.select(request()).join().index==0&&cold.probes==0,"Empty owner gained extra lookup");
   for(int count:new int[]{3,4}) {

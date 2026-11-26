@@ -311,7 +311,15 @@ public final class OfficialPlaybackCoordinator extends Service {
                     slot(1).call("warmUp", new Bundle()).exceptionally(error -> null); return reply;
                 });
             case "preload": return syncScope(data).thenCompose(ignored -> {
-                Slot target = slot(preloadOwnerIndex(data, true));
+                int index = preloadOwnerIndex(data, true);
+                if (holdsPreloadPosition(data)) {
+                    listPreloads.remove(data.getString("preloadCandidate"));
+                    trace("PRELOAD_HELD position=" + data.getLong("position"));
+                    Bundle reply = success();
+                    reply.putString("preloadState", "deferred");
+                    return CompletableFuture.completedFuture(reply);
+                }
+                Slot target = slot(index);
                 return configurePreloads(target).thenCompose(done -> target.call(op, data)).thenApply(reply -> {
                     String candidate = data.getString("preloadCandidate");
                     if (candidate != null) {
@@ -502,6 +510,18 @@ public final class OfficialPlaybackCoordinator extends Service {
                         return CompletableFuture.<Void>completedFuture(null);
                     }).thenCompose(future -> future);
         });
+    }
+    private boolean holdsPreloadPosition(Bundle request) {
+        long position = request.getLong("position", -1);
+        if (position <= 0) return false;
+        // A settled player already owns this resume point. Recheck after any eviction.
+        for (Slot slot : slots) {
+            if (slot != null && slot.checkpoint != null && sameSource(slot, request)
+                    && position == slot.checkpoint.getLong("position", -1)
+                    && Objects.equals(request.getString("preloadToken"), slot.source.getString("preloadToken")))
+                return true;
+        }
+        return false;
     }
     private boolean sameSource(Slot slot, Bundle request) {
         if (!slot.retained || slot.retired || slot.source == null || request.getString("cacheScope") == null) return false;
