@@ -370,6 +370,16 @@ public final class OfficialPlaybackCoordinator extends Service {
         Integer index = preloadOwners.get(token);
         if (index != null || !create) return index == null ? -1 : index;
         index = nextPreloadOwner;
+        if (request.getLong("position", -1) == 0 && preloadControl != null
+                && preloadControl.getBoolean("enabled")) {
+            int rank = playbackCandidates.indexOf(request.getString("preloadCandidate"));
+            if (rank >= 0 && rank < slotCount) {
+                // Keep neighboring cards on distinct idle workers even when their URLs arrive out of order.
+                Slot preferred = slots[rank];
+                if (preferred == null || (!preferred.retired && preferred != active && preferred.source == null))
+                    index = rank;
+            }
+        }
         nextPreloadOwner = (nextPreloadOwner + 1) % slotCount;
         preloadOwners.put(token, index);
         if (preloadOwners.size() > 128) {

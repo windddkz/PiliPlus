@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 public class Check {
  static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
  class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate;int index;long epoch,exitPosition,touched;CompletableFuture<Void> gone=new CompletableFuture<>();boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}probes++;return probe;}}
- Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
+ Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope;Bundle preloadControl;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
  void trace(String s){}
  Slot slot(int index){allocations++;Slot fresh=new Slot();fresh.index=index;fresh.source=null;slots[index]=fresh;return fresh;}static <T> CompletableFuture<T> failed(String reason){return CompletableFuture.failedFuture(new IllegalStateException(reason));}
  CompletableFuture<Void> retire(Slot s){s.retired=true;return CompletableFuture.completedFuture(null);}
@@ -30,7 +30,22 @@ public class Check {
  static final String A="BV1LpMJ6BE4s:39787823780",B="BV1bDPNztEmD:36446866863",C="BV1phryBNE4E:35432039936",D="BV1VPBYBVEhy:34986329628",E="BV1QU6oB7EKj:123";
  static Bundle window(boolean enabled,String... candidates){Bundle b=new Bundle();b.put("enabled",enabled);b.put("candidates",new ArrayList<>(Arrays.asList(candidates)));return b;}
  Check full(){slotCount=4;String[] names={A,B,C,E};for(int i=0;i<4;i++){Slot s=new Slot();s.index=i;s.touched=i==1?1:10+i;s.source.put("preloadToken","held_"+i);slots[i]=s;preloadCandidates.put("held_"+i,names[i]);}playbackCandidates=Arrays.asList(A,B,C,D);return this;}
+ static void checkRankedAssignments(){
+  Check ranks=new Check();
+  ranks.preloadControl=window(true,A,B,C,D);
+  ranks.rememberPlaybackWindow(ranks.preloadControl);
+  Bundle third=request();third.put("position",0L);third.putString("preloadCandidate",C);
+  check(ranks.preloadOwnerIndex(third,true)==2,"An out-of-order visible preload took the first card's worker");
+  ranks.rememberPlaybackWindow(window(true,C,B,A,D));
+  check(ranks.preloadOwnerIndex(third,true)==2,"A list reorder migrated an existing token");
+  Bundle resume=request();resume.putString("preloadToken","resume");resume.putString("preloadCandidate",C);
+  check(ranks.preloadOwnerIndex(resume,true)==1,"A resume displaced a visible head assignment");
+  ranks.slot(0).source=new Bundle();
+  Bundle busy=new Bundle(third);busy.putString("preloadToken","other");
+  check(ranks.preloadOwnerIndex(busy,true)==2 && ranks.releases==0,"A visible preload targeted an occupied rank slot");
+ }
  public static void main(String[] args){
+  checkRankedAssignments();
   Check visible=new Check().full();Slot outside=visible.slots[3],wanted=visible.slots[1];check(visible.freeSlot().join()==outside && wanted.retained,"Visible B was evicted instead of off-page E");
 
   Check pinned=new Check().full();Slot pinnedB=pinned.slots[1];Bundle bRequest=request();bRequest.put("preloadToken","held_1");pinned.rememberSource(pinnedB,bRequest);pinned.preloadCandidates.clear();check(pinned.playbackPriority(pinnedB)==1,"Owner table expiry erased a retained source identity");
