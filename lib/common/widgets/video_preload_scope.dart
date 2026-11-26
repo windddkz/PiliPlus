@@ -15,6 +15,7 @@ class VideoPreloadScope extends StatefulWidget {
     super.key,
     required this.candidates,
     this.gridDelegate,
+    this.primeFreshGrid = false,
     required this.child,
     this.isActive,
     this.activity,
@@ -29,6 +30,7 @@ class VideoPreloadScope extends StatefulWidget {
   final List<GlobalKey>? candidateKeys;
   final Future<PreloadCandidate?> Function(int index)? resolveCandidate;
   final Widget child;
+  final bool primeFreshGrid;
   final bool Function()? isActive;
   final Listenable? activity;
   final int? separator;
@@ -42,6 +44,7 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
     with RouteAware, RouteAwareMixin, WidgetsBindingObserver {
   Timer? _timer, _settle;
   ScrollPosition? _scroll;
+  PreloadCandidate? _lastGridHead;
   bool _checking = false, _again = false;
   int _revision = 0;
 
@@ -56,7 +59,21 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
   void _schedule() {
     ++_revision;
     _settle?.cancel();
-    _settle = Timer(const Duration(milliseconds: 250), _refill);
+    final head = widget.candidates.firstOrNull;
+    final scroll = _scroll;
+    final fresh =
+        widget.primeFreshGrid &&
+        head != null &&
+        head != _lastGridHead &&
+        scroll != null &&
+        scroll.hasContentDimensions &&
+        scroll.extentBefore == 0 &&
+        !scroll.isScrollingNotifier.value;
+    // A newly published stationary grid can start as soon as layout finishes.
+    _settle = Timer(
+      fresh ? Duration.zero : const Duration(milliseconds: 250),
+      _refill,
+    );
   }
 
   Future<void> _refill() async {
@@ -76,11 +93,11 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
     bool current() => _active && revision == _revision;
     try {
       final network = await Connectivity().checkConnectivity();
-      if (!current() || !network.contains(ConnectivityResult.wifi)) {
+      if (!mounted || revision != _revision) return;
+      if (!_active || !network.contains(ConnectivityResult.wifi)) {
         VideoHttp.preloadQueue.pause(this);
         return;
       }
-      if (!mounted) return;
       if (widget.candidates.isEmpty) {
         VideoHttp.preloadQueue.refill(this, const []);
         return;
@@ -157,6 +174,7 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
         priorityCount: math.max(6, visibleCount),
         positions: widget.positions,
       );
+      if (widget.primeFreshGrid) _lastGridHead = candidates.firstOrNull;
     } catch (_) {
       VideoHttp.preloadQueue.pause(this);
     } finally {
@@ -191,6 +209,12 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
   @override
   void didUpdateWidget(VideoPreloadScope oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.primeFreshGrid &&
+        widget.candidates.isEmpty &&
+        oldWidget.candidates.isNotEmpty) {
+      _lastGridHead = null;
+      VideoHttp.preloadQueue.pause(this);
+    }
     if (!identical(oldWidget.activity, widget.activity)) {
       oldWidget.activity?.removeListener(_schedule);
       widget.activity?.addListener(_schedule);

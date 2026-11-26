@@ -90,35 +90,37 @@ class _RcmdPageState extends State<RcmdPage>
     ColorScheme colorScheme,
     LoadingState<List<dynamic>?> loadingState,
   ) {
-    return SliverContentTransition(
-      scene: loadingState.dataOrNull ?? loadingState.runtimeType,
-      child: switch (loadingState) {
-        Loading() => _buildSkeleton,
-        Success(:final response) =>
-          response != null && response.isNotEmpty
-              ? VideoPreloadScope(
-                  isActive: () => _canPrefetch,
-                  activity: Listenable.merge([
-                    Get.find<HomeController>().tabController,
-                    Get.find<MainController>().controller as Listenable,
-                  ]),
-                  separator: controller.lastRefreshAt,
-                  candidates: [
-                    for (final item in response)
-                      if (item is BaseRcmdVideoItemModel &&
-                          item.goto == 'av' &&
-                          item.cid != null &&
-                          item.cid! > 0 &&
-                          (item.bvid != null || item.aid != null))
-                        (
-                          bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
-                          cid: item.cid!,
-                        )
-                      else
-                        null,
-                  ],
-                  gridDelegate: gridDelegate,
-                  child: SliverGrid.builder(
+    final items = loadingState.dataOrNull ?? const [];
+    return VideoPreloadScope(
+      primeFreshGrid: true,
+      isActive: () => items.isNotEmpty && _canPrefetch,
+      activity: Listenable.merge([
+        Get.find<HomeController>().tabController,
+        Get.find<MainController>().controller as Listenable,
+      ]),
+      separator: controller.lastRefreshAt,
+      candidates: [
+        for (final item in items)
+          if (item is BaseRcmdVideoItemModel &&
+              item.goto == 'av' &&
+              item.cid != null &&
+              item.cid! > 0 &&
+              (item.bvid != null || item.aid != null))
+            (
+              bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
+              cid: item.cid!,
+            )
+          else
+            null,
+      ],
+      gridDelegate: gridDelegate,
+      child: SliverContentTransition(
+        scene: loadingState.dataOrNull ?? loadingState.runtimeType,
+        child: switch (loadingState) {
+          Loading() => _buildSkeleton,
+          Success(:final response) =>
+            response != null && response.isNotEmpty
+                ? SliverGrid.builder(
                     gridDelegate: gridDelegate,
                     itemBuilder: (context, index) {
                       if (index == response.length - 1) {
@@ -173,14 +175,14 @@ class _RcmdPageState extends State<RcmdPage>
                     itemCount: controller.lastRefreshAt != null
                         ? response.length + 1
                         : response.length,
-                  ),
-                )
-              : HttpError(onReload: controller.onReload),
-        Error(:final errMsg) => HttpError(
-          errMsg: errMsg,
-          onReload: controller.onReload,
-        ),
-      },
+                  )
+                : HttpError(onReload: controller.onReload),
+          Error(:final errMsg) => HttpError(
+            errMsg: errMsg,
+            onReload: controller.onReload,
+          ),
+        },
+      ),
     );
   }
 
