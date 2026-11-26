@@ -15,7 +15,7 @@ import java.util.*;
 import java.util.concurrent.*;
 public class Check {
  static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
- class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate;int index;long epoch,exitPosition,touched;CompletableFuture<Void> gone=new CompletableFuture<>();boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}probes++;return probe;}}
+ class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate,availability;int index;long epoch,exitPosition,touched;CompletableFuture<Void> gone=new CompletableFuture<>();boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}availability=data;probes++;return probe;}}
  Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope;Bundle preloadControl;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
  void trace(String s){}
  Slot slot(int index){allocations++;Slot fresh=new Slot();fresh.index=index;fresh.source=null;slots[index]=fresh;return fresh;}static <T> CompletableFuture<T> failed(String reason){return CompletableFuture.failedFuture(new IllegalStateException(reason));}
@@ -80,7 +80,8 @@ public class Check {
   check(early.probes==0,"A free worker existed");
   early.slots[3]=early.new Slot();
   CompletableFuture<Void> preparing=early.prepareListEntry(hint);
-  check(early.probes==1 && early.releases==0,"Reset before verifying ready media");
+  check(early.probes==1 && busy.availability.getBoolean("requireAccepted") && early.releases==0,
+        "List entry must verify native acceptance before resetting a parked player");
   busy.probe.complete(hit(true));preparing.join();
   check(early.releases==1 && !busy.retained,"Verified worker was not prepared early");
   for (String change : Arrays.asList("account","replacement","epoch")) {

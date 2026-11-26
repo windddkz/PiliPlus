@@ -1337,7 +1337,7 @@ final class OfficialRuntime {
         // Acquire can detach an in-progress item; the cache still validates ownership and expiry.
         if (preloads == null) return false;
         String key = preloadKey(request);
-        return preloads.peek(key) != null && (!request.getBoolean("requireReady") || preloads.ready(key));
+        return preloads.peek(key, request.getBoolean("requireAccepted")) != null;
     }
 
     String reserveCacheTransfer(Bundle request) throws Exception {

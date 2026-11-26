@@ -30,6 +30,7 @@ final class OfficialPreloadCache<T> {
         long movement;
         State state = State.ADDING;
         boolean removingPreparation;
+        boolean acknowledged;
         Consumer<T> consumer;
         Entry(String key, T item) {
             this.key = key;
@@ -146,11 +147,15 @@ final class OfficialPreloadCache<T> {
         }
     }
     T peek(String key) {
+        return peek(key, false);
+    }
+    T peek(String key, boolean requireAccepted) {
         if (broken || key == null)
             return null;
         for (Entry entry : entries.values()) {
             if (entry.key.equals(key) && entry.consumer == null
                     && (entry.state == State.ADDING || entry.state == State.READY)
+                    && (!requireAccepted || entry.acknowledged || entry.state == State.READY)
                     && now.getAsLong() - entry.renewed < lifetime)
                 return entry.item;
         }
@@ -370,6 +375,8 @@ final class OfficialPreloadCache<T> {
                 } catch (Exception failure) {
                     fail(failure);
                 }
+        } else if (added) {
+            entry.acknowledged = true;
         } else if (ready) {
             entry.state = State.READY;
             if (entry.consumer != null && !broken)

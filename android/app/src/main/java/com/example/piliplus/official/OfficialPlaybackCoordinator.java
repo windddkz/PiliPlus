@@ -559,7 +559,7 @@ public final class OfficialPlaybackCoordinator extends Service {
         if (slot.checkpoint == null) return CompletableFuture.completedFuture(null);
         long epoch = slot.epoch;
         Bundle probe = new Bundle(request);
-        probe.putBoolean("requireReady", true);
+        probe.putBoolean("requireAccepted", true);
         return slot.call("preloadAvailable", probe).thenCompose(reply -> {
             if (!reply.getBoolean("preloadAvailable") || slot.retired || slots[index] != slot
                     || slot.epoch != epoch || !Objects.equals(scope, request.getString("preloadScope")))
