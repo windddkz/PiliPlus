@@ -380,14 +380,26 @@ public final class OfficialPlaybackCoordinator extends Service {
         Integer index = preloadOwners.get(token);
         if (index != null || !create) return index == null ? -1 : index;
         index = nextPreloadOwner;
-        if (request.getLong("position", -1) == 0 && preloadControl != null
-                && preloadControl.getBoolean("enabled")) {
-            int rank = playbackCandidates.indexOf(request.getString("preloadCandidate"));
-            if (rank >= 0 && rank < slotCount) {
+        if (preloadControl != null && preloadControl.getBoolean("enabled")) {
+            String candidate = request.getString("preloadCandidate");
+            int rank = playbackCandidates.indexOf(candidate);
+            if (request.getLong("position", -1) == 0 && rank >= 0 && rank < slotCount) {
                 // Keep neighboring cards on distinct idle workers even when their URLs arrive out of order.
                 Slot preferred = slots[rank];
                 if (preferred == null || (!preferred.retired && preferred != active && preferred.source == null))
                     index = rank;
+            }
+            // A nested video cannot take over the process that must preserve its parent.
+            if (rank == 0 && visibleCount > 0 && active != null && slots[index] == active
+                    && active.source != null && !candidate.equals(active.source.getString("preloadCandidate"))) {
+                for (int offset = 1; offset < slotCount; offset++) {
+                    int other = (index + offset) % slotCount;
+                    Slot idle = slots[other];
+                    if (idle != null && !idle.retired && idle.source == null) {
+                        index = other;
+                        break;
+                    }
+                }
             }
         }
         nextPreloadOwner = (nextPreloadOwner + 1) % slotCount;

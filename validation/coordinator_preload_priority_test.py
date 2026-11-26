@@ -44,7 +44,19 @@ public class Check {
   Bundle busy=new Bundle(third);busy.putString("preloadToken","other");
   check(ranks.preloadOwnerIndex(busy,true)==2 && ranks.releases==0,"A visible preload targeted an occupied rank slot");
  }
+ static void checkRelatedOwner(long position, boolean idle, String candidate, int expected) {
+  Check c=new Check();c.slotCount=4;
+  c.active=c.slot(0);c.active.source=request();c.active.source.putString("preloadCandidate",A);
+  c.slot(1).retired=true;c.slot(2).source=request();if(idle)c.slot(3);else c.slot(3).source=request();
+  c.preloadControl=window(true,B,C);c.preloadControl.putInt("priorityCount",2);c.rememberPlaybackWindow(c.preloadControl);
+  Bundle entry=request();entry.putString("preloadToken","child");entry.putString("preloadCandidate",candidate);entry.put("position",position);
+  check(c.preloadOwnerIndex(entry,true)==expected,"Wrong worker for top related video at "+position);
+  c.nextPreloadOwner=1;
+  check(c.preloadOwnerIndex(entry,true)==expected && c.releases==0,"Existing preload changed worker or interrupted playback");
+ }
  public static void main(String[] args){
+  checkRelatedOwner(7000,true,B,3);checkRelatedOwner(0,true,B,3);
+  checkRelatedOwner(370000,false,B,0);checkRelatedOwner(7000,true,C,0);
   checkRankedAssignments();
   Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;
   Bundle root=request();root.put("position",0L);root.putBoolean("preferPreloadOwner",true);
