@@ -9,14 +9,14 @@ def method(signature):
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
 methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot(', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
-methods+='\n'+'\n'.join(method(sig) for sig in ['    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
+methods+='\n'+'\n'.join(method(sig) for sig in ['    private String nextVisibleToken(', '    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
 fixture=r'''
 import java.util.*;
 import java.util.concurrent.*;
 public class Check {
- static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
+ static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}int getInt(String k){return (int)getOrDefault(k,0);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
  class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate,availability;int index;long epoch,exitPosition,touched;CompletableFuture<Void> gone=new CompletableFuture<>();boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}availability=data;probes++;return probe;}}
- Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope;Bundle preloadControl;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
+ Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope,nextListToken;int visibleCount;Bundle preloadControl;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
  void trace(String s){}
  Slot slot(int index){allocations++;Slot fresh=new Slot();fresh.index=index;fresh.source=null;slots[index]=fresh;return fresh;}static <T> CompletableFuture<T> failed(String reason){return CompletableFuture.failedFuture(new IllegalStateException(reason));}
  CompletableFuture<Void> retire(Slot s){s.retired=true;return CompletableFuture.completedFuture(null);}
@@ -46,6 +46,16 @@ public class Check {
  }
  public static void main(String[] args){
   checkRankedAssignments();
+  Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;
+  Bundle root=request();root.put("position",0L);root.putBoolean("preferPreloadOwner",true);
+  flow.preloadCandidates.put("prepared",A);
+  Bundle adjacent=request();adjacent.put("preloadToken","next");adjacent.put("preloadScope","account");flow.listPreloads.put(B,adjacent);
+  check("next".equals(flow.nextVisibleToken(root)),"Visible neighbor was not identified");
+  root.put("position",5000L);check(flow.nextVisibleToken(root)==null,"Resume reserved a sibling");root.put("position",0L);
+  root.putBoolean("preferPreloadOwner",false);check(flow.nextVisibleToken(root)==null,"Nested page reserved a sibling");root.putBoolean("preferPreloadOwner",true);
+  flow.visibleCount=1;check(flow.nextVisibleToken(root)==null,"Offscreen neighbor reserved");flow.visibleCount=2;
+  flow.scope="other";check(flow.nextVisibleToken(root)==null,"Different account reserved a sibling");
+
   Check visible=new Check().full();Slot outside=visible.slots[3],wanted=visible.slots[1];check(visible.freeSlot().join()==outside && wanted.retained,"Visible B was evicted instead of off-page E");
 
   Check pinned=new Check().full();Slot pinnedB=pinned.slots[1];Bundle bRequest=request();bRequest.put("preloadToken","held_1");pinned.rememberSource(pinnedB,bRequest);pinned.preloadCandidates.clear();check(pinned.playbackPriority(pinnedB)==1,"Owner table expiry erased a retained source identity");

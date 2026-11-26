@@ -49,6 +49,36 @@ public final class OfficialPreloadCacheTest {
     public static void main(String[] args) throws Exception {
         {
             Fake f = new Fake();
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
+                    2, 30000, item -> 100);
+            c.add("pending", "pending");
+            c.reservePreparation("pending"::equals);
+            c.event(f.request + 1, f.task, "ADDED", 0);
+            check(!c.preemptPreparation(1) && f.calls.contains("remove:pending"));
+        }
+        for (boolean firstRecommendation : List.of(false, true)) {
+            Fake f = new Fake();
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
+                    2, 30000, item -> 100);
+            c.add("sibling", "sibling");
+            c.reservePreparation("sibling"::equals);
+            c.event(f.request, f.task, "ADDED", 0);
+            check(c.preemptPreparation(1));
+            f.now += OfficialPreloadCache.RETURN_GRACE_MS - 1;
+            check(!c.preemptPreparation(1) && !f.calls.contains("remove:sibling"));
+            if (!firstRecommendation) f.now++;
+            check(!c.preemptPreparation(firstRecommendation ? 0 : 1) && f.calls.contains("remove:sibling"));
+        }
+        {
+            Fake f = new Fake();
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
+                    2, 30000, item -> 100);
+            c.reservePreparation("late"::equals);
+            c.add("late", "late");
+            check(!c.preemptPreparation(1) && f.calls.contains("remove:late"));
+        }
+        {
+            Fake f = new Fake();
             java.util.Map<String, Integer> ranks = new java.util.HashMap<>();
             ranks.put("selected", 1000); ranks.put("busy", 100); ranks.put("ready", 2000);
             OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now, 7, 30000, ranks::get);

@@ -88,20 +88,43 @@ final class OfficialPreloadCache<T> {
                 count++;
         return count;
     }
-    void preemptPreparation(int incomingPriority) {
+    static final int RETURN_GRACE_MS = 1000;
+    private long reservedTask, reservationExpires;
+
+    void reservePreparation(Predicate<T> matches) {
+        reservedTask = 0;
+        reservationExpires = 0;
+        for (Entry entry : entries.values()) {
+            if (entry.state != State.ADDING || entry.consumer != null || !matches.test(entry.item)) continue;
+            // Multiple preparations of the same list item have ambiguous track identity.
+            if (reservedTask != 0) { reservedTask = 0; return; }
+            reservedTask = entry.task;
+        }
+    }
+
+    boolean preemptPreparation(int incomingPriority) {
         if (broken)
-            return;
+            return false;
         Entry victim = null;
         for (Entry entry : entries.values()) {
             if (entry.state == State.REMOVING)
-                return;
+                return false;
             if (entry.state == State.ADDING && entry.consumer == null
                     && priority.applyAsInt(entry.item) > incomingPriority
                     && (victim == null || priority.applyAsInt(entry.item) > priority.applyAsInt(victim.item)))
                 victim = entry;
         }
-        if (victim != null)
-            remove(victim);
+        if (victim == null) return false;
+        if (victim.task == reservedTask && victim.acknowledged && incomingPriority > 0) {
+            long timestamp = now.getAsLong();
+            if (reservationExpires == 0) {
+                reservationExpires = timestamp + RETURN_GRACE_MS;
+                return true;
+            }
+            if (timestamp < reservationExpires) return false;
+        }
+        remove(victim);
+        return false;
     }
     T ready(long task) {
         Entry entry = entries.get(task);

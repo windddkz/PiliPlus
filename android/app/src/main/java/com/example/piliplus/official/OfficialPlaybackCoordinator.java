@@ -33,7 +33,8 @@ public final class OfficialPlaybackCoordinator extends Service {
     private final Map<String, String> preloadCandidates = new HashMap<>();
     private List<String> playbackCandidates = Collections.emptyList();
     private final Map<String, Bundle> listPreloads = new LinkedHashMap<>();
-    private int nextPreloadOwner, preloadTurn;
+    private int nextPreloadOwner, preloadTurn, visibleCount;
+    private String nextListToken;
     private long nextPreloadTurn;
     private Bundle preloadControl;
     private final IBinder.DeathRecipient ownerDeath = () -> main.post(this::terminate);
@@ -352,6 +353,7 @@ public final class OfficialPlaybackCoordinator extends Service {
                 // The new session and surface can be set up while the parked player stops.
                 return entryReset.thenCompose(done -> syncScope(data)).thenCompose(done -> open(data));
             case "close":
+                nextListToken = null;
                 return depart(data.getBoolean("retain"), data.getLong("load", -1), data.getLong("position", -1))
                         .thenApply(ignored -> { releaseWindow(window); window = null; gate(true, 4); return success(); });
             default:
@@ -404,8 +406,10 @@ public final class OfficialPlaybackCoordinator extends Service {
             if (candidate == null || !candidate.matches("BV[0-9A-Za-z]{10}:[1-9][0-9]{0,18}"))
                 throw new IllegalArgumentException("Invalid playback candidate");
         // Route entry pauses IO before open; keep its page ranking until the next page update.
-        if (data.getBoolean("enabled") || !candidates.isEmpty())
+        if (data.getBoolean("enabled") || !candidates.isEmpty()) {
             playbackCandidates = new ArrayList<>(new LinkedHashSet<>(candidates));
+            visibleCount = Math.min(data.getInt("priorityCount"), playbackCandidates.size());
+        }
     }
     private int playbackPriority(Slot slot) {
         String candidate = slot.source == null ? null : slot.source.getString("preloadCandidate");
@@ -425,6 +429,8 @@ public final class OfficialPlaybackCoordinator extends Service {
         Bundle gate = new Bundle();
         gate.putBoolean("allowed", gateAllowed && !opening && budget > 0);
         gate.putInt("parallelism", Math.max(1, budget));
+        if (nextListToken != null && Objects.equals(preloadOwners.get(nextListToken), target.index))
+            gate.putString("nextListToken", nextListToken);
         return target.call("preloadPlayback", gate);
     }
     private CompletableFuture<Bundle> configurePreloads(Slot target) {
@@ -448,7 +454,7 @@ public final class OfficialPlaybackCoordinator extends Service {
     private CompletableFuture<Void> syncScope(Bundle request) {
         String incoming = request.getString("preloadScope");
         if (incoming == null || Objects.equals(incoming, scope)) return CompletableFuture.completedFuture(null);
-        String previous = scope; scope = incoming;
+        String previous = scope; scope = incoming; nextListToken = null;
         preloadOwners.clear(); preloadCandidates.clear(); listPreloads.clear(); nextPreloadOwner = 0;
         if (previous != null) playbackCandidates = Collections.emptyList();
         if (previous == null) return CompletableFuture.completedFuture(null);
@@ -639,7 +645,19 @@ public final class OfficialPlaybackCoordinator extends Service {
         slot.source = new Bundle(request);
         slot.source.putString("preloadCandidate", candidate);
     }
+    private String nextVisibleToken(Bundle request) {
+        if (active != null || !request.getBoolean("preferPreloadOwner")
+                || request.getBoolean("audioOnly") || request.getBoolean("isLive")
+                || request.getBoolean("retainPrevious") || request.getLong("position") != 0) return null;
+        String clicked = preloadCandidates.get(request.getString("preloadToken"));
+        int rank = playbackCandidates.indexOf(clicked);
+        if (rank < 0 || rank + 1 >= visibleCount) return null;
+        Bundle next = listPreloads.get(playbackCandidates.get(rank + 1));
+        return next != null && scope != null && scope.equals(next.getString("preloadScope"))
+                ? next.getString("preloadToken") : null;
+    }
     private CompletableFuture<Bundle> open(Bundle request) {
+        nextListToken = nextVisibleToken(request);
         opening = true; gate(false, 1);
         CompletableFuture<Bundle> result;
         if (active != null && request.getBoolean("preserveOutput") && !request.getBoolean("retainPrevious")) {
@@ -683,7 +701,7 @@ public final class OfficialPlaybackCoordinator extends Service {
         }
         return result.whenComplete((reply, error) -> {
             opening = false;
-            if (error != null) gate(false, 1);
+            if (error != null) { nextListToken = null; gate(false, 1); }
             updatePreloadGates();
         });
     }

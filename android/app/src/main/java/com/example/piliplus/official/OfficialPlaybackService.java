@@ -134,7 +134,8 @@ public class OfficialPlaybackService extends Service {
                             data.getStringArrayList("candidates"), data.getInt("priorityCount", 6));
                     break;
                 case "preloadPlayback":
-                    runtime.preloadPlayback(data.getBoolean("allowed"), data.getInt("parallelism", 1));
+                    runtime.preloadPlayback(data.getBoolean("allowed"), data.getInt("parallelism", 1),
+                            data.getString("nextListToken"));
                     break;
                 case "preloadAvailable":
                     preloadAvailable = runtime.preloadAvailable(data);

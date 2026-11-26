@@ -54,7 +54,7 @@ final class OfficialRuntime {
     private int coordinatedParallelism = 1;
     private int preloadPriorityCount = 6;
     private long preloadPermitUntil;
-    private String preloadScope;
+    private String preloadScope, nextListToken;
     private final Map<String, String> storedPreloads = new LinkedHashMap<>();
     private final Map<String, Integer> preloadPriorities = new HashMap<>();
     private final Map<String, String> mediaCandidates = new LinkedHashMap<>();
@@ -63,7 +63,7 @@ final class OfficialRuntime {
         final boolean hdr, nativeMetadata;
         Object item;
         long preloadTarget = 2000;
-        String preloadKey, mediaKey, candidate;
+        String preloadKey, mediaKey, candidate, listToken;
         boolean preloadComplete;
         NativeMedia(Object asset, boolean hdr, boolean nativeMetadata) {
             this.asset = asset;
@@ -1726,9 +1726,14 @@ final class OfficialRuntime {
         }
         preloadScope = scope;
     }
-    void preloadPlayback(boolean allowed, int parallelism) throws Exception {
+    void preloadPlayback(boolean allowed, int parallelism, String nextToken) throws Exception {
         if (parallelism < 1 || parallelism > PRELOAD_PARALLELISM)
             throw new IllegalArgumentException("Invalid shared preload concurrency");
+        if (!java.util.Objects.equals(nextToken, nextListToken)) {
+            nextListToken = nextToken;
+            if (preloads != null)
+                preloads.reservePreparation(media -> nextToken != null && nextToken.equals(media.listToken));
+        }
         coordinatedPreloads = true;
         foregroundAllowsPreloads = allowed;
         coordinatedParallelism = parallelism;
@@ -1781,7 +1786,12 @@ final class OfficialRuntime {
             if (preloads.preparing() + preloadProbes.size()
                     >= (coordinatedPreloads ? coordinatedParallelism
                             : player == null ? PRELOAD_PARALLELISM : 1)) {
-                preloads.preemptPreparation(preloadPriority(request.getString("preloadCandidate")));
+                if (preloads.preemptPreparation(preloadPriority(request.getString("preloadCandidate")))) {
+                    preloadTrace("RESERVE token=" + nextListToken);
+                    worker.postDelayed(() -> {
+                        try { drainPreloads(); } catch (Exception error) { preloadFailure(error); }
+                    }, OfficialPreloadCache.RETURN_GRACE_MS);
+                }
                 return;
             }
             if (preloads.size() + preloadProbes.size() >= preloads.capacity()) {
@@ -1795,6 +1805,7 @@ final class OfficialRuntime {
     private void identifyPreload(NativeMedia media, String key, Bundle request) throws Exception {
         media.preloadKey = key;
         media.candidate = request.getString("preloadCandidate");
+        if (request.getLong("position") == 0) media.listToken = request.getString("preloadToken");
         media.mediaKey = preloadKey(request, false);
     }
     private void startPreload(String key, Bundle request) throws Exception {
