@@ -22,9 +22,10 @@ import 'package:PiliPlus/pages/video/reply/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
-import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/models_new/triple/triple_result.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -87,7 +88,8 @@ class PgcIntroController extends CommonIntroController {
 
     super.onInit();
 
-    seasonIndex = pgcItem.seasons?.indexWhere((e) => e.seasonId == seasonId) ?? 0;
+    seasonIndex =
+        pgcItem.seasons?.indexWhere((e) => e.seasonId == seasonId) ?? 0;
     _updateEpisodeIndex(cid.value);
 
     _onGetPgcInfo();
@@ -105,7 +107,10 @@ class PgcIntroController extends CommonIntroController {
 
   // 获取点赞/投币/收藏状态
   Future<void> queryPgcLikeCoinFav() async {
-    final result = await VideoHttp.pgcLikeCoinFav(epId: epId);
+    final id = epId;
+    final account = Accounts.main;
+    final result = await VideoHttp.pgcLikeCoinFav(epId: id);
+    if (isClosed || epId != id || !identical(account, Accounts.main)) return;
     if (result case Success(:final response)) {
       final hasLike = response.like == 1;
       final hasFav = response.favorite == 1;
@@ -417,43 +422,13 @@ class PgcIntroController extends CommonIntroController {
     }
   }
 
-  // 一键三连
   @override
-  Future<void> actionTriple() async {
+  Future<void> refreshTripleState() => queryPgcLikeCoinFav();
+
+  @override
+  Future<LoadingState<TripleResult>> submitTriple(bool Function() current) {
     feedBack();
-    if (!isLogin) {
-      SmartDialog.showToast('账号未登录');
-      return;
-    }
-    if (hasLike.value && hasCoin && hasFav.value) {
-      // 已点赞、投币、收藏
-      SmartDialog.showToast('已三连');
-      return;
-    }
-    final result = await VideoHttp.pgcTriple(epId: epId, seasonId: seasonId);
-    if (result case Success(:final response)) {
-      late final stat = pgcItem.stat;
-      if (response.like == 1 && !hasLike.value) {
-        stat?.like++;
-        hasLike.value = true;
-      }
-      if (response.coin == 1 && !hasCoin) {
-        stat?.coin += 2;
-        coinNum.value = 2;
-        GlobalData().afterCoin(2);
-      }
-      if (response.favorite == 1 && !hasFav.value) {
-        stat?.favorite++;
-        hasFav.value = true;
-      }
-      if (!hasCoin) {
-        SmartDialog.showToast('投币失败');
-      } else {
-        SmartDialog.showToast('三连成功');
-      }
-    } else {
-      result.toast();
-    }
+    return VideoHttp.pgcTriple(epId: epId, trackId: tripleContext['trackid']);
   }
 
   Future<void> queryIsFollowed() async {

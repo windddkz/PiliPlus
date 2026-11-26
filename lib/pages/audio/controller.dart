@@ -19,6 +19,7 @@ import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/audio_normalization.dart';
+import 'package:PiliPlus/models_new/triple/triple_result.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart' as http_model;
 import 'package:PiliPlus/pages/common/common_intro_controller.dart'
@@ -98,7 +99,7 @@ class AudioController extends GetxController
   Int64? extraId;
   late final PlaylistSource from;
   @override
-  late final bool isUgc = itemType == 1;
+  bool get isUgc => itemType == 1;
 
   final audioItem = Rxn<DetailItem>();
 
@@ -925,37 +926,54 @@ class AudioController extends GetxController
   }
 
   @override
-  Future<void> actionTriple() async {
-    if (!isLogin) {
-      SmartDialog.showToast('账号未登录');
-      return;
-    }
-    final res = await AudioGrpc.audioTripleLike(
+  Future<LoadingState<TripleResult>> submitTriple(
+    bool Function() current,
+  ) async {
+    final sid = subId.firstOrNull;
+    if (sid == null) return const Error('当前音频分段不可用');
+    final result = await AudioGrpc.audioTripleLike(
       oid: oid,
-      subId: subId,
+      subId: [sid],
       itemType: itemType,
     );
-    if (res case Success(:final response)) {
-      hasLike.value = true;
-      if (response.coinOk && !hasCoin) {
-        coinNum.value = 2;
-        GlobalData().afterCoin(2);
-        try {
-          audioItem.value!.stat
-            ..hasCoin_8 = true
-            ..coin += 2;
-          audioItem.refresh();
-        } catch (_) {}
-      }
-      hasFav.value = true;
-      if (!hasCoin) {
-        SmartDialog.showToast('投币失败');
-      } else {
-        SmartDialog.showToast('三连成功');
-      }
-    } else {
-      res.toast();
+    if (result case Success(:final response)) {
+      return Success(
+        TripleResult(
+          like: response.thumbOk,
+          coin: response.coinOk,
+          fav: response.favOk,
+          coins: hasCoin
+              ? 0
+              : copyright == 1
+              ? 2
+              : 1,
+          message: response.message,
+        ),
+      );
     }
+    return result as Error;
+  }
+
+  @override
+  void updateTripleStats(bool likeAdded, int coinsAdded, bool favAdded) {
+    final stat = audioItem.value?.stat;
+    if (stat == null) return;
+    if (likeAdded) {
+      stat
+        ..hasLike_7 = true
+        ..like += 1;
+    }
+    if (coinsAdded > 0) {
+      stat
+        ..hasCoin_8 = true
+        ..coin += coinsAdded;
+    }
+    if (favAdded) {
+      stat
+        ..hasFav = true
+        ..favourite += 1;
+    }
+    audioItem.refresh();
   }
 
   @override

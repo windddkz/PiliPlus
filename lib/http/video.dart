@@ -29,8 +29,7 @@ import 'package:PiliPlus/models_new/pgc/pgc_rank/pgc_rank_item_model.dart';
 import 'package:PiliPlus/models_new/popular/popular_precious/data.dart';
 import 'package:PiliPlus/models_new/popular/popular_series_list/list.dart';
 import 'package:PiliPlus/models_new/popular/popular_series_one/data.dart';
-import 'package:PiliPlus/models_new/triple/pgc_triple.dart';
-import 'package:PiliPlus/models_new/triple/ugc_triple.dart';
+import 'package:PiliPlus/models_new/triple/triple_result.dart';
 import 'package:PiliPlus/models_new/video/video_ai_conclusion/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_note_list/data.dart';
@@ -782,61 +781,62 @@ abstract final class VideoHttp {
     }
   }
 
-  // 一键三连 pgc
-  static Future<LoadingState<PgcTriple>> pgcTriple({
-    required Object epId,
-    Object? seasonId,
-  }) async {
-    final res = await Request().post(
-      Api.pgcTriple,
-      data: {'ep_id': epId, 'csrf': Accounts.main.csrf},
-      options: Options(
-        contentType: Headers.formUrlEncodedContentType,
-        headers: {
-          'origin': 'https://www.bilibili.com',
-          'referer':
-              'https://www.bilibili.com/bangumi/play/${seasonId == null ? "ep$epId" : "ss$seasonId"}',
-          'user-agent': BrowserUa.pc,
-        },
-      ),
-    );
-    if (res.data['code'] == 0) {
-      return Success(PgcTriple.fromJson(res.data['data']));
-    } else {
-      return Error(res.data['message']);
-    }
-  }
+  static Future<LoadingState<TripleResult>> pgcTriple({
+    required int epId,
+    String? trackId,
+  }) => _postTriple(Api.pgcTriple, {
+    'ep_id': epId,
+    'is_follow': 0,
+    'track_id': ?trackId,
+  }, TripleResult.fromPgc);
 
-  // 一键三连
-  static Future<LoadingState<UgcTriple>> ugcTriple({
-    required String bvid,
-  }) async {
-    final res = await Request().post(
-      Api.ugcTriple,
-      data: {
-        'aid': IdUtils.bv2av(bvid),
-        'eab_x': 2,
-        'ramval': 0,
-        'source': 'web_normal',
-        'ga': 1,
-        'csrf': Accounts.main.csrf,
-        'spmid': '333.788.0.0',
-        'statistics': '{"appId":100,"platform":5}',
-      },
+  static Future<LoadingState<TripleResult>> ugcTriple({
+    required int aid,
+    required Map<String, String> context,
+    String? token,
+  }) => _postTriple(Api.ugcTriple, {
+    'aid': aid,
+    'from': context['from'] ?? '',
+    'from_spmid': context['from_spmid'] ?? '',
+    'spmid': 'main.ugc-video-detail.0.0',
+    'track_id': context['trackid'] ?? '',
+    'goto': '',
+    'source': 'view_vvoucher',
+    'token': token ?? '',
+    'action_id': '',
+  }, TripleResult.fromUgc);
+
+  static Future<LoadingState<TripleResult>> _postTriple(
+    String path,
+    Map<String, dynamic> form,
+    TripleResult Function(Map<String, dynamic>) parse,
+  ) async {
+    final account = Accounts.main;
+    if (account.accessKey.isNullOrEmpty) {
+      return const Error('请使用支持手机客户端授权的方式重新登录');
+    }
+    final res = await Request().request(
+      path,
+      data: form,
       options: Options(
+        method: 'POST',
         contentType: Headers.formUrlEncodedContentType,
-        headers: {
-          'origin': 'https://www.bilibili.com',
-          'referer': 'https://www.bilibili.com/video/$bvid',
-          'user-agent': BrowserUa.pc,
-        },
+        followRedirects: false,
+        extra: {'noReplay': true, 'account': account},
       ),
     );
-    if (res.data['code'] == 0) {
-      return Success(UgcTriple.fromJson(res.data['data']));
-    } else {
-      return Error(res.data['message']);
+    final body = res.data;
+    if (body is Map &&
+        body['code'] == 0 &&
+        body['data'] is Map<String, dynamic>) {
+      return Success(parse(body['data']));
     }
+    final code = body is Map ? body['code'] : null;
+    final message = body is Map ? body['message'] : null;
+    return Error(
+      message is String && message.isNotEmpty ? message : '三连结果未确认',
+      code: code is int && code != 0 ? code : res.statusCode,
+    );
   }
 
   // （取消）点赞

@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models_new/triple/triple_result.dart';
 import 'package:PiliPlus/pages/video/pay_coins/view.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:flutter/services.dart';
@@ -60,7 +63,60 @@ mixin TripleMixin on GetxController, TickerProvider {
     );
   }
 
-  void actionTriple();
+  (Object, int) get getFavRidType;
+
+  Future<LoadingState<TripleResult>?> submitTriple(bool Function() current);
+  Future<void> refreshTripleState() async {}
+  void updateTripleStats(bool likeAdded, int coinsAdded, bool favAdded);
+
+  static final _pending = <(Object, String, int)>{};
+
+  (Object, String, int) get _target {
+    final (id, type) = getFavRidType;
+    return (Accounts.main, id.toString(), type);
+  }
+
+  Future<void> actionTriple() async {
+    if (!Accounts.main.isLogin) {
+      SmartDialog.showToast('账号未登录');
+      return;
+    }
+    if (hasTriple) {
+      SmartDialog.showToast('已三连');
+      return;
+    }
+    final target = _target;
+    if (!_pending.add(target)) return;
+    bool current() =>
+        !isClosed && identical(target.$1, Accounts.main) && target == _target;
+    try {
+      final result = await submitTriple(current);
+      if (result == null || !current()) return;
+      if (result case Success(:final response)) {
+        final likeAdded = response.like && !hasLike.value;
+        final favAdded = response.fav && !hasFav.value;
+        final coinsAdded = response.coin
+            ? (response.coins ?? 0).clamp(0, 2)
+            : 0;
+        if (likeAdded) hasLike.value = true;
+        if (favAdded) hasFav.value = true;
+        if (coinsAdded > 0) {
+          coinNum.value = (coinNum.value + coinsAdded).clamp(0, 2);
+          GlobalData().afterCoin(coinsAdded);
+        }
+        updateTripleStats(likeAdded, coinsAdded, favAdded);
+        SmartDialog.showToast(response.feedback);
+        if (response.coin && !hasCoin) await refreshTripleState();
+      } else if (result case Error(:final code, :final errMsg)) {
+        SmartDialog.showToast(
+          [errMsg ?? '三连结果未确认', if (code != null) '（$code）'].join(),
+        );
+      }
+    } finally {
+      _pending.remove(target);
+    }
+  }
+
   void actionLikeVideo();
 
   // no need for pugv
@@ -91,17 +147,21 @@ mixin TripleMixin on GetxController, TickerProvider {
       : const Duration(milliseconds: 255);
 
   void onStartTriple() {
-    _timer ??= Timer(_duration, () {
+    if (_timer != null || isTripling) return;
+    final target = _target;
+    if (_pending.contains(target)) return;
+    _timer = Timer(_duration, () {
+      _cancelTimer();
+      if (isClosed || target != _target) return;
       HapticFeedback.lightImpact();
       if (hasTriple) {
         SmartDialog.showToast('已完成三连');
       } else {
         tripleAnimCtr.forward().whenComplete(() {
           tripleAnimCtr.reset();
-          actionTriple();
+          if (!isClosed && target == _target) actionTriple();
         });
       }
-      _cancelTimer();
     });
   }
 

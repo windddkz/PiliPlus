@@ -16,7 +16,6 @@ import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/validate.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
-import 'package:PiliPlus/models/login/model.dart';
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/models_new/later/list.dart';
 import 'package:PiliPlus/models_new/relation/data.dart';
@@ -537,72 +536,50 @@ abstract final class RequestUtils {
     });
   }
 
-  static Future<void> validate(
-    String vVoucher,
-    ValueChanged<String> onSuccess,
-  ) async {
-    final res = await ValidateHttp.gaiaVgateRegister(vVoucher);
-    if (!res.isSuccess) {
-      res.toast();
-      return;
+  static Future<String?> validate(
+    String voucher, {
+    required bool Function() current,
+  }) async {
+    final registration = await ValidateHttp.gaiaVgateRegister(voucher);
+    if (!current()) return null;
+    if (!registration.isSuccess) {
+      registration.toast();
+      return null;
     }
-
-    final resData = res.data;
-    if (resData == null) {
-      SmartDialog.showToast("null data");
-      return;
+    final data = registration.data;
+    final geetest = data?['geetest'];
+    final gt = geetest is Map ? geetest['gt'] : null;
+    final challenge = geetest is Map ? geetest['challenge'] : null;
+    final token = data?['token'];
+    if (gt is! String ||
+        gt.isEmpty ||
+        challenge is! String ||
+        challenge.isEmpty ||
+        token is! String ||
+        token.isEmpty) {
+      SmartDialog.showToast('当前验证方式暂不支持，请在哔哩哔哩客户端完成操作');
+      return null;
     }
-
-    CaptchaDataModel captchaData = CaptchaDataModel();
-
-    final geetest = resData['geetest'];
-    String? gt = geetest?['gt'];
-    String? challenge = geetest?['challenge'];
-    captchaData.token = resData['token'];
-
-    bool isGeeArgumentValid() {
-      return gt?.isNotEmpty == true &&
-          challenge?.isNotEmpty == true &&
-          captchaData.token?.isNotEmpty == true;
+    final answer = await GeetestWebviewDialog.geetest(gt, challenge);
+    if (answer == null || !current()) return null;
+    final result = await ValidateHttp.gaiaVgateValidate(
+      challenge: answer['geetest_challenge'],
+      seccode: answer['geetest_seccode'],
+      token: token,
+      validate: answer['geetest_validate'],
+    );
+    if (!current()) return null;
+    if (!result.isSuccess) {
+      result.toast();
+      return null;
     }
-
-    if (!isGeeArgumentValid()) {
-      SmartDialog.showToast("参数为空");
-      return;
+    final validated = result.data;
+    final proof = validated?['grisk_id'];
+    if (validated?['is_valid'] == 1 && proof is String && proof.isNotEmpty) {
+      return proof;
     }
-
-    Future<void> gaiaVgateValidate() async {
-      final res = await ValidateHttp.gaiaVgateValidate(
-        challenge: captchaData.geetest?.challenge,
-        seccode: captchaData.seccode,
-        token: captchaData.token,
-        validate: captchaData.validate,
-      );
-      if (res case Success(:final response?)) {
-        if (response['is_valid'] == 1) {
-          final griskId = response['grisk_id'];
-          if (griskId is String) {
-            onSuccess(griskId);
-          }
-        } else {
-          SmartDialog.showToast('invalid');
-        }
-      } else {
-        res.toast();
-      }
-    }
-
-    final json = await GeetestWebviewDialog.geetest(gt!, challenge!);
-    if (json != null) {
-      captchaData
-        ..validate = json['geetest_validate']
-        ..seccode = json['geetest_seccode']
-        ..geetest = GeetestData(
-          challenge: json['geetest_challenge'],
-          gt: gt,
-        );
-      gaiaVgateValidate();
-    }
+    SmartDialog.showToast('验证未通过，三连结果未确认');
+    return null;
   }
 
   static Future<void> showUserRealName(String mid) async {

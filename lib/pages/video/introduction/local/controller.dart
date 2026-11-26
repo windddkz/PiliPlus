@@ -1,3 +1,5 @@
+import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models_new/triple/triple_result.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/stat_detail.dart';
@@ -27,7 +29,12 @@ class LocalIntroController extends CommonIntroController {
   void actionShareVideo(context) {}
 
   @override
-  void actionTriple() {}
+  Future<LoadingState<TripleResult>?> submitTriple(
+    bool Function() current,
+  ) async => null;
+
+  @override
+  void onStartTriple() {}
 
   @override
   Future<void> actionFavVideo({bool isQuick = false}) async {}

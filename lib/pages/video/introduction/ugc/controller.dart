@@ -34,7 +34,7 @@ import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
-import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/models_new/triple/triple_result.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -219,7 +219,10 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   }
 
   Future<void> queryAllStatus() async {
-    final result = await VideoHttp.videoRelation(bvid: bvid);
+    final id = bvid;
+    final account = Accounts.main;
+    final result = await VideoHttp.videoRelation(bvid: id);
+    if (isClosed || bvid != id || !identical(account, Accounts.main)) return;
     if (result case Success(:final response)) {
       late final stat = videoDetail.value.stat;
       if (response.like!) {
@@ -235,44 +238,39 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     }
   }
 
-  // 一键三连
   @override
-  Future<void> actionTriple() async {
+  Future<void> refreshTripleState() => queryAllStatus();
+
+  @override
+  Future<LoadingState<TripleResult>?> submitTriple(
+    bool Function() current,
+  ) async {
     feedBack();
-    if (!isLogin) {
-      SmartDialog.showToast('账号未登录');
-      return;
+    final id = aid;
+    final context = tripleContext;
+    final route = Get.routing.route;
+    bool canVerify() => current() && (route == null || route.isCurrent);
+    final result = await VideoHttp.ugcTriple(aid: id, context: context);
+    final voucher = result.dataOrNull?.voucher;
+    if (voucher == null || voucher.trim().isEmpty) return result;
+    if (!canVerify()) return null;
+    final token = await RequestUtils.validate(voucher, current: canVerify);
+    if (token == null || !canVerify()) return null;
+    final verified = await VideoHttp.ugcTriple(
+      aid: id,
+      context: context,
+      token: token,
+    );
+    if (verified.dataOrNull?.voucher?.trim().isNotEmpty == true) {
+      return const Error('服务器仍要求验证，三连结果未确认');
     }
-    if (hasLike.value && hasCoin && hasFav.value) {
-      // 已点赞、投币、收藏
-      SmartDialog.showToast('已三连');
-      return;
-    }
-    final result = await VideoHttp.ugcTriple(bvid: bvid);
-    if (result case Success(:final response)) {
-      late final stat = videoDetail.value.stat;
-      if (response.like == true && !hasLike.value) {
-        stat?.like++;
-        hasLike.value = true;
-      }
-      if (response.coin == true && !hasCoin) {
-        stat?.coin += 2;
-        coinNum.value = 2;
-        GlobalData().afterCoin(2);
-      }
-      if (response.fav == true && !hasFav.value) {
-        stat?.favorite++;
-        hasFav.value = true;
-      }
-      hasDislike.value = false;
-      if (!hasCoin) {
-        SmartDialog.showToast('投币失败');
-      } else {
-        SmartDialog.showToast('三连成功');
-      }
-    } else {
-      result.toast();
-    }
+    return verified;
+  }
+
+  @override
+  void updateTripleStats(bool likeAdded, int coinsAdded, bool favAdded) {
+    super.updateTripleStats(likeAdded, coinsAdded, favAdded);
+    if (likeAdded) hasDislike.value = false;
   }
 
   // （取消）点赞

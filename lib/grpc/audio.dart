@@ -106,6 +106,10 @@ abstract final class AudioGrpc {
         ),
       ),
       TripleLikeResp.fromBuffer,
+      requestOptions: GrpcReq.options.copyWith(
+        followRedirects: false,
+        extra: {'noReplay': true},
+      ),
     );
   }
 

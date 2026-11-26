@@ -50,6 +50,18 @@ abstract class CommonIntroController extends GetxController
   @override
   late final isLogin = Accounts.main.isLogin;
 
+  Map<String, String> get tripleContext => videoDetailCtr.args['aid'] == aid
+      ? videoDetailCtr.args['recommendationContext'] ?? const {}
+      : const {};
+
+  @override
+  void updateTripleStats(bool likeAdded, int coinsAdded, bool favAdded) {
+    final stat = getStat();
+    if (likeAdded) stat?.like++;
+    if (favAdded) stat?.favorite++;
+    stat?.coin += coinsAdded;
+  }
+
   StatDetail? getStat();
 
   @override
@@ -164,8 +176,6 @@ mixin FavMixin on TripleMixin {
   int? quickFavId;
   late final enableQuickFav = Pref.enableQuickFav;
   final Rx<FavFolderData> favFolderData = FavFolderData().obs;
-
-  (Object, int) get getFavRidType;
 
   Future<LoadingState<FavFolderData>> queryVideoInFolder() async {
     favIds = null;

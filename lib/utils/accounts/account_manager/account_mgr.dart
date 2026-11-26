@@ -55,7 +55,8 @@ class AccountManager extends Interceptor {
       );
     }
 
-    final isApp = path.startsWith(HttpString.appBaseUrl);
+    final isApp =
+        path.startsWith(HttpString.appBaseUrl) || path == Api.pgcTriple;
 
     if (isApp && options.responseType == ResponseType.bytes) {
       // Recommendation requests carry a complete, internally consistent identity.
@@ -245,6 +246,7 @@ class AccountManager extends Interceptor {
     final account = options.extra['account'] as Account;
     if (account is NoAccount ||
         path.startsWith(HttpString.appBaseUrl) ||
+        path == Api.pgcTriple ||
         _skipCookie(path)) {
       return null;
     }
