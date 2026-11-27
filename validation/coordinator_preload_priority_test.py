@@ -8,7 +8,7 @@ def method(signature):
     while depth:
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
-methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot()', '    private CompletableFuture<Slot> freeSlot(Slot reuseIfEvicted)', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
+methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot()', '    private CompletableFuture<Slot> freeSlot(Slot reuseIfEvicted,', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
 methods+='\n'+'\n'.join(method(sig) for sig in ['    private String nextVisibleToken(', '    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
 fixture=r'''
 import java.util.*;
@@ -103,12 +103,21 @@ public class Check {
   for (boolean ranked : new boolean[]{true, false}) {
    Check resume=new Check().full();
    if (!ranked) resume.rememberPlaybackWindow(window(true));
-   Slot recent=resume.slots[0], expected=resume.evictionSlot();
+   Slot recent=resume.slots[0], expected=resume.evictionSlot(false);
    resume.preloadOwners.put("prepared",0);recent.probe.complete(hit(true));
    Bundle revisit=request();revisit.putBoolean("preferPreloadOwner",true);
    check(recent!=expected && resume.select(revisit).join()==expected && recent.retained,
          "Resuming another list video discarded a higher-ranked or more recently played session");
   }
+  Check sameScreen=new Check().full();
+  sameScreen.rememberPlaybackWindow(window(true,A,B,C,E));sameScreen.visibleCount=4;
+  sameScreen.preloadOwners.put("prepared",0);sameScreen.slots[0].probe.complete(hit(true));
+  Bundle resumeVisible=request();resumeVisible.putBoolean("preferPreloadOwner",true);
+  check(sameScreen.select(resumeVisible).join()==sameScreen.slots[1] && sameScreen.slots[3].retained,
+        "Revisiting evicted the just-watched fourth visible video while an older visible session remained");
+  Check spare=new Check();Slot only=spare.old();only.probe.complete(hit(true));
+  check(spare.select(resumeVisible).join()!=only && only.retained && spare.releases==0,
+        "Revisiting evicted a parked player despite an empty worker");
   Check oldOwner=new Check().full();
   oldOwner.preloadOwners.put("prepared",3);oldOwner.slots[3].probe.complete(hit(true));
   Bundle resumeOld=request();resumeOld.putBoolean("preferPreloadOwner",true);
