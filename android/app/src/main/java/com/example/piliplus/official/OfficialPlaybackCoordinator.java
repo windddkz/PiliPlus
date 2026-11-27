@@ -389,10 +389,14 @@ public final class OfficialPlaybackCoordinator extends Service {
                 if (preferred == null || (!preferred.retired && preferred != active && preferred.source == null))
                     index = rank;
             }
-            // A different video cannot take over a worker that still owns the playing video's checkpoint.
             boolean preferIdle = rank == 0 || (rank > 0 && request.getLong("position", -1) == 0);
-            if (preferIdle && visibleCount > 0 && active != null && slots[index] == active
-                    && active.source != null && !candidate.equals(active.source.getString("preloadCandidate"))) {
+            Slot assigned = slots[index];
+            // After a refresh, keep parked checkpoints and place the first new card where it can open.
+            boolean freshFirst = active == null && rank == 0 && request.getLong("position", -1) == 0
+                    && assigned != null && assigned.retained && assigned.source != null;
+            boolean playingOther = preferIdle && active != null && assigned == active && active.source != null
+                    && !candidate.equals(active.source.getString("preloadCandidate"));
+            if (visibleCount > 0 && (freshFirst || playingOther)) {
                 for (int offset = 1; offset < slotCount; offset++) {
                     int other = (index + offset) % slotCount;
                     Slot idle = slots[other];

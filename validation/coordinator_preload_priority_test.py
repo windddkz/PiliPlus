@@ -31,6 +31,25 @@ public class Check {
  static final String A="BV1LpMJ6BE4s:39787823780",B="BV1bDPNztEmD:36446866863",C="BV1phryBNE4E:35432039936",D="BV1VPBYBVEhy:34986329628",E="BV1QU6oB7EKj:123";
  static Bundle window(boolean enabled,String... candidates){Bundle b=new Bundle();b.put("enabled",enabled);b.put("candidates",new ArrayList<>(Arrays.asList(candidates)));return b;}
  Check full(){slotCount=4;String[] names={A,B,C,E};for(int i=0;i<4;i++){Slot s=new Slot();s.index=i;s.touched=i==1?1:10+i;s.source.put("preloadToken","held_"+i);slots[i]=s;preloadCandidates.put("held_"+i,names[i]);}playbackCandidates=Arrays.asList(A,B,C,D);return this;}
+ static void checkFreshFirstCardWithParkedWorkers(){
+  Check refresh=new Check();
+  refresh.slotCount=4;
+  refresh.preloadControl=window(true,A,B,C,D);
+  refresh.preloadControl.putInt("priorityCount",4);
+  refresh.rememberPlaybackWindow(refresh.preloadControl);
+  for(int i=0;i<3;i++){
+   Slot parked=refresh.slot(i);
+   parked.source=request();
+   parked.source.putString("source","previous_"+i);
+   parked.retained=true;
+  }
+  Slot empty=refresh.slot(3);
+  Bundle first=request();
+  first.putLong("position",0L);
+  first.putString("preloadCandidate",A);
+  check(refresh.preloadOwnerIndex(first,true)==empty.index,"Fresh first card ignored an idle worker");
+  check(refresh.select(first).join()==empty && refresh.releases==0,"First click must preserve the preload and all three checkpoints");
+ }
  static void checkRankedAssignments(){
   Check ranks=new Check();
   ranks.preloadControl=window(true,A,B,C,D);
@@ -71,6 +90,7 @@ public class Check {
   check(waiting.preloadOwnerIndex(neighbor,true)==0,"All workers busy must preserve existing round robin");
   check(waiting.releases==0,"Preload assignment evicted a retained player");
   checkRankedAssignments();
+  checkFreshFirstCardWithParkedWorkers();
   Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;
   Bundle root=request();root.put("position",0L);root.putBoolean("preferPreloadOwner",true);
   flow.preloadCandidates.put("prepared",A);
