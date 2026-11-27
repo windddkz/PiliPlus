@@ -397,11 +397,17 @@ public final class OfficialPlaybackCoordinator extends Service {
                 Bundle previous = listPreloads.get(playbackCandidates.get(rank - 1));
                 Integer previousOwner = previous != null && previous.getLong("position") == 0
                         ? preloadOwners.get(previous.getString("preloadToken")) : null;
-                if (index.equals(previousOwner)) {
-                    int alternatives = position > 0 ? slotCount - 1 : 1;
-                    for (int offset = 1; offset <= alternatives; offset++) {
-                        int next = (index + offset) % slotCount;
+                Slot assigned = slots[index];
+                // Prepare a revisit where it can open without releasing the parked video.
+                boolean parkedOther = position > 0 && active == null && assigned != null
+                        && assigned.retained && assigned.source != null && !sameSource(assigned, request);
+                if (index.equals(previousOwner) || parkedOther) {
+                    int first = parkedOther ? rank : index + 1;
+                    int alternatives = position > 0 ? slotCount : 1;
+                    for (int offset = 0; offset < alternatives; offset++) {
+                        int next = (first + offset) % slotCount;
                         Slot other = slots[next];
+                        if (Objects.equals(next, previousOwner) || (parkedOther && other == null)) continue;
                         if (other != null && (other.retired || (position > 0
                                 && (other == active || other.source != null)))) continue;
                         index = next;

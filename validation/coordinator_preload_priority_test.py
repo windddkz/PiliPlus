@@ -98,6 +98,29 @@ public class Check {
   other.putString("preloadToken","offscreen");other.put("position",0L);c.nextPreloadOwner=owner;c.visibleCount=4;
   check(c.preloadOwnerIndex(other,true)==owner,"Offscreen item changed workers");
  }
+ static void checkCheckpointAfterReturningHome(int spare, boolean sameSource) {
+  Check c=new Check();c.slotCount=4;
+  c.preloadControl=window(true,A,B,C,D);c.preloadControl.putInt("priorityCount",4);
+  c.rememberPlaybackWindow(c.preloadControl);
+  Slot parent=c.slot(0);parent.source=request();
+  parent.source.putString("source",sameSource?"source":"previous");
+  parent.checkpoint.putLong("position",6000);
+  for(int i=1;i<4;i++){
+   Slot s=c.slot(i);
+   if(i>1 && i!=spare){s.source=request();s.source.putString("source","parked"+i);}
+  }
+  Bundle previous=request();previous.putString("preloadToken","previous");
+  previous.putString("preloadCandidate",B);previous.putLong("position",0);
+  check(c.preloadOwnerIndex(previous,true)==1,"Unexpected preceding card owner");
+  c.listPreloads.put(B,previous);c.nextPreloadOwner=0;
+  Bundle resume=request();resume.putString("preloadCandidate",C);resume.putLong("position",6000);
+  resume.putBoolean("preferPreloadOwner",true);
+  int owner=c.preloadOwnerIndex(resume,true);
+  check(owner==(sameSource||spare<0?0:spare),"Resume would have to leave its prepared worker or interrupt the preceding card");
+  if(sameSource || spare>=0)check(c.select(resume).join()==c.slots[owner],"Resume opened on a different worker");
+  c.nextPreloadOwner=1;
+  check(c.preloadOwnerIndex(resume,true)==owner && parent.retained && c.releases==0,"Resume moved or displaced a retained session");
+ }
  static void checkDetailBesideCheckpoint(int startingSlot, boolean freeWorker, long checkpoint, String scope, int expected) {
   Check c=new Check();c.slotCount=4;c.scope="account";
   c.slot(0).source=request();c.active=c.slot(1);c.active.source=request();c.slot(2);
@@ -166,6 +189,8 @@ public class Check {
   checkVisibleNeighborAfterFirstFour();
   checkReorderedNeighbor(true);checkReorderedNeighbor(false);
   checkRankedAssignments();checkCheckpointBesideFreshCard();
+  checkCheckpointAfterReturningHome(2,false);checkCheckpointAfterReturningHome(3,false);
+  checkCheckpointAfterReturningHome(-1,false);checkCheckpointAfterReturningHome(2,true);
   checkFreshFirstCardWithParkedWorkers();
   Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;
   Bundle root=request();root.put("position",0L);root.putBoolean("preferPreloadOwner",true);
