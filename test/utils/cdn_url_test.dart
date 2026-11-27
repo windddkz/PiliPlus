@@ -69,6 +69,45 @@ void main() {
     );
   });
 
+  group('regional DASH backup', () {
+    const original =
+        'https://upos-sz-estgoss.bilivideo.com/upgcxcode/01/video.m4s?sig=one';
+    const regional =
+        'https://cn-jxjj-ct-01-03.bilivideo.com/upgcxcode/01/video.m4s?sig=two%2b2';
+
+    setUp(() => VideoUtils.cdnService = CDNService.backupUrl);
+
+    test('selects the complete same-track backup in either backup order', () {
+      for (final offers in [
+        [mcdn, original, regional],
+        [mcdn, regional, original],
+      ]) {
+        expect(VideoUtils.getCdnUrl(offers), regional);
+        expect(VideoUtils.getCdnUrl(offers, isAudio: true), regional);
+      }
+    });
+
+    test('keeps the original if the alternative is outside the policy', () {
+      for (final other in [
+        regional.replaceFirst('video.m4s', 'audio.m4s'),
+        regional.replaceFirst('https:', 'http:'),
+        regional.replaceFirst('bilivideo.com', 'bilivideo.com.example.org'),
+        regional.replaceFirst('cn-jxjj', 'user@cn-jxjj'),
+        regional.replaceFirst('bilivideo.com', 'bilivideo.com:1443'),
+        '$regional&os=mcdn',
+      ]) {
+        expect(VideoUtils.getCdnUrl([mcdn, original, other]), original);
+      }
+      expect(VideoUtils.getCdnUrl([regional, original]), original);
+      expect(VideoUtils.getCdnUrl([mcdn, cosov, regional]), cosov);
+      VideoUtils.disableAudioCDN = true;
+      expect(
+        VideoUtils.getCdnUrl([mcdn, original, regional], isAudio: true),
+        original,
+      );
+    });
+  });
+
   test('Akamai hostname must match exactly', () {
     const lookalike =
         'https://upos-hz-mirrorakam.akamaized.net.example.com/video.m4s';

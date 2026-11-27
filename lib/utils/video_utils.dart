@@ -23,6 +23,8 @@ abstract final class VideoUtils {
     r'^https?://(?:(?:(?:\d{1,3}\.){3}\d{1,3}|[^/]+\.mcdn\.bilivideo\.(?:com|cn|net))(?:\:\d{1,5})?/v\d/resource)',
   );
 
+  static final _regionalVodHost = RegExp(r'^cn-[a-z0-9-]+\.bilivideo\.com$');
+
   static String getCdnUrl(
     Iterable<String> urls, {
     CDNService? defaultCDNService,
@@ -57,8 +59,23 @@ abstract final class VideoUtils {
           // upos-sz-mirrorcoso1.bilivideo.com os=mcdn
           mcdnUpgcxcode = url;
         } else {
-          if (defaultCDNService == CDNService.backupUrl ||
-              (isAudio && disableAudioCDN)) {
+          if (isAudio && disableAudioCDN) return url;
+          if (defaultCDNService == CDNService.backupUrl) {
+            if (uri.host == 'upos-sz-estgoss.bilivideo.com' &&
+                uri.path.endsWith('.m4s')) {
+              for (final backup in urls.skip(1)) {
+                final other = Uri.tryParse(backup);
+                if (other != null &&
+                    other.scheme == 'https' &&
+                    other.userInfo.isEmpty &&
+                    other.port == 443 &&
+                    _regionalVodHost.hasMatch(other.host) &&
+                    other.path == uri.path &&
+                    other.queryParameters['os'] != 'mcdn') {
+                  return backup;
+                }
+              }
+            }
             return url;
           }
           return uri.replace(host: defaultCDNService.host).toString();
