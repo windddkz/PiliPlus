@@ -414,15 +414,22 @@ public final class OfficialPlaybackCoordinator extends Service {
                     && assigned != null && assigned.retained && assigned.source != null;
             boolean playingOther = preferIdle && active != null && assigned == active && active.source != null
                     && !candidate.equals(active.source.getString("preloadCandidate"));
-            if (visibleCount > 0 && (freshFirst || playingOther)) {
+            Bundle next = active != null && rank == 0 && !candidate.equals(nextListCandidate)
+                    ? listPreloads.get(nextListCandidate) : null;
+            Integer checkpointOwner = next != null && next.getLong("position") > 0
+                    && scope != null && scope.equals(next.getString("preloadScope"))
+                    ? preloadOwners.get(next.getString("preloadToken")) : null;
+            if (visibleCount > 0 && (freshFirst || playingOther || index.equals(checkpointOwner))) {
+                // Keep the next list checkpoint and the first detail recommendation when both fit.
+                int fallback = index;
                 for (int offset = 1; offset < slotCount; offset++) {
                     int other = (index + offset) % slotCount;
                     Slot idle = slots[other];
-                    if (idle != null && !idle.retired && idle.source == null) {
-                        index = other;
-                        break;
-                    }
+                    if (idle == null || idle.retired || idle == active || idle.source != null) continue;
+                    fallback = other;
+                    if (!Objects.equals(checkpointOwner, other)) break;
                 }
+                index = fallback;
             }
         }
         nextPreloadOwner = (nextPreloadOwner + 1) % slotCount;
