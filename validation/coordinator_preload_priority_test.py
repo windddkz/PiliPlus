@@ -64,6 +64,26 @@ public class Check {
   Bundle busy=new Bundle(third);busy.putString("preloadToken","other");
   check(ranks.preloadOwnerIndex(busy,true)==2 && ranks.releases==0,"A visible preload targeted an occupied rank slot");
  }
+ static void checkVisibleNeighborAfterFirstFour() {
+  Check c=new Check();c.slotCount=4;
+  c.preloadControl=window(true,A,B,C,D,E);
+  c.preloadControl.putInt("priorityCount",5);c.rememberPlaybackWindow(c.preloadControl);
+  Slot parked=c.slot(0);parked.retained=true;parked.source=request();parked.source.putString("preloadCandidate",A);
+  Bundle fourth=request();fourth.putString("preloadToken","fourth");fourth.putString("preloadCandidate",D);fourth.put("position",0L);
+  int owner=c.preloadOwnerIndex(fourth,true);check(owner==3,"Fourth card not on its ranked worker");c.listPreloads.put(D,fourth);
+  c.nextPreloadOwner=owner;
+  Bundle fifth=request();fifth.putString("preloadToken","fifth");fifth.putString("preloadCandidate",E);fifth.put("position",0L);
+  int next=c.preloadOwnerIndex(fifth,true);
+  check(next!=owner,"Opening card four would interrupt card five on the same worker");
+  c.nextPreloadOwner=owner;
+  check(c.preloadOwnerIndex(fifth,true)==next && parked.retained && c.releases==0,"Neighbor placement changed an owner or a checkpoint");
+  Bundle other=new Bundle(fifth);other.putString("preloadToken","not-adjacent");c.nextPreloadOwner=2;
+  check(c.preloadOwnerIndex(other,true)==2,"A noncolliding visible preload was moved");
+  other.putString("preloadToken","checkpoint");other.put("position",9000L);c.nextPreloadOwner=owner;
+  check(c.preloadOwnerIndex(other,true)==owner,"Positive checkpoint was remapped as a fresh card");
+  other.putString("preloadToken","offscreen");other.put("position",0L);c.nextPreloadOwner=owner;c.visibleCount=4;
+  check(c.preloadOwnerIndex(other,true)==owner,"Offscreen item changed workers");
+ }
  static void checkRelatedOwner(long position, boolean idle, String candidate, int expected) {
   Check c=new Check();c.slotCount=4;
   c.active=c.slot(0);c.active.source=request();c.active.source.putString("preloadCandidate",A);
@@ -89,6 +109,7 @@ public class Check {
   neighbor.putString("preloadToken","no-idle");
   check(waiting.preloadOwnerIndex(neighbor,true)==0,"All workers busy must preserve existing round robin");
   check(waiting.releases==0,"Preload assignment evicted a retained player");
+  checkVisibleNeighborAfterFirstFour();
   checkRankedAssignments();
   checkFreshFirstCardWithParkedWorkers();
   Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;

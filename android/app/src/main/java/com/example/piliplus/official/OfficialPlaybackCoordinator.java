@@ -389,6 +389,14 @@ public final class OfficialPlaybackCoordinator extends Service {
                 if (preferred == null || (!preferred.retired && preferred != active && preferred.source == null))
                     index = rank;
             }
+            if (active == null && rank >= slotCount && rank < visibleCount && request.getLong("position", -1) == 0) {
+                // Taking an item interrupts unfinished preparations on its worker.
+                Bundle previous = listPreloads.get(playbackCandidates.get(rank - 1));
+                if (previous != null && index.equals(preloadOwners.get(previous.getString("preloadToken")))) {
+                    int next = (index + 1) % slotCount;
+                    if (slots[next] == null || !slots[next].retired) index = next;
+                }
+            }
             boolean preferIdle = rank == 0 || (rank > 0 && request.getLong("position", -1) == 0);
             Slot assigned = slots[index];
             // After a refresh, keep parked checkpoints and place the first new card where it can open.
