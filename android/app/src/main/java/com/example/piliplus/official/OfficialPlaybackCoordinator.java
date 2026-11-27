@@ -384,24 +384,33 @@ public final class OfficialPlaybackCoordinator extends Service {
         if (preloadControl != null && preloadControl.getBoolean("enabled")) {
             String candidate = request.getString("preloadCandidate");
             int rank = playbackCandidates.indexOf(candidate);
-            if (request.getLong("position", -1) == 0 && rank >= 0 && rank < slotCount) {
+            long position = request.getLong("position", -1);
+            if (position == 0 && rank >= 0 && rank < slotCount) {
                 // Keep neighboring cards on distinct idle workers even when their URLs arrive out of order.
                 Slot preferred = slots[rank];
                 if (preferred == null || (!preferred.retired && preferred != active && preferred.source == null))
                     index = rank;
             }
-            if (active == null && rank >= slotCount && rank < visibleCount && request.getLong("position", -1) == 0) {
+            if (rank > 0 && rank < visibleCount && ((position > 0 && rank < slotCount)
+                    || (position == 0 && active == null && rank >= slotCount))) {
                 // Taking an item interrupts unfinished preparations on its worker.
                 Bundle previous = listPreloads.get(playbackCandidates.get(rank - 1));
                 if (previous != null && previous.getLong("position") == 0 && index.equals(preloadOwners.get(previous.getString("preloadToken")))) {
-                    int next = (index + 1) % slotCount;
-                    if (slots[next] == null || !slots[next].retired) index = next;
+                    int alternatives = position > 0 ? slotCount - 1 : 1;
+                    for (int offset = 1; offset <= alternatives; offset++) {
+                        int next = (index + offset) % slotCount;
+                        Slot other = slots[next];
+                        if (other != null && (other.retired || (position > 0
+                                && (other == active || other.source != null)))) continue;
+                        index = next;
+                        break;
+                    }
                 }
             }
-            boolean preferIdle = rank == 0 || (rank > 0 && request.getLong("position", -1) == 0);
+            boolean preferIdle = rank == 0 || (rank > 0 && position == 0);
             Slot assigned = slots[index];
             // After a refresh, keep parked checkpoints and place the first new card where it can open.
-            boolean freshFirst = active == null && rank == 0 && request.getLong("position", -1) == 0
+            boolean freshFirst = active == null && rank == 0 && position == 0
                     && assigned != null && assigned.retained && assigned.source != null;
             boolean playingOther = preferIdle && active != null && assigned == active && active.source != null
                     && !candidate.equals(active.source.getString("preloadCandidate"));

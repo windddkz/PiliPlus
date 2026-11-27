@@ -64,6 +64,20 @@ public class Check {
   Bundle busy=new Bundle(third);busy.putString("preloadToken","other");
   check(ranks.preloadOwnerIndex(busy,true)==2 && ranks.releases==0,"A visible preload targeted an occupied rank slot");
  }
+ static void checkCheckpointBesideFreshCard() {
+  for(int available:List.of(2,3,-1)) {
+   Check c=new Check();c.slotCount=4;c.preloadControl=window(true,A,B,C,D);
+   c.preloadControl.putInt("priorityCount",4);c.rememberPlaybackWindow(c.preloadControl);
+   Bundle previous=request();previous.putLong("position",0L);previous.putString("preloadToken","previous");previous.putString("preloadCandidate",B);
+   check(c.preloadOwnerIndex(previous,true)==1,"Previous card was not on its ranked worker");
+   c.listPreloads.put(B,previous);c.nextPreloadOwner=1;
+   for(int n:new int[]{2,3,0}){if(n==available) break;Slot parked=c.slot(n);parked.source=request();parked.retained=true;}
+   Bundle next=request();next.putLong("position",6000L);next.putString("preloadToken","resume");next.putString("preloadCandidate",C);
+   int owner=c.preloadOwnerIndex(next,true);
+   check(owner==(available<0?1:available),"Checkpoint shared the preceding card despite a free worker, or displaced a parked session");
+   check(c.preloadOwnerIndex(next,true)==owner && c.releases==0,"Checkpoint moved after assignment");
+  }
+ }
  static void checkVisibleNeighborAfterFirstFour() {
   Check c=new Check();c.slotCount=4;
   c.preloadControl=window(true,A,B,C,D,E);
@@ -110,7 +124,7 @@ public class Check {
   check(waiting.preloadOwnerIndex(neighbor,true)==0,"All workers busy must preserve existing round robin");
   check(waiting.releases==0,"Preload assignment evicted a retained player");
   checkVisibleNeighborAfterFirstFour();
-  checkRankedAssignments();
+  checkRankedAssignments();checkCheckpointBesideFreshCard();
   checkFreshFirstCardWithParkedWorkers();
   Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;
   Bundle root=request();root.put("position",0L);root.putBoolean("preferPreloadOwner",true);
