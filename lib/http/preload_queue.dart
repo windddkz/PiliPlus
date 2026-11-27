@@ -10,6 +10,8 @@ class PreloadQueue {
   final Future<void> Function(bool, List<PreloadCandidate>, int) enable;
   final int window;
   Object? _owner;
+  Object? _listEntryPage;
+  ({Object page, PreloadCandidate next})? _listEntry;
   List<PreloadCandidate> _pending = [];
   Map<PreloadCandidate, int> _positions = {};
   int _revision = 0;
@@ -38,6 +40,8 @@ class PreloadQueue {
       if (returns.isNotEmpty) returns.first,
       ..._candidates.take(_priorityCount),
       ...returns.skip(1),
+      if (_listEntry case final entry? when entry.page == _listEntryPage)
+        entry.next,
       ..._candidates.skip(_priorityCount),
     };
   }
@@ -59,8 +63,28 @@ class PreloadQueue {
     if (_returnCandidates.remove(page) != null) _refreshReturns();
   }
 
+  void rememberListEntry(Object page, PreloadCandidate clicked) {
+    final index = _candidates.indexOf(clicked);
+    _listEntry =
+        _owner != null &&
+            index >= 0 &&
+            index + 1 < _priorityCount &&
+            index + 1 < _candidates.length
+        ? (page: page, next: _candidates[index + 1])
+        : null;
+  }
+
+  void forgetListEntry(Object page) {
+    if (_listEntry?.page != page) return;
+    _listEntry = null;
+    if (page == _listEntryPage) _queue();
+  }
+
   void clearReturns() {
-    if (_returnCandidates.isEmpty) return;
+    final hadNeighbor =
+        _listEntry != null && _listEntry!.page == _listEntryPage;
+    _listEntry = null;
+    if (_returnCandidates.isEmpty && !hadNeighbor) return;
     _returnCandidates.clear();
     _refreshReturns();
   }
@@ -86,9 +110,11 @@ class PreloadQueue {
     Object owner,
     Iterable<PreloadCandidate> candidates, {
     int priorityCount = 6,
+    Object? listEntry,
     Map<PreloadCandidate, int> positions = const {},
   }) {
     assert(priorityCount >= 0);
+    _listEntryPage = listEntry;
     _priorityCount = priorityCount;
     final ordered = _candidates = candidates.toSet().toList();
     if (!identical(_owner, owner)) _visited.clear();
@@ -105,6 +131,7 @@ class PreloadQueue {
     Object owner,
     Iterable<PreloadCandidate> candidates, {
     int priorityCount = 6,
+    Object? listEntry,
     Map<PreloadCandidate, int> positions = const {},
   }) {
     _visited.clear();
@@ -112,6 +139,7 @@ class PreloadQueue {
       owner,
       candidates,
       priorityCount: priorityCount,
+      listEntry: listEntry,
       positions: positions,
     );
   }
@@ -119,6 +147,7 @@ class PreloadQueue {
   void pause(Object owner) {
     if (!identical(owner, _owner)) return;
     _owner = null;
+    _listEntryPage = null;
     _candidates = [];
     _pending = [];
     _positions = {};

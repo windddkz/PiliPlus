@@ -16,6 +16,7 @@ class VideoPreloadScope extends StatefulWidget {
     required this.candidates,
     this.gridDelegate,
     this.primeFreshGrid = false,
+    this.listEntry,
     required this.child,
     this.isActive,
     this.activity,
@@ -31,6 +32,7 @@ class VideoPreloadScope extends StatefulWidget {
   final Future<PreloadCandidate?> Function(int index)? resolveCandidate;
   final Widget child;
   final bool primeFreshGrid;
+  final Object? listEntry;
   final bool Function()? isActive;
   final Listenable? activity;
   final int? separator;
@@ -172,6 +174,7 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
           for (final index in ordered) ?candidates[index],
         ],
         priorityCount: math.max(6, visibleCount),
+        listEntry: widget.listEntry,
         positions: widget.positions,
       );
       if (widget.primeFreshGrid) _lastGridHead = candidates.firstOrNull;
