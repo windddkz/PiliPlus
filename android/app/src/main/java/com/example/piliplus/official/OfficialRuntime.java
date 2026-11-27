@@ -56,7 +56,7 @@ final class OfficialRuntime {
     private long preloadTurnEnd;
     private int preloadPriorityCount = 6;
     private long preloadPermitUntil;
-    private String preloadScope, nextListToken;
+    private String preloadScope, nextListKey;
     private final Map<String, String> storedPreloads = new LinkedHashMap<>();
     private final Map<String, Integer> preloadPriorities = new HashMap<>();
     private final Map<String, String> mediaCandidates = new LinkedHashMap<>();
@@ -65,7 +65,7 @@ final class OfficialRuntime {
         final boolean hdr, nativeMetadata;
         Object item;
         long preloadTarget = 2000;
-        String preloadKey, mediaKey, candidate, listToken;
+        String preloadKey, mediaKey, candidate;
         boolean preloadComplete;
         NativeMedia(Object asset, boolean hdr, boolean nativeMetadata) {
             this.asset = asset;
@@ -1633,11 +1633,17 @@ final class OfficialRuntime {
                 || android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
             android.util.Log.d("PiliPreload", message);
     }
-    String preload(Bundle data) throws Exception {
+    Bundle preload(Bundle data) throws Exception {
         syncPreloadScope(data);
         String key = preloadKey(data);
         if (key == null || data.getLong("position", 0) < 0)
             throw new IllegalArgumentException("Invalid preload request");
+        Bundle result = new Bundle();
+        result.putString("preloadKey", key);
+        result.putString("preloadState", enqueuePreload(data, key));
+        return result;
+    }
+    private String enqueuePreload(Bundle data, String key) throws Exception {
         String source = data.getString("source"), audio = data.getString("audio");
         OfficialStream video = streamInfo(data.getBundle("sourceTrack"), source),
                        sound = streamInfo(data.getBundle("audioTrack"), audio);
@@ -1742,13 +1748,13 @@ final class OfficialRuntime {
         }
         preloadScope = scope;
     }
-    void preloadPlayback(boolean allowed, int parallelism, String nextToken, long turnEnd) throws Exception {
+    void preloadPlayback(boolean allowed, int parallelism, String nextKey, long turnEnd) throws Exception {
         if (parallelism < 1 || parallelism > PRELOAD_PARALLELISM)
             throw new IllegalArgumentException("Invalid shared preload concurrency");
-        if (!java.util.Objects.equals(nextToken, nextListToken)) {
-            nextListToken = nextToken;
+        if (!java.util.Objects.equals(nextKey, nextListKey)) {
+            nextListKey = nextKey;
             if (preloads != null)
-                preloads.reservePreparation(media -> nextToken != null && nextToken.equals(media.listToken));
+                preloads.reservePreparation(media -> nextKey != null && nextKey.equals(media.preloadKey));
         }
         coordinatedPreloads = true;
         foregroundAllowsPreloads = allowed;
@@ -1812,7 +1818,7 @@ final class OfficialRuntime {
                     >= (coordinatedPreloads ? coordinatedParallelism
                             : player == null ? PRELOAD_PARALLELISM : 1)) {
                 if (preloads.preemptPreparation(preloadPriority(request.getString("preloadCandidate")), preloadTurnEnd)) {
-                    preloadTrace("RESERVE token=" + nextListToken);
+                    preloadTrace("RESERVE key=" + nextListKey);
                     worker.postDelayed(() -> {
                         try { drainPreloads(); } catch (Exception error) { preloadFailure(error); }
                     }, OfficialPreloadCache.RETURN_GRACE_MS);
@@ -1830,7 +1836,6 @@ final class OfficialRuntime {
     private void identifyPreload(NativeMedia media, String key, Bundle request) throws Exception {
         media.preloadKey = key;
         media.candidate = request.getString("preloadCandidate");
-        if (request.getLong("position") == 0) media.listToken = request.getString("preloadToken");
         media.mediaKey = preloadKey(request, false);
     }
     private void startPreload(String key, Bundle request) throws Exception {

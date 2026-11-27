@@ -113,7 +113,7 @@ public class OfficialPlaybackService extends Service {
                     || session != data.getLong("session")) {
                 throw new SecurityException("Stale session");
             }
-            String preloadState = null;
+            Bundle preloadResult = null;
             String cacheTransfer = null;
             String cacheTransferState = null;
             Boolean cacheTransferred = null;
@@ -127,7 +127,7 @@ public class OfficialPlaybackService extends Service {
                     runtime.warmUp();
                     break;
                 case "preload":
-                    preloadState = runtime.preload(data);
+                    preloadResult = runtime.preload(data);
                     break;
                 case "preloadControl":
                     runtime.enablePreloads(data.getBoolean("enabled"),
@@ -135,7 +135,7 @@ public class OfficialPlaybackService extends Service {
                     break;
                 case "preloadPlayback":
                     runtime.preloadPlayback(data.getBoolean("allowed"), data.getInt("parallelism", 1),
-                            data.getString("nextListToken"), data.getLong("preloadTurnEnd"));
+                            data.getString("nextListKey"), data.getLong("preloadTurnEnd"));
                     break;
                 case "preloadAvailable":
                     preloadAvailable = runtime.preloadAvailable(data);
@@ -277,8 +277,7 @@ public class OfficialPlaybackService extends Service {
             if (preloadAvailable != null) reply.putBoolean("preloadAvailable", preloadAvailable);
             if (retention != null) reply.putBundle("retention", retention);
             if (position != null) reply.putLong("position", position);
-            if (preloadState != null)
-                reply.putString("preloadState", preloadState);
+            if (preloadResult != null) reply.putAll(preloadResult);
             if (op.equals("warmUp"))
                 reply.putStringArrayList("videoCodecs", runtime.preferredVideoCodecs());
             send(REPLY, message.arg1, reply);

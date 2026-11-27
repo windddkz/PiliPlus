@@ -144,8 +144,14 @@ public final class OfficialPreloadQueueCheck {
             request.putBundle(kind.equals("audio") ? "audioTrack" : "sourceTrack", stream);
         }
         Map<?, ?> pending = (Map<?, ?>) field("pendingPreloads").get(runtime);
-        check("queued".equals(runtime.preload(request)));
-        check("queued".equals(runtime.preload(request)));
+        Bundle initial = runtime.preload(request);
+        check("queued".equals(initial.getString("preloadState")));
+        String key = initial.getString("preloadKey");
+        check(key != null && key.equals(runtime.preload(request).getString("preloadKey")));
+        request.putLong("position", 6000);
+        Bundle resumed = runtime.preload(request);
+        check("queued".equals(resumed.getString("preloadState")));
+        check(!key.equals(resumed.getString("preloadKey")) && pending.containsKey(resumed.getString("preloadKey")));
         check(pending.size() == 1 && field("preloader").get(runtime) == null);
         check(field("warmRenderer").get(runtime) == null);
         try {

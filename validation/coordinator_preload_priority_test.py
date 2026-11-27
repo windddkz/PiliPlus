@@ -9,7 +9,7 @@ def method(signature):
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
 methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot()', '    private CompletableFuture<Slot> freeSlot(Slot reuseIfEvicted,', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
-methods+='\n'+'\n'.join(method(sig) for sig in ['    private String nextVisibleToken(', '    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
+methods+='\n'+'\n'.join(method(sig) for sig in ['    private String nextVisibleCandidate(', '    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
 fixture=r'''
 import java.util.*;
 import java.util.concurrent.*;
@@ -17,7 +17,7 @@ public class Check {
  static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}int getInt(String k){return (int)getOrDefault(k,0);}void putLong(String k,long v){put(k,v);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
  Slot reused;
  class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate,availability;int index;long epoch,exitPosition,touched;CompletableFuture<Void> gone=new CompletableFuture<>();boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}availability=data;probes++;return probe;}}
- Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope,nextListToken;int visibleCount;Bundle preloadControl;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();long nextPreloadTurn;int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
+ Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope,nextListCandidate;int visibleCount;Bundle preloadControl;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();long nextPreloadTurn;int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
  void trace(String s){}
  Slot slot(int index){allocations++;Slot fresh=new Slot();fresh.index=index;fresh.source=null;slots[index]=fresh;return fresh;}static <T> CompletableFuture<T> failed(String reason){return CompletableFuture.failedFuture(new IllegalStateException(reason));}
  CompletableFuture<Void> retire(Slot s){s.retired=true;return CompletableFuture.completedFuture(null);}
@@ -115,12 +115,13 @@ public class Check {
   Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;
   Bundle root=request();root.put("position",0L);root.putBoolean("preferPreloadOwner",true);
   flow.preloadCandidates.put("prepared",A);
-  Bundle adjacent=request();adjacent.put("preloadToken","next");adjacent.put("preloadScope","account");flow.listPreloads.put(B,adjacent);
-  check("next".equals(flow.nextVisibleToken(root)),"Visible neighbor was not identified");
-  root.put("position",5000L);check(flow.nextVisibleToken(root)==null,"Resume reserved a sibling");root.put("position",0L);
-  root.putBoolean("preferPreloadOwner",false);check(flow.nextVisibleToken(root)==null,"Nested page reserved a sibling");root.putBoolean("preferPreloadOwner",true);
-  flow.visibleCount=1;check(flow.nextVisibleToken(root)==null,"Offscreen neighbor reserved");flow.visibleCount=2;
-  flow.scope="other";check(flow.nextVisibleToken(root)==null,"Different account reserved a sibling");
+  Bundle adjacent=request();adjacent.put("position",6000L);adjacent.putString("preloadKey","media-at-6000");adjacent.put("preloadToken","next");adjacent.put("preloadScope","account");flow.listPreloads.put(B,adjacent);
+  check(B.equals(flow.nextVisibleCandidate(root)),"Visible neighbor was not identified");
+  root.put("position",5000L);check(flow.nextVisibleCandidate(root)==null,"Resume reserved a sibling");root.put("position",0L);
+  root.putBoolean("preferPreloadOwner",false);check(flow.nextVisibleCandidate(root)==null,"Nested page reserved a sibling");root.putBoolean("preferPreloadOwner",true);
+  flow.visibleCount=1;check(flow.nextVisibleCandidate(root)==null,"Offscreen neighbor reserved");flow.visibleCount=2;
+  flow.scope="other";flow.nextListCandidate=B;flow.preloadOwners.put("next",0);
+  flow.preloadGate(flow.slots[0]).join();check(!flow.slots[0].gate.containsKey("nextListKey"),"Different account reserved a sibling");
 
   Check visible=new Check().full();Slot outside=visible.slots[3],wanted=visible.slots[1];check(visible.freeSlot().join()==outside && wanted.retained,"Visible B was evicted instead of off-page E");
 
@@ -167,7 +168,7 @@ public class Check {
   Check early=new Check().full();
   early.scope="scope";
   Bundle hint=new Bundle();hint.putString("candidate",D);hint.putString("preloadScope","scope");
-  Bundle source=request();source.putString("preloadCandidate",D);source.putString("preloadScope","scope");
+  Bundle source=request();source.put("position",0L);source.putString("preloadCandidate",D);source.putString("preloadScope","scope");
   early.listPreloads.put(D,source);early.preloadOwners.put("prepared",0);
   Slot busy=early.slots[0];busy.source.putString("preloadCandidate",A);
   early.slots[1].source.putString("preloadCandidate",D);
@@ -178,6 +179,9 @@ public class Check {
   early.prepareListEntry(hint).join();
   check(early.probes==0,"A free worker existed");
   early.slots[3]=early.new Slot();
+  source.put("position",6000L);
+  check(early.prepareListEntry(hint).isDone() && early.probes==0,"A checkpoint preload triggered a fresh list entry reset");
+  source.put("position",0L);
   CompletableFuture<Void> preparing=early.prepareListEntry(hint);
   check(early.probes==1 && busy.availability.getBoolean("requireAccepted") && early.releases==0,
         "List entry must verify native acceptance before resetting a parked player");
@@ -248,10 +252,13 @@ public class Check {
   }
   Slot reserved=routes.new Slot();reserved.index=1;
   Slot unrelated=routes.new Slot();unrelated.index=0;
-  routes.nextListToken="neighbor";routes.preloadOwners.put("neighbor",1);
+  routes.scope="account";routes.nextListCandidate=B;routes.listPreloads.put(B,adjacent);routes.preloadOwners.put("next",1);
   routes.preloadTurn=1;routes.nextPreloadTurn=8100;routes.gateParallelism=1;
   routes.preloadGate(reserved).join();routes.preloadGate(unrelated).join();
   check(reserved.gate.getBoolean("allowed")&&reserved.gate.getLong("preloadTurnEnd")==8100,"Reserved worker missed its turn deadline");
+  check("media-at-6000".equals(reserved.gate.getString("nextListKey")) && !unrelated.gate.containsKey("nextListKey"),"The protected worker did not receive the exact prepared checkpoint");
+  Bundle advanced=new Bundle(adjacent);advanced.putString("preloadKey","media-at-12000");routes.listPreloads.put(B,advanced);
+  routes.preloadGate(reserved).join();check("media-at-12000".equals(reserved.gate.getString("nextListKey")),"Updated checkpoint kept the stale reservation");
   check(!unrelated.gate.containsKey("preloadTurnEnd"),"Unrelated worker inherited the reservation deadline");
   routes.gateParallelism=4;routes.preloadGate(reserved).join();
   check(!reserved.gate.containsKey("preloadTurnEnd"),"Unrestricted IO inherited an expired read turn");
