@@ -58,6 +58,18 @@ public class Check {
  public static void main(String[] args){
   checkRelatedOwner(7000,true,B,3);checkRelatedOwner(0,true,B,3);
   checkRelatedOwner(370000,false,B,0);checkRelatedOwner(7000,true,C,0);
+  Check waiting=new Check();waiting.slotCount=4;
+  waiting.active=waiting.slot(0);waiting.active.source=request();waiting.active.source.putString("preloadToken","playing");waiting.active.source.putString("preloadCandidate",A);
+  waiting.slot(1).source=request();waiting.slot(2).retired=true;waiting.slot(3);
+  waiting.preloadControl=window(true,A,B,C,E,"BV0000000001:1","BV0000000002:2",D);
+  waiting.preloadControl.putInt("priorityCount",6);waiting.rememberPlaybackWindow(waiting.preloadControl);
+  Bundle neighbor=request();neighbor.putString("preloadCandidate",D);neighbor.put("position",0L);
+  check(waiting.preloadOwnerIndex(neighbor,true)==3,"Late seventh candidate queued on active parent despite an idle worker");
+  waiting.slots[3].source=request();waiting.nextPreloadOwner=0;
+  check(waiting.preloadOwnerIndex(neighbor,true)==3,"Previously assigned media changed owner");
+  neighbor.putString("preloadToken","no-idle");
+  check(waiting.preloadOwnerIndex(neighbor,true)==0,"All workers busy must preserve existing round robin");
+  check(waiting.releases==0,"Preload assignment evicted a retained player");
   checkRankedAssignments();
   Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;
   Bundle root=request();root.put("position",0L);root.putBoolean("preferPreloadOwner",true);

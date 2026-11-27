@@ -389,8 +389,9 @@ public final class OfficialPlaybackCoordinator extends Service {
                 if (preferred == null || (!preferred.retired && preferred != active && preferred.source == null))
                     index = rank;
             }
-            // A nested video cannot take over the process that must preserve its parent.
-            if (rank == 0 && visibleCount > 0 && active != null && slots[index] == active
+            // A different video cannot take over a worker that still owns the playing video's checkpoint.
+            boolean preferIdle = rank == 0 || (rank > 0 && request.getLong("position", -1) == 0);
+            if (preferIdle && visibleCount > 0 && active != null && slots[index] == active
                     && active.source != null && !candidate.equals(active.source.getString("preloadCandidate"))) {
                 for (int offset = 1; offset < slotCount; offset++) {
                     int other = (index + offset) % slotCount;
