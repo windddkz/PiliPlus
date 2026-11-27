@@ -1617,7 +1617,6 @@ final class OfficialRuntime {
             android.util.Log.d("PiliPreload", message);
     }
     String preload(Bundle data) throws Exception {
-        warmUp();
         syncPreloadScope(data);
         String key = preloadKey(data);
         if (key == null || data.getLong("position", 0) < 0)
@@ -1640,7 +1639,7 @@ final class OfficialRuntime {
         mediaCandidates.put(mediaKey, candidate);
         while (mediaCandidates.size() > 256)
             mediaCandidates.remove(mediaCandidates.keySet().iterator().next());
-        ensurePreloader();
+        if (preloads != null) warmUp();
         preloadsEnabled = true;
         preloadPermitUntil = SystemClock.elapsedRealtime() + 15000;
         preloadTrace("SUBMIT key=" + key + " token=" + data.getString("preloadToken")
@@ -1650,7 +1649,7 @@ final class OfficialRuntime {
             if (mediaKey.equals(preloadKey(entries.next().getValue(), false)))
                 entries.remove();
         }
-        if (preloads.retain(key)) {
+        if (preloads != null && preloads.retain(key)) {
             preloadTrace("RETAIN key=" + key + " ready=" + preloads.ready(key));
             return preloads.ready(key) ? "ready" : "queued";
         }
@@ -1660,7 +1659,7 @@ final class OfficialRuntime {
             return "stored";
         }
         storedPreloads.remove(key);
-        if (preloads.isBroken())
+        if (preloads != null && preloads.isBroken())
             return "unavailable";
         if (preloadProbes.containsKey(key))
             return "queued";
@@ -1751,7 +1750,15 @@ final class OfficialRuntime {
                         : player == null || (prepared && !playbackBuffering && playbackBuffered >= 5000));
     }
     private void drainPreloads() throws Exception {
-        if (preloads == null || preloads.isBroken())
+        if (preloads == null) {
+            // A cold worker may accept a queued request while foreground playback owns the budget.
+            if (pendingPreloads.isEmpty() || (coordinatedPreloads && !foregroundAllowsPreloads)
+                    || !preloadsEnabled || SystemClock.elapsedRealtime() >= preloadPermitUntil)
+                return;
+            warmUp();
+            ensurePreloader();
+        }
+        if (preloads.isBroken())
             return;
         boolean allowed = mayPreload();
         if (preloadsPaused == allowed) {

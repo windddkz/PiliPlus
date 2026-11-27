@@ -127,7 +127,39 @@ public final class OfficialPreloadQueueCheck {
         System.out.println(
                 "Actual cached preparation: other candidates retained, ACK ownership and late cancellation passed");
     }
+    private static void coldWorkerWaitsForBudget() throws Exception {
+        AssertionError initializing = new AssertionError("Cold preload started runtime initialization");
+        OfficialRuntime runtime = new OfficialRuntime(context(), null, event -> { throw initializing; });
+        runtime.preloadPlayback(false, 1, null);
+        Bundle request = new Bundle();
+        request.putString("preloadToken", "cold-worker");
+        for (String kind : List.of("source", "audio")) {
+            String url = "https://example.invalid/" + kind;
+            request.putString(kind, url);
+            Bundle stream = new Bundle();
+            stream.putString("source", url);
+            stream.putInt("id", kind.equals("audio") ? 30280 : 80);
+            stream.putInt("bandwidth", 10000);
+            stream.putStringArrayList("backups", new ArrayList<>());
+            request.putBundle(kind.equals("audio") ? "audioTrack" : "sourceTrack", stream);
+        }
+        Map<?, ?> pending = (Map<?, ?>) field("pendingPreloads").get(runtime);
+        check("queued".equals(runtime.preload(request)));
+        check("queued".equals(runtime.preload(request)));
+        check(pending.size() == 1 && field("preloader").get(runtime) == null);
+        check(field("warmRenderer").get(runtime) == null);
+        try {
+            runtime.preloadPlayback(true, 1, null);
+            throw new AssertionError("Budget grant did not start pending work");
+        } catch (AssertionError observed) {
+            if (observed != initializing) throw observed;
+        }
+        runtime.trimPreloads();
+        runtime.preloadPlayback(true, 1, null);
+        check(pending.isEmpty() && field("preloader").get(runtime) == null);
+    }
     public static void main(String[] args) throws Exception {
+        coldWorkerWaitsForBudget();
         checkQueue(30);
         checkQueue(10);
         checkQueue(8);
