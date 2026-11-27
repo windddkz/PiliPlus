@@ -160,6 +160,12 @@ class _VideoPreloadScopeState extends State<VideoPreloadScope>
       );
       final visibleCount = {for (final index in visible) ?candidates[index]}
           .length;
+      if (widget.primeFreshGrid &&
+          candidates.firstOrNull != null &&
+          candidates.first != _lastGridHead &&
+          render.constraints.scrollOffset == 0) {
+        VideoHttp.primeHomeAddresses([for (final i in visible) ?candidates[i]]);
+      }
       final near = visibleFeedIndices(
         layout,
         render.constraints.scrollOffset,

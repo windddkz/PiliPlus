@@ -136,14 +136,7 @@ abstract final class VideoHttp {
         initialPosition = played.position;
       }
     }
-    final key = (
-      bvid: bvid,
-      cid: cid,
-      tryLook: !account.isLogin && Pref.p1080,
-      voiceBalance:
-          Pref.audioNormalization != '0' ||
-          const {'normal', 'high_dynamic'}.contains(Pref.officialLoudnessMode),
-    );
+    final key = _preloadKey(account, bvid, cid);
     final retained = await _prefetch.retain(
       account,
       key,
@@ -158,31 +151,8 @@ abstract final class VideoHttp {
       }
       return _preloadMedia(retained, account, '$bvid:$cid');
     }
-    await _prefetch.preload(account, key, () async {
-      final cancel = CancelToken();
-      try {
-        final result =
-            await videoUrl(
-              bvid: bvid,
-              cid: cid,
-              qn: VideoQuality.hdrVivid.code,
-              tryLook: key.tryLook,
-              voiceBalance: key.voiceBalance,
-              videoType: .ugc,
-              prefetchAccount: account,
-              cancelToken: cancel,
-            ).timeout(
-              const Duration(seconds: 2),
-              onTimeout: () {
-                cancel.cancel('prefetch expired');
-                return const Error('prefetch expired');
-              },
-            );
-        return result;
-      } finally {
-        cancel.cancel('prefetch finished');
-      }
-    });
+    await _fetchPlayUrl(account, key);
+    if (!identical(account, Accounts.video)) return 'retry';
     final cached = await _prefetch.retain(
       account,
       key,
@@ -197,6 +167,52 @@ abstract final class VideoHttp {
         ? 'retry'
         : _preloadMedia(cached, account, '$bvid:$cid');
   }
+
+  // The caller has just checked Wi-Fi and the fresh stationary home viewport.
+  static void primeHomeAddresses(Iterable<PreloadCandidate> visible) {
+    if (!prefetchEnabled) return;
+    final account = Accounts.video;
+    for (final item in visible.take(2)) {
+      final cid = recentVideoPlayback(item.bvid)?.cid ?? item.cid;
+      _fetchPlayUrl(account, _preloadKey(account, item.bvid, cid)).ignore();
+    }
+  }
+
+  static PlayUrlKey _preloadKey(Account account, String bvid, int cid) => (
+    bvid: bvid,
+    cid: cid,
+    tryLook: !account.isLogin && Pref.p1080,
+    voiceBalance:
+        Pref.audioNormalization != '0' ||
+        const {'normal', 'high_dynamic'}.contains(Pref.officialLoudnessMode),
+  );
+
+  static Future<void> _fetchPlayUrl(Account account, PlayUrlKey key) =>
+      _prefetch.preload(account, key, () async {
+        final cancel = CancelToken();
+        try {
+          final result =
+              await videoUrl(
+                bvid: key.bvid,
+                cid: key.cid,
+                qn: VideoQuality.hdrVivid.code,
+                tryLook: key.tryLook,
+                voiceBalance: key.voiceBalance,
+                videoType: .ugc,
+                prefetchAccount: account,
+                cancelToken: cancel,
+              ).timeout(
+                const Duration(seconds: 2),
+                onTimeout: () {
+                  cancel.cancel('prefetch expired');
+                  return const Error('prefetch expired');
+                },
+              );
+          return result;
+        } finally {
+          cancel.cancel('prefetch finished');
+        }
+      });
 
   static Future<String> _preloadMedia(
     PlayUrlModel response,
