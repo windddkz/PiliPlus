@@ -63,18 +63,20 @@ abstract final class VideoUtils {
           if (defaultCDNService == CDNService.backupUrl) {
             if (uri.host == 'upos-sz-estgoss.bilivideo.com' &&
                 uri.path.endsWith('.m4s')) {
+              String? aliBackup;
               for (final backup in urls.skip(1)) {
                 final other = Uri.tryParse(backup);
                 if (other != null &&
                     other.scheme == 'https' &&
                     other.userInfo.isEmpty &&
                     other.port == 443 &&
-                    _regionalVodHost.hasMatch(other.host) &&
                     other.path == uri.path &&
                     other.queryParameters['os'] != 'mcdn') {
-                  return backup;
+                  if (_regionalVodHost.hasMatch(other.host)) return backup;
+                  if (other.host == CDNService.alib.host) aliBackup ??= backup;
                 }
               }
+              return aliBackup ?? url;
             }
             return url;
           }
@@ -216,7 +218,9 @@ abstract final class VideoUtils {
   ) {
     assert(audioList.isNotEmpty);
 
-    final exact = audioList.where((audio) => audio.id == preferQuality).firstOrNull;
+    final exact = audioList
+        .where((audio) => audio.id == preferQuality)
+        .firstOrNull;
     if (exact != null) return exact;
     final preferredRank = AudioQuality.fromCode(preferQuality).rank;
     return audioList.findTargetMedia(

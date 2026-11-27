@@ -87,6 +87,33 @@ void main() {
       }
     });
 
+    test('uses the signed Ali backup only when no same-track regional backup exists', () {
+      final ali = regional.replaceFirst(
+        'cn-jxjj-ct-01-03',
+        'upos-sz-mirroralib',
+      );
+      expect(VideoUtils.getCdnUrl([mcdn, original, ali]), ali);
+      expect(VideoUtils.getCdnUrl([mcdn, original, ali, regional]), regional);
+      expect(VideoUtils.getCdnUrl([mcdn, original, regional, ali]), regional);
+      expect(VideoUtils.getCdnUrl([mcdn, original, '$ali&os=mcdn']), original);
+      expect(
+        VideoUtils.getCdnUrl([
+          mcdn,
+          original,
+          ali.replaceFirst('video.m4s', 'other.m4s'),
+        ]),
+        original,
+      );
+      expect(
+        VideoUtils.getCdnUrl([
+          mcdn,
+          original,
+          ali.replaceFirst('mirroralib', 'mirrorali'),
+        ]),
+        original,
+      );
+    });
+
     test('keeps the original if the alternative is outside the policy', () {
       for (final other in [
         regional.replaceFirst('video.m4s', 'audio.m4s'),
