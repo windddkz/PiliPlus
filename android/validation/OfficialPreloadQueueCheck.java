@@ -130,7 +130,7 @@ public final class OfficialPreloadQueueCheck {
     private static void coldWorkerWaitsForBudget() throws Exception {
         AssertionError initializing = new AssertionError("Cold preload started runtime initialization");
         OfficialRuntime runtime = new OfficialRuntime(context(), null, event -> { throw initializing; });
-        runtime.preloadPlayback(false, 1, null);
+        runtime.preloadPlayback(false, 1, null, 0);
         Bundle request = new Bundle();
         request.putString("preloadToken", "cold-worker");
         for (String kind : List.of("source", "audio")) {
@@ -149,13 +149,13 @@ public final class OfficialPreloadQueueCheck {
         check(pending.size() == 1 && field("preloader").get(runtime) == null);
         check(field("warmRenderer").get(runtime) == null);
         try {
-            runtime.preloadPlayback(true, 1, null);
+            runtime.preloadPlayback(true, 1, null, 0);
             throw new AssertionError("Budget grant did not start pending work");
         } catch (AssertionError observed) {
             if (observed != initializing) throw observed;
         }
         runtime.trimPreloads();
-        runtime.preloadPlayback(true, 1, null);
+        runtime.preloadPlayback(true, 1, null, 0);
         check(pending.isEmpty() && field("preloader").get(runtime) == null);
     }
     public static void main(String[] args) throws Exception {

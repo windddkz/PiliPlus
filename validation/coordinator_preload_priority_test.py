@@ -14,10 +14,10 @@ fixture=r'''
 import java.util.*;
 import java.util.concurrent.*;
 public class Check {
- static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}int getInt(String k){return (int)getOrDefault(k,0);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
+ static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}int getInt(String k){return (int)getOrDefault(k,0);}void putLong(String k,long v){put(k,v);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
  Slot reused;
  class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate,availability;int index;long epoch,exitPosition,touched;CompletableFuture<Void> gone=new CompletableFuture<>();boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}availability=data;probes++;return probe;}}
- Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope,nextListToken;int visibleCount;Bundle preloadControl;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
+ Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope,nextListToken;int visibleCount;Bundle preloadControl;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();long nextPreloadTurn;int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
  void trace(String s){}
  Slot slot(int index){allocations++;Slot fresh=new Slot();fresh.index=index;fresh.source=null;slots[index]=fresh;return fresh;}static <T> CompletableFuture<T> failed(String reason){return CompletableFuture.failedFuture(new IllegalStateException(reason));}
  CompletableFuture<Void> retire(Slot s){s.retired=true;return CompletableFuture.completedFuture(null);}
@@ -182,6 +182,15 @@ public class Check {
    for(int i=0;i<count;i++){Slot v=routes.new Slot();v.index=i;routes.preloadGate(v).join();if(v.gate.getBoolean("allowed"))sum+=(Integer)v.gate.get("parallelism");}
    check(sum==budget,"Per-worker concurrency multiplied the global budget");
   }
+  Slot reserved=routes.new Slot();reserved.index=1;
+  Slot unrelated=routes.new Slot();unrelated.index=0;
+  routes.nextListToken="neighbor";routes.preloadOwners.put("neighbor",1);
+  routes.preloadTurn=1;routes.nextPreloadTurn=8100;routes.gateParallelism=1;
+  routes.preloadGate(reserved).join();routes.preloadGate(unrelated).join();
+  check(reserved.gate.getBoolean("allowed")&&reserved.gate.getLong("preloadTurnEnd")==8100,"Reserved worker missed its turn deadline");
+  check(!unrelated.gate.containsKey("preloadTurnEnd"),"Unrelated worker inherited the reservation deadline");
+  routes.gateParallelism=4;routes.preloadGate(reserved).join();
+  check(!reserved.gate.containsKey("preloadTurnEnd"),"Unrestricted IO inherited an expired read turn");
   routes.opening=true;Slot blocked=routes.new Slot();routes.preloadGate(blocked).join();check(!blocked.gate.getBoolean("allowed"),"Opening did not suspend preload IO");
   }
   Check distributed=new Check();Slot a=distributed.old();Slot b=distributed.new Slot();b.index=1;b.source=null;distributed.slots[1]=b;distributed.preloadOwners.put("next",1);Bundle next=request();next.put("preloadToken","next");check(distributed.select(next).join()==b&&distributed.releases==0&&a.retained,"New preload destroyed another worker's checkpoint");

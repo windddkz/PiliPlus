@@ -102,7 +102,7 @@ final class OfficialPreloadCache<T> {
         }
     }
 
-    boolean preemptPreparation(int incomingPriority) {
+    boolean preemptPreparation(int incomingPriority, long turnEnd) {
         if (broken)
             return false;
         Entry victim = null;
@@ -117,6 +117,8 @@ final class OfficialPreloadCache<T> {
         if (victim == null) return false;
         if (victim.task == reservedTask && victim.acknowledged && incomingPriority > 0) {
             long timestamp = now.getAsLong();
+            // Removing the neighbor needs an ACK. A worker whose read turn has ended cannot start its replacement.
+            if (turnEnd != 0 && timestamp >= turnEnd) return false;
             if (reservationExpires == 0) {
                 reservationExpires = timestamp + RETURN_GRACE_MS;
                 return true;

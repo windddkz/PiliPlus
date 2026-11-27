@@ -442,8 +442,11 @@ public final class OfficialPlaybackCoordinator extends Service {
         Bundle gate = new Bundle();
         gate.putBoolean("allowed", gateAllowed && !opening && budget > 0);
         gate.putInt("parallelism", Math.max(1, budget));
-        if (nextListToken != null && Objects.equals(preloadOwners.get(nextListToken), target.index))
+        if (nextListToken != null && Objects.equals(preloadOwners.get(nextListToken), target.index)) {
             gate.putString("nextListToken", nextListToken);
+            if (gateAllowed && gateParallelism < slotCount)
+                gate.putLong("preloadTurnEnd", nextPreloadTurn);
+        }
         return target.call("preloadPlayback", gate);
     }
     private CompletableFuture<Bundle> configurePreloads(Slot target) {

@@ -53,6 +53,7 @@ final class OfficialRuntime {
     private long playbackBuffered;
     private boolean coordinatedPreloads, foregroundAllowsPreloads;
     private int coordinatedParallelism = 1;
+    private long preloadTurnEnd;
     private int preloadPriorityCount = 6;
     private long preloadPermitUntil;
     private String preloadScope, nextListToken;
@@ -1741,7 +1742,7 @@ final class OfficialRuntime {
         }
         preloadScope = scope;
     }
-    void preloadPlayback(boolean allowed, int parallelism, String nextToken) throws Exception {
+    void preloadPlayback(boolean allowed, int parallelism, String nextToken, long turnEnd) throws Exception {
         if (parallelism < 1 || parallelism > PRELOAD_PARALLELISM)
             throw new IllegalArgumentException("Invalid shared preload concurrency");
         if (!java.util.Objects.equals(nextToken, nextListToken)) {
@@ -1752,6 +1753,7 @@ final class OfficialRuntime {
         coordinatedPreloads = true;
         foregroundAllowsPreloads = allowed;
         coordinatedParallelism = parallelism;
+        preloadTurnEnd = turnEnd;
         drainPreloads();
     }
     private boolean mayPreload() {
@@ -1809,7 +1811,7 @@ final class OfficialRuntime {
             if (preloads.preparing() + preloadProbes.size()
                     >= (coordinatedPreloads ? coordinatedParallelism
                             : player == null ? PRELOAD_PARALLELISM : 1)) {
-                if (preloads.preemptPreparation(preloadPriority(request.getString("preloadCandidate")))) {
+                if (preloads.preemptPreparation(preloadPriority(request.getString("preloadCandidate")), preloadTurnEnd)) {
                     preloadTrace("RESERVE token=" + nextListToken);
                     worker.postDelayed(() -> {
                         try { drainPreloads(); } catch (Exception error) { preloadFailure(error); }
