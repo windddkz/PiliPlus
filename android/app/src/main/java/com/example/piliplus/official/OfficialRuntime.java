@@ -35,6 +35,7 @@ final class OfficialRuntime {
     private Object player, item, externalRenderer, externalOutput;
     private Object idlePlayer;
     private Object warmRenderer;
+    private boolean codecQueryScheduled;
     private CompletableFuture<Void> resettingPlayer;
     private Object preloader, foregroundPreloader, awaitingPreloader;
     private OfficialPreloadCache<NativeMedia> preloads, foregroundPreloads;
@@ -1530,6 +1531,21 @@ final class OfficialRuntime {
                                 + " foreground=" + (owner == foregroundPreloader));
                         preloadResult(owner, add, request, task, media.item, (byte) 50,
                                 media.preloadTarget);
+                        if (owner == preloader && player == null && !codecQueryScheduled) {
+                            codecQueryScheduled = true;
+                            worker.post(() -> {
+                                if (player != null || preloadsPaused || !preloadsEnabled) {
+                                    codecQueryScheduled = false;
+                                    return;
+                                }
+                                try {
+                                    // The official helper remembers the device codec; output routing stays per open.
+                                    supportsHardwareDolby();
+                                } catch (Exception | LinkageError ignored) {
+                                    // Opening a source retries the normal probe and reports its own failure.
+                                }
+                            });
+                        }
                     }
                     public void detach(long request, long task, NativeMedia media)
                             throws Exception {
@@ -2132,6 +2148,10 @@ final class OfficialRuntime {
                     callback((Integer) binding[1], (String) binding[2], token));
     }
 
+    private boolean supportsHardwareDolby() throws Exception {
+        return (Boolean) invoke(cls("tv.danmaku.ijk.media.player.IjkCodecHelper"),
+                "isEac3MediaCodecSupport");
+    }
     void open(Bundle request, Surface surface) throws Exception {
         syncPreloadScope(request);
         stage("validate");
@@ -2205,9 +2225,7 @@ final class OfficialRuntime {
                 graphActive = true;
 
                 stage("dsp_route");
-                boolean hardwareDolby =
-                        (Boolean) invoke(cls("tv.danmaku.ijk.media.player.IjkCodecHelper"),
-                                "isEac3MediaCodecSupport");
+                boolean hardwareDolby = supportsHardwareDolby();
                 bridge("startDspRoute", appliedEndpoint, virtualizer, hardwareDolby);
                 dspActive = true;
                 stage("player_create");
