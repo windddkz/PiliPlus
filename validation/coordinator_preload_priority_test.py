@@ -97,9 +97,23 @@ public class Check {
   Slot preparedOwner=sibling.slots[0], offPage=sibling.slots[3];
   sibling.preloadOwners.put("prepared",0);
   preparedOwner.probe.complete(hit(true));
-  Bundle siblingEntry=request();siblingEntry.putBoolean("preferPreloadOwner",true);
+  Bundle siblingEntry=request();siblingEntry.put("position",0L);siblingEntry.putBoolean("preferPreloadOwner",true);
   check(sibling.select(siblingEntry).join()==preparedOwner && offPage.retained && sibling.releases==1,
           "A root list entry moved prepared media between two occupied workers");
+  for (boolean ranked : new boolean[]{true, false}) {
+   Check resume=new Check().full();
+   if (!ranked) resume.rememberPlaybackWindow(window(true));
+   Slot recent=resume.slots[0], expected=resume.evictionSlot();
+   resume.preloadOwners.put("prepared",0);recent.probe.complete(hit(true));
+   Bundle revisit=request();revisit.putBoolean("preferPreloadOwner",true);
+   check(recent!=expected && resume.select(revisit).join()==expected && recent.retained,
+         "Resuming another list video discarded a higher-ranked or more recently played session");
+  }
+  Check oldOwner=new Check().full();
+  oldOwner.preloadOwners.put("prepared",3);oldOwner.slots[3].probe.complete(hit(true));
+  Bundle resumeOld=request();resumeOld.putBoolean("preferPreloadOwner",true);
+  check(oldOwner.select(resumeOld).join()==oldOwner.slots[3] && oldOwner.reused==oldOwner.slots[3],
+        "Resuming discarded the prepared player even though its worker was the eviction target");
   Check early=new Check().full();
   early.scope="scope";
   Bundle hint=new Bundle();hint.putString("candidate",D);hint.putString("preloadScope","scope");

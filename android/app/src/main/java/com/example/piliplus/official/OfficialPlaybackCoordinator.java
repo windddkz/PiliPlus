@@ -608,9 +608,11 @@ public final class OfficialPlaybackCoordinator extends Service {
                     if (!available || preload.retired || slots[index] != preload || preload.epoch != epoch)
                         return freeSlot();
                     Slot alternative = evictionSlot();
-                    // A list entry can reuse its prepared worker when both choices displace a parked player.
+                    // A fresh list entry favors its prepared worker. A revisit preserves the better parked session.
                     boolean reuseOwner = request.getBoolean("preferPreloadOwner")
                             && alternative != null && alternative.retained;
+                    if (reuseOwner && request.getLong("position", 0) > 0 && alternative != preload)
+                        return freeSlot();
                     if (!reuseOwner && alternative != null && playbackPriority(alternative) > playbackPriority(preload))
                         return freeSlot();
                     return release(preload, true).thenApply(ignored -> {
