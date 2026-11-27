@@ -112,6 +112,26 @@ public class Check {
   check(first==expected,"First detail recommendation displaced the next list checkpoint or a parked player");
   check(c.preloadOwnerIndex(detail,true)==first && c.preloadOwners.get("checkpoint")==2 && c.releases==0,"Existing items must retain their worker");
  }
+ static void checkReorderedNeighbor(boolean spareWorker) {
+  String last="BV1241czkEPs:123";
+  Check c=new Check();c.slotCount=4;
+  c.preloadControl=window(true,last);c.preloadControl.putInt("priorityCount",1);
+  c.rememberPlaybackWindow(c.preloadControl);
+  Bundle sixth=request();sixth.putString("preloadToken","sixth");sixth.putString("preloadCandidate",last);sixth.putLong("position",0);
+  check(c.preloadOwnerIndex(sixth,true)==0,"Previous first card started on the wrong worker");c.listPreloads.put(last,sixth);
+  c.preloadControl=window(true,A,B,C,D,E,last);c.preloadControl.putInt("priorityCount",6);
+  c.rememberPlaybackWindow(c.preloadControl);
+  for(int i=0;i<4;i++)c.slot(i);
+  c.slot(0).source=request();c.slot(2).source=request();
+  if(!spareWorker)c.slot(1).source=request();
+  Bundle fourth=request();fourth.putString("preloadToken","fourth");fourth.putString("preloadCandidate",D);fourth.putLong("position",0);
+  check(c.preloadOwnerIndex(fourth,true)==3,"Fourth card lost its worker");c.listPreloads.put(D,fourth);
+  c.nextPreloadOwner=0;
+  Bundle fifth=request();fifth.putString("preloadToken","fifth");fifth.putString("preloadCandidate",E);fifth.putLong("position",0);
+  int owner=c.preloadOwnerIndex(fifth,true);
+  check(owner==(spareWorker?1:0),"Fifth card collided with the existing sixth card or displaced a parked session");
+  check(c.preloadOwnerIndex(sixth,true)==0 && c.preloadOwnerIndex(fifth,true)==owner && c.releases==0,"Existing ownership changed after reorder");
+ }
  static void checkRelatedOwner(long position, boolean idle, String candidate, int expected) {
   Check c=new Check();c.slotCount=4;
   c.active=c.slot(0);c.active.source=request();c.active.source.putString("preloadCandidate",A);
@@ -144,6 +164,7 @@ public class Check {
   check(waiting.preloadOwnerIndex(neighbor,true)==0,"All workers busy must preserve existing round robin");
   check(waiting.releases==0,"Preload assignment evicted a retained player");
   checkVisibleNeighborAfterFirstFour();
+  checkReorderedNeighbor(true);checkReorderedNeighbor(false);
   checkRankedAssignments();checkCheckpointBesideFreshCard();
   checkFreshFirstCardWithParkedWorkers();
   Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;

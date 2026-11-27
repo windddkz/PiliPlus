@@ -395,7 +395,9 @@ public final class OfficialPlaybackCoordinator extends Service {
                     || (position == 0 && active == null && rank >= slotCount))) {
                 // Taking an item interrupts unfinished preparations on its worker.
                 Bundle previous = listPreloads.get(playbackCandidates.get(rank - 1));
-                if (previous != null && previous.getLong("position") == 0 && index.equals(preloadOwners.get(previous.getString("preloadToken")))) {
+                Integer previousOwner = previous != null && previous.getLong("position") == 0
+                        ? preloadOwners.get(previous.getString("preloadToken")) : null;
+                if (index.equals(previousOwner)) {
                     int alternatives = position > 0 ? slotCount - 1 : 1;
                     for (int offset = 1; offset <= alternatives; offset++) {
                         int next = (index + offset) % slotCount;
@@ -404,6 +406,20 @@ public final class OfficialPlaybackCoordinator extends Service {
                                 && (other == active || other.source != null)))) continue;
                         index = next;
                         break;
+                    }
+                }
+                // After a refresh the following card can already own a worker from the old list.
+                Bundle following = position == 0 && rank + 1 < visibleCount
+                        ? listPreloads.get(playbackCandidates.get(rank + 1)) : null;
+                if (following != null && following.getLong("position", -1) == 0
+                        && index.equals(preloadOwners.get(following.getString("preloadToken")))) {
+                    for (int offset = 1; offset < slotCount; offset++) {
+                        int next = (index + offset) % slotCount;
+                        Slot idle = slots[next];
+                        if (idle != null && !idle.retired && idle.source == null && !Objects.equals(previousOwner, next)) {
+                            index = next;
+                            break;
+                        }
                     }
                 }
             }
