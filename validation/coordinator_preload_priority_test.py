@@ -8,20 +8,21 @@ def method(signature):
     while depth:
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
-methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot(', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
+methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot()', '    private CompletableFuture<Slot> freeSlot(Slot reuseIfEvicted)', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
 methods+='\n'+'\n'.join(method(sig) for sig in ['    private String nextVisibleToken(', '    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
 fixture=r'''
 import java.util.*;
 import java.util.concurrent.*;
 public class Check {
  static class Bundle extends HashMap<String,Object>{Bundle(){}Bundle(Bundle b){super(b);}String getString(String k){return (String)get(k);}long getLong(String k,long d){return containsKey(k)?(Long)get(k):d;}long getLong(String k){return getLong(k,0);}boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}void putBoolean(String k,boolean v){put(k,v);}int getInt(String k){return (int)getOrDefault(k,0);}void putInt(String k,int v){put(k,v);}void putString(String k,String v){put(k,v);}@SuppressWarnings("unchecked") ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)get(k);}}
+ Slot reused;
  class Slot {CompletableFuture<Void> ready=CompletableFuture.completedFuture(null);Bundle gate,availability;int index;long epoch,exitPosition,touched;CompletableFuture<Void> gone=new CompletableFuture<>();boolean retired,retained=true;Bundle source=new Bundle(),checkpoint=new Bundle();CompletableFuture<Bundle> stable=CompletableFuture.completedFuture(checkpoint),probe=new CompletableFuture<>();CompletableFuture<Bundle> call(String op,Bundle data){if(op.equals("preloadPlayback")){gate=data;return CompletableFuture.completedFuture(data);}availability=data;probes++;return probe;}}
  Map<String,Bundle> listPreloads=new LinkedHashMap<>();String scope,nextListToken;int visibleCount;Bundle preloadControl;int slotCount=3;Slot active;Map<String,String> preloadCandidates=new HashMap<>();List<String> playbackCandidates=Collections.emptyList();Map<String,Integer> preloadOwners=new LinkedHashMap<>();int nextPreloadOwner,preloadTurn,gateParallelism=4;boolean gateAllowed=true,opening;Slot[] slots=new Slot[4];int releases,allocations,probes;boolean releaseFails;
  void trace(String s){}
  Slot slot(int index){allocations++;Slot fresh=new Slot();fresh.index=index;fresh.source=null;slots[index]=fresh;return fresh;}static <T> CompletableFuture<T> failed(String reason){return CompletableFuture.failedFuture(new IllegalStateException(reason));}
  CompletableFuture<Void> retire(Slot s){s.retired=true;return CompletableFuture.completedFuture(null);}
  CompletableFuture<Void> release(Slot s){releases++;if(releaseFails)return CompletableFuture.failedFuture(new IllegalStateException("release"));s.retained=false;s.source=null;s.epoch++;return CompletableFuture.completedFuture(null);}
- CompletableFuture<Void> release(Slot s,boolean reuse){return release(s);}
+ CompletableFuture<Void> release(Slot s,boolean reuse){if(reuse)reused=s;return release(s);}
  METHODS
  static void check(boolean v,String why){if(!v)throw new AssertionError(why);}
  static Bundle request(){Bundle b=new Bundle();for(String k:new String[]{"cacheScope","preloadScope","source","audio"})b.put(k,k);b.put("preloadToken","prepared");b.put("position",50L);return b;}
@@ -130,6 +131,13 @@ public class Check {
   Check account=new Check().full();account.scope="old";account.preloadOwners.put("prepared",0);account.syncScope(request()).join();check(account.playbackCandidates.isEmpty()&&account.preloadCandidates.isEmpty()&&account.preloadOwners.isEmpty(),"Account change retained old identities or ranking");
   Check c=new Check();Slot owner=c.old();owner.probe.complete(hit(true));check(c.select(request()).join()==owner,"Prepared media was routed away from its owning process");check(c.releases==1&&c.allocations==0,"Direct handoff must release only the old player");
   Check miss=new Check();Slot m=miss.old();m.probe.complete(hit(false));check(miss.select(request()).join()!=m&&miss.releases==0,"Cache miss evicted retained playback");
+  for (int ownerIndex : new int[]{3, 1}) for (boolean fromList : new boolean[]{true, false}) for (long position : new long[]{0, 50}) {
+   Check rapid=new Check().full(); Slot pendingOwner=rapid.slots[ownerIndex];
+   rapid.preloadOwners.put("prepared",ownerIndex);pendingOwner.stable=new CompletableFuture<>();pendingOwner.checkpoint=null;
+   Bundle click=request();click.putBoolean("preferPreloadOwner",fromList);click.put("position",position);
+   check(rapid.select(click).join()==rapid.slots[3] && rapid.releases==1,"Rapid entry changed the eviction order");
+   check((rapid.reused!=null)==(fromList && position==0 && ownerIndex==3),"Committed fresh entry rebuilt the evicted preload owner's player or reused the wrong player");
+  }
   Check pending=new Check();Slot p=pending.old();p.stable=new CompletableFuture<>();p.probe.complete(hit(true));check(pending.select(request()).join()!=p&&pending.releases==0&&pending.probes==0,"Unsettled checkpoint discarded or waited on");
   Check failed=new Check();Slot f=failed.old();f.probe.completeExceptionally(new IllegalStateException("probe"));check(failed.select(request()).join()!=f&&failed.releases==0,"Probe failure evicted retained playback");
   Check late=new Check();Slot l=late.old();CompletableFuture<Slot> result=late.select(request());l.retired=true;l.probe.complete(hit(true));check(result.join()!=l&&late.releases==0,"Late probe reused retired worker");

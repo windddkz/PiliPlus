@@ -592,6 +592,9 @@ public final class OfficialPlaybackCoordinator extends Service {
         Slot preload = index < 0 ? null : slots[index];
         if (preload == null || preload.retired) return freeSlot();
         if (preload.source == null) return preload.ready.thenApply(ignored -> preload);
+        if (preload.retained && preload.checkpoint == null && preload.stable != null
+                && !preload.stable.isDone() && request.getBoolean("preferPreloadOwner")
+                && request.getLong("position", -1) == 0) return freeSlot(preload);
         if (!preload.retained || preload.checkpoint == null || preload.stable == null
                 || !preload.stable.isDone() || preload.stable.isCompletedExceptionally()) return freeSlot();
         long epoch = preload.epoch;
@@ -613,13 +616,17 @@ public final class OfficialPlaybackCoordinator extends Service {
                 });
     }
     private CompletableFuture<Slot> freeSlot() {
+        return freeSlot(null);
+    }
+    private CompletableFuture<Slot> freeSlot(Slot reuseIfEvicted) {
         for (int i = 0; i < slotCount; i++) {
             Slot slot = slots[i];
             if (slot == null) { Slot created = slot(i); return created.ready.thenApply(ignored -> created); }
             if (!slot.retired && slot.source == null) return slot.ready.thenApply(ignored -> slot);
         }
         Slot oldest = evictionSlot();
-        if (oldest != null) return release(oldest).thenApply(ignored -> oldest);
+        // On a rapid list entry the preload owner may still be settling its previous pause.
+        if (oldest != null) return release(oldest, oldest == reuseIfEvicted).thenApply(ignored -> oldest);
         for (Slot slot : slots) if (slot != null && slot.retired)
             return slot.gone.thenCompose(ignored -> freeSlot());
         return failed("no_playback_slot");
