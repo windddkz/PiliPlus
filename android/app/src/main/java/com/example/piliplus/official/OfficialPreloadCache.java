@@ -89,11 +89,12 @@ final class OfficialPreloadCache<T> {
         return count;
     }
     static final int RETURN_GRACE_MS = 1000;
-    private long reservedTask, reservationExpires;
+    private long reservedTask, reservationExpires, firstTurnEnd, lastTurnEnd;
 
     void reservePreparation(Predicate<T> matches) {
         reservedTask = 0;
         reservationExpires = 0;
+        firstTurnEnd = lastTurnEnd = 0;
         for (Entry entry : entries.values()) {
             if (entry.state != State.ADDING || entry.consumer != null || !matches.test(entry.item)) continue;
             // Multiple preparations of the same list item have ambiguous track identity.
@@ -121,9 +122,16 @@ final class OfficialPreloadCache<T> {
             if (turnEnd != 0 && timestamp >= turnEnd) return false;
             if (reservationExpires == 0) {
                 reservationExpires = timestamp + RETURN_GRACE_MS;
+                firstTurnEnd = turnEnd;
                 return true;
             }
             if (timestamp < reservationExpires) return false;
+            // The worker could not read while the other workers had their turns.
+            // Yield to either leading recommendation, or after one more actual read turn.
+            if (incomingPriority > 1 && firstTurnEnd != 0 && turnEnd > firstTurnEnd) {
+                if (lastTurnEnd == 0) lastTurnEnd = turnEnd;
+                if (turnEnd == lastTurnEnd) return false;
+            }
         }
         remove(victim);
         return false;

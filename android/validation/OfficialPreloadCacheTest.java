@@ -56,6 +56,29 @@ public final class OfficialPreloadCacheTest {
             c.event(f.request + 1, f.task, "ADDED", 0);
             check(!c.preemptPreparation(1, 0) && f.calls.contains("remove:pending"));
         }
+        // A lower-ranked recommendation arrived after the next card had only one turn to read.
+        for (int contender : List.of(0, 1, 3)) {
+            Fake f = new Fake();
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
+                    2, 30000, item -> 106);
+            c.add("checkpoint", "checkpoint");
+            c.event(f.request, f.task, "ADDED", 0);
+            c.reservePreparation("checkpoint"::equals);
+            long turn = f.now + 1000;
+            check(c.preemptPreparation(3, turn));
+            f.now += 4072;
+            turn = f.now + 1000;
+            check(!c.preemptPreparation(3, turn));
+            check(!f.calls.contains("remove:checkpoint"));
+            f.now += 120;
+            c.preemptPreparation(contender, turn);
+            check(f.calls.contains("remove:checkpoint") == (contender < 2));
+            if (contender == 3) {
+                f.now += 4000;
+                c.preemptPreparation(3, f.now + 1000);
+                check(f.calls.contains("remove:checkpoint"));
+            }
+        }
         for (boolean firstRecommendation : List.of(false, true)) {
             Fake f = new Fake();
             OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
