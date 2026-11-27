@@ -60,23 +60,29 @@ abstract final class VideoUtils {
           mcdnUpgcxcode = url;
         } else {
           if (isAudio && disableAudioCDN) return url;
-          if (defaultCDNService == CDNService.backupUrl) {
+          final automatic = defaultCDNService == CDNService.automatic;
+          if (automatic || defaultCDNService == CDNService.backupUrl) {
             if (uri.host == 'upos-sz-estgoss.bilivideo.com' &&
                 uri.path.endsWith('.m4s')) {
-              String? aliBackup;
-              for (final backup in urls.skip(1)) {
-                final other = Uri.tryParse(backup);
+              String? aliBackup, regionalPrimary;
+              for (final (index, offer) in urls.indexed) {
+                if (index == 0 && !automatic) continue;
+                final other = Uri.tryParse(offer);
                 if (other != null &&
                     other.scheme == 'https' &&
                     other.userInfo.isEmpty &&
                     other.port == 443 &&
                     other.path == uri.path &&
                     other.queryParameters['os'] != 'mcdn') {
-                  if (_regionalVodHost.hasMatch(other.host)) return backup;
-                  if (other.host == CDNService.alib.host) aliBackup ??= backup;
+                  if (_regionalVodHost.hasMatch(other.host)) {
+                    if (index > 0) return offer;
+                    regionalPrimary = offer;
+                  } else if (index > 0 && other.host == CDNService.alib.host) {
+                    aliBackup ??= offer;
+                  }
                 }
               }
-              return aliBackup ?? url;
+              return aliBackup ?? regionalPrimary ?? url;
             }
             return url;
           }

@@ -77,6 +77,80 @@ void main() {
 
     setUp(() => VideoUtils.cdnService = CDNService.backupUrl);
 
+    test(
+      'automatic can use a regional primary when only the slow mirror remains',
+      () {
+        const automatic = CDNService.automatic;
+        final offers = [regional, original];
+        expect(
+          VideoUtils.getCdnUrl(offers, defaultCDNService: automatic),
+          regional,
+        );
+        expect(
+          VideoUtils.getCdnUrl(
+            offers,
+            isAudio: true,
+            defaultCDNService: automatic,
+          ),
+          regional,
+        );
+        expect(
+          VideoUtils.getCdnUrl(offers, defaultCDNService: CDNService.backupUrl),
+          original,
+        );
+        VideoUtils.disableAudioCDN = true;
+        expect(
+          VideoUtils.getCdnUrl(
+            offers,
+            isAudio: true,
+            defaultCDNService: automatic,
+          ),
+          original,
+        );
+      },
+    );
+
+    test(
+      'automatic keeps a usable backup and rejects incompatible primaries',
+      () {
+        const automatic = CDNService.automatic;
+        final ali = regional.replaceFirst(
+          'cn-jxjj-ct-01-03',
+          'upos-sz-mirroralib',
+        );
+        final restored = regional.replaceFirst('ct-01-03', 'ct-01-07');
+        for (final offers in [
+          [regional, original, ali],
+          [regional, original, restored],
+        ]) {
+          expect(
+            VideoUtils.getCdnUrl(offers, defaultCDNService: automatic),
+            offers.last,
+          );
+        }
+        for (final first in [
+          regional.replaceFirst('video.m4s', 'audio.m4s'),
+          regional.replaceFirst('https:', 'http:'),
+          regional.replaceFirst('bilivideo.com', 'bilivideo.com.example.org'),
+          regional.replaceFirst('bilivideo.com', 'bilivideo.com:1443'),
+          regional.replaceFirst('cn-jxjj', 'name@cn-jxjj'),
+          '$regional&os=mcdn',
+        ]) {
+          expect(
+            VideoUtils.getCdnUrl([
+              first,
+              original,
+            ], defaultCDNService: automatic),
+            original,
+          );
+        }
+        expect(
+          VideoUtils.getCdnUrl([regional, cosov], defaultCDNService: automatic),
+          cosov,
+        );
+      },
+    );
+
     test('selects the complete same-track backup in either backup order', () {
       for (final offers in [
         [mcdn, original, regional],

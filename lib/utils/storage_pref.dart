@@ -305,7 +305,7 @@ abstract final class Pref {
     if (_setting.get(SettingBoxKey.CDNService) case final String cdnName) {
       return CDNService.values.byName(cdnName);
     }
-    return CDNService.backupUrl;
+    return CDNService.automatic;
   }
 
   static String get banWordForRecommend =>
