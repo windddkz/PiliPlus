@@ -157,6 +157,7 @@ final class OfficialRuntime {
     private AtomicInteger resourceUpdates = new AtomicInteger();
     private boolean initAttempted, prepared, graphActive, dspActive, awaitingMediaInfo;
     private volatile boolean wantedPlaying;
+    private volatile long firstTextureGeneration = -1;
     private int observedPlayerState = -1;
     private boolean awaitingPlayingState;
     private java.util.function.Consumer<Boolean> capturePauseReply;
@@ -2404,6 +2405,30 @@ final class OfficialRuntime {
         if (!taken)
             throw new IOException("Native metadata handoff unavailable");
     }
+    private boolean rendererPaused(Object renderer, long token, Surface surface, int window) {
+        if (!wantedPlaying) return true;
+        if (firstTextureGeneration == token) {
+            // 9.14 queries pause before discarding a texture whose size has not been published.
+            // The worker owns the input callback, so its next turn sees the published state.
+            worker.post(() -> {
+                if (firstTextureGeneration != token || generation != token || renderer != externalRenderer
+                        || window != outputWindowGeneration || surface != outputSurface
+                        || !surface.isValid() || !wantedPlaying) return;
+                try {
+                    Field ready = renderer.getClass().getDeclaredField("mVideoSizeSyncState");
+                    ready.setAccessible(true);
+                    if (ready.getInt(renderer) != 1) return;
+                    firstTextureGeneration = -1;
+                    invoke(renderer, "refreshWindowNow");
+                    preloadTrace("FIRST_TEXTURE_REDRAW");
+                } catch (Exception unavailable) {
+                    firstTextureGeneration = -1;
+                    preloadTrace("FIRST_TEXTURE_REDRAW_UNAVAILABLE");
+                }
+            });
+        }
+        return false;
+    }
     private void configureOutput(boolean hdr) throws Exception {
         Bundle request = openRequest;
         Surface surface = outputSurface;
@@ -2418,6 +2443,11 @@ final class OfficialRuntime {
                 invoke(externalRenderer, "setRenderCallback", OfficialRenderCallback.wrap(loader, render));
                 // Preserve the source ratio while Flutter is still laying out its new window.
                 invoke(render, "aspectRatio", request.getBoolean("preserveAspect", true) ? 1 : 2);
+                Object renderer = externalRenderer;
+                long token = generation;
+                int window = outputWindowGeneration;
+                firstTextureGeneration = startPosition == 0 && !hdr && !request.getBoolean("preserveOutput")
+                        ? token : -1;
                 Object pauseCallback = Proxy.newProxyInstance(loader,
                         new Class<?>[] {cls(
                                 "tv.danmaku.ijk.media.player.render.IjkExternalRenderThread$GetPlayerPauseStateCallback")},
@@ -2430,7 +2460,7 @@ final class OfficialRuntime {
                                 case "equals":
                                     return proxy == args[0];
                                 case "isPlayerPause":
-                                    return !wantedPlaying;
+                                    return rendererPaused(renderer, token, surface, window);
                                 default:
                                     throw new UnsupportedOperationException(method.getName());
                             }
@@ -2759,6 +2789,7 @@ final class OfficialRuntime {
     }
     void surface(Surface surface) throws Exception {
         cancelInitialOutput();
+        if (surface != outputSurface) firstTextureGeneration = -1;
         if (!firstVideoFrameDelivered) initialOutputReady = false;
         outputSurface = surface;
         if (parked) return;
@@ -2891,6 +2922,7 @@ final class OfficialRuntime {
     }
     void play(boolean value) throws Exception {
         if (parked) throw new IllegalStateException("Restore the parked session before playback");
+        if (!value) firstTextureGeneration = -1;
         if (value) {
             finishCapturePause(false);
             if (!wantedPlaying) awaitingPlayingState = true;
@@ -2972,6 +3004,7 @@ final class OfficialRuntime {
             throw new IllegalStateException("Seek requires prepared player and valid position");
         if (openRequest.getBoolean("isLive", false))
             throw new IllegalStateException("Live playback cannot seek");
+        firstTextureGeneration = -1;
         if (!firstVideoFrameDelivered && waitForInitialOutput()) {
             cancelInitialOutput();
             startPosition = position;
