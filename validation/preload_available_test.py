@@ -17,7 +17,7 @@ fixture = r'''
 package com.example.piliplus.official;
 import java.util.*;
 public final class Check {
- static final class Bundle {String key; boolean requireReady; boolean getBoolean(String ignored){return requireReady;} Bundle(String key){this.key=key;}}
+ static final class Bundle {String key; boolean requireAccepted; boolean getBoolean(String name){return name.equals("requireAccepted") && requireAccepted;} Bundle(String key){this.key=key;}}
  static final class NativeMedia {boolean preloadComplete;}
  OfficialPreloadCache<NativeMedia> preloads;
  String preloadKey(Bundle request){return request.key;}
@@ -40,7 +40,9 @@ public final class Check {
   NativeMedia media=new NativeMedia();runtime.preloads.add(request.key,media);
   long added=backend.request,task=backend.task;
   check(runtime.preloadAvailable(request),"In-progress media rejected despite transferable ownership");
-  request.requireReady=true;check(!runtime.preloadAvailable(request),"List hint accepted an unfinished item");request.requireReady=false;
+  request.requireAccepted=true;
+  runtime.preloads.event(added+1,task,"ADDED",0);
+  check(!runtime.preloadAvailable(request),"List hint admitted an unacknowledged item");
   runtime.preloads.event(added,task,"ADDED",0);
   check(runtime.preloadAvailable(request),"ADDED media forced to await buffer target");
   check(!runtime.preloadAvailable(new Bundle("another-position")),"Wrong position matched");
@@ -54,9 +56,11 @@ public final class Check {
   check(consumed.equals(List.of(media))&&backend.released==0,"Exact same item was not transferred");
   runtime.preloads.add("complete",media);media.preloadComplete=true;
   runtime.preloads.event(0,backend.task,"READY",0);
-  check(runtime.preloadAvailable(new Bundle("complete")),"Completed media rejected");
-  runtime.preloads.discard("complete");
-  check(!runtime.preloadAvailable(new Bundle("complete")),"Removing item admitted");
+  Bundle complete=new Bundle("complete");complete.requireAccepted=true;
+  check(runtime.preloadAvailable(complete),"READY before ADDED should admit the list hint");
+  long completeAdd=backend.request;runtime.preloads.discard("complete");
+  runtime.preloads.event(completeAdd,backend.task,"ADDED",0);
+  check(!runtime.preloadAvailable(complete),"Removing item admitted");
   NativeMedia expired=new NativeMedia();runtime.preloads.add("expired",expired);now[0]=30000;
   check(!runtime.preloadAvailable(new Bundle("expired")),"Expired item admitted");
   System.out.println("Pending/completed admission, exact detach, removal and expiry passed");

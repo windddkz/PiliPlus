@@ -11,6 +11,7 @@ import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/http/video.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart' as video;
 import 'package:PiliPlus/models/common/video/video_type.dart';
@@ -612,6 +613,15 @@ abstract final class PageUtils {
         VideoHttp.prefetchEnabled &&
         Get.currentRoute != '/videoV' &&
         !VideoHttp.preloadQueue.hasReturnCandidates;
+    final listKey = listEntry && (progress ?? 0) == 0
+        ? (arguments['heroTag'], arguments['bvid'], Accounts.video)
+        : null;
+    if (listKey != null) {
+      VideoHttp.preloadQueue.rememberListEntry(
+        listKey,
+        (bvid: arguments['bvid'] as String, cid: cid),
+      );
+    }
     try {
       final result = PageUtils.toDupNamed<void>(
         '/videoV',
@@ -620,11 +630,16 @@ abstract final class PageUtils {
       );
       if (result == null) {
         entry?.dispose();
-      } else if (listEntry && (progress ?? 0) == 0) {
+      } else if (listKey != null) {
         OfficialPlayer.prepareListEntry('${arguments['bvid']}:$cid');
+        return result.whenComplete(
+          () => VideoHttp.preloadQueue.forgetListEntry(listKey),
+        );
       }
+      if (listKey != null) VideoHttp.preloadQueue.forgetListEntry(listKey);
       return result;
     } catch (_) {
+      if (listKey != null) VideoHttp.preloadQueue.forgetListEntry(listKey);
       entry?.dispose();
       rethrow;
     }

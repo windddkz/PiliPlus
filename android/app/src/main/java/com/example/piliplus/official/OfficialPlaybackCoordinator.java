@@ -33,7 +33,8 @@ public final class OfficialPlaybackCoordinator extends Service {
     private final Map<String, String> preloadCandidates = new HashMap<>();
     private List<String> playbackCandidates = Collections.emptyList();
     private final Map<String, Bundle> listPreloads = new LinkedHashMap<>();
-    private int nextPreloadOwner, preloadTurn;
+    private int nextPreloadOwner, preloadTurn, visibleCount;
+    private String nextListCandidate;
     private long nextPreloadTurn;
     private Bundle preloadControl;
     private final IBinder.DeathRecipient ownerDeath = () -> main.post(this::terminate);
@@ -311,12 +312,21 @@ public final class OfficialPlaybackCoordinator extends Service {
                     slot(1).call("warmUp", new Bundle()).exceptionally(error -> null); return reply;
                 });
             case "preload": return syncScope(data).thenCompose(ignored -> {
-                Slot target = slot(preloadOwnerIndex(data, true));
+                int index = preloadOwnerIndex(data, true);
+                if (holdsPreloadPosition(data)) {
+                    listPreloads.remove(data.getString("preloadCandidate"));
+                    trace("PRELOAD_HELD position=" + data.getLong("position"));
+                    Bundle reply = success();
+                    reply.putString("preloadState", "deferred");
+                    return CompletableFuture.completedFuture(reply);
+                }
+                Slot target = slot(index);
                 return configurePreloads(target).thenCompose(done -> target.call(op, data)).thenApply(reply -> {
                     String candidate = data.getString("preloadCandidate");
                     if (candidate != null) {
                         listPreloads.remove(candidate);
-                        if (data.getLong("position") == 0) listPreloads.put(candidate, data);
+                        data.putString("preloadKey", reply.getString("preloadKey"));
+                        listPreloads.put(candidate, data);
                         if (listPreloads.size() > OfficialPreloadCache.MAX_ENTRIES)
                             listPreloads.remove(listPreloads.keySet().iterator().next());
                     }
@@ -344,6 +354,7 @@ public final class OfficialPlaybackCoordinator extends Service {
                 // The new session and surface can be set up while the parked player stops.
                 return entryReset.thenCompose(done -> syncScope(data)).thenCompose(done -> open(data));
             case "close":
+                nextListCandidate = null;
                 return depart(data.getBoolean("retain"), data.getLong("load", -1), data.getLong("position", -1))
                         .thenApply(ignored -> { releaseWindow(window); window = null; gate(true, 4); return success(); });
             default:
@@ -370,6 +381,47 @@ public final class OfficialPlaybackCoordinator extends Service {
         Integer index = preloadOwners.get(token);
         if (index != null || !create) return index == null ? -1 : index;
         index = nextPreloadOwner;
+        if (preloadControl != null && preloadControl.getBoolean("enabled")) {
+            String candidate = request.getString("preloadCandidate");
+            int rank = playbackCandidates.indexOf(candidate);
+            long position = request.getLong("position", -1);
+            if (position == 0 && rank >= 0 && rank < slotCount) {
+                // Keep neighboring cards on distinct idle workers even when their URLs arrive out of order.
+                Slot preferred = slots[rank];
+                if (preferred == null || (!preferred.retired && preferred != active && preferred.source == null))
+                    index = rank;
+                if (active == null && rank < visibleCount)
+                    index = distinctVisibleOwner(index, rank);
+            }
+            if (rank > 0 && rank < visibleCount && ((position > 0 && rank < slotCount)
+                    || (position == 0 && active == null && rank >= slotCount))) {
+                index = adjacentPreloadOwner(request, rank, position, index);
+            }
+            boolean preferIdle = rank == 0 || (rank > 0 && position == 0);
+            Slot assigned = slots[index];
+            // After a refresh, keep parked checkpoints and place the first new card where it can open.
+            boolean freshFirst = active == null && rank == 0 && position == 0
+                    && assigned != null && assigned.retained && assigned.source != null;
+            boolean playingOther = preferIdle && active != null && assigned == active && active.source != null
+                    && !candidate.equals(active.source.getString("preloadCandidate"));
+            Bundle next = active != null && rank == 0 && !candidate.equals(nextListCandidate)
+                    ? listPreloads.get(nextListCandidate) : null;
+            Integer nextListOwner = next != null && next.getLong("position", -1) >= 0
+                    && scope != null && scope.equals(next.getString("preloadScope"))
+                    ? preloadOwners.get(next.getString("preloadToken")) : null;
+            if (visibleCount > 0 && (freshFirst || playingOther || index.equals(nextListOwner))) {
+                // A detail recommendation can preempt the next list video's unfinished read on the same worker.
+                int fallback = index;
+                for (int offset = 1; offset < slotCount; offset++) {
+                    int other = (index + offset) % slotCount;
+                    Slot idle = slots[other];
+                    if (idle == null || idle.retired || idle == active || idle.source != null) continue;
+                    fallback = other;
+                    if (!Objects.equals(nextListOwner, other)) break;
+                }
+                index = fallback;
+            }
+        }
         nextPreloadOwner = (nextPreloadOwner + 1) % slotCount;
         preloadOwners.put(token, index);
         if (preloadOwners.size() > 128) {
@@ -386,8 +438,66 @@ public final class OfficialPlaybackCoordinator extends Service {
             if (candidate == null || !candidate.matches("BV[0-9A-Za-z]{10}:[1-9][0-9]{0,18}"))
                 throw new IllegalArgumentException("Invalid playback candidate");
         // Route entry pauses IO before open; keep its page ranking until the next page update.
-        if (data.getBoolean("enabled") || !candidates.isEmpty())
+        if (data.getBoolean("enabled") || !candidates.isEmpty()) {
             playbackCandidates = new ArrayList<>(new LinkedHashSet<>(candidates));
+            visibleCount = Math.min(data.getInt("priorityCount"), playbackCandidates.size());
+        }
+    }
+    private int adjacentPreloadOwner(Bundle request, int rank, long position, int index) {
+        // Taking an item interrupts unfinished preparations on its worker.
+        Bundle previous = listPreloads.get(playbackCandidates.get(rank - 1));
+        Integer previousOwner = previous != null && previous.getLong("position") == 0
+                ? preloadOwners.get(previous.getString("preloadToken")) : null;
+        Slot assigned = slots[index];
+        // Prepare a revisit where it can open without releasing the parked video.
+        boolean parkedOther = position > 0 && active == null && assigned != null
+                && assigned.retained && assigned.source != null && !sameSource(assigned, request);
+        if (Objects.equals(index, previousOwner) || parkedOther) {
+            int first = parkedOther ? rank : index + 1;
+            int alternatives = position > 0 ? slotCount : 1;
+            for (int offset = 0; offset < alternatives; offset++) {
+                int next = (first + offset) % slotCount;
+                Slot other = slots[next];
+                if (Objects.equals(next, previousOwner) || (parkedOther && other == null)) continue;
+                if (other != null && (other.retired || (position > 0
+                        && (other == active || other.source != null)))) continue;
+                index = next;
+                break;
+            }
+        }
+        // After a refresh the following card can already own a worker from the old list.
+        Bundle following = position == 0 && rank + 1 < visibleCount
+                ? listPreloads.get(playbackCandidates.get(rank + 1)) : null;
+        if (following != null && following.getLong("position", -1) == 0
+                && Objects.equals(index, preloadOwners.get(following.getString("preloadToken")))) {
+            for (int offset = 1; offset < slotCount; offset++) {
+                int next = (index + offset) % slotCount;
+                Slot idle = slots[next];
+                if (idle != null && !idle.retired && idle.source == null && !Objects.equals(previousOwner, next)) {
+                    index = next;
+                    break;
+                }
+            }
+        }
+        return index;
+    }
+    private int distinctVisibleOwner(int preferred, int rank) {
+        // Cards carried over from another page can already own a different worker from their rank.
+        Set<Integer> owners = new HashSet<>();
+        for (int i = 0; i < Math.min(visibleCount, slotCount); i++) {
+            if (i == rank) continue;
+            Bundle other = listPreloads.get(playbackCandidates.get(i));
+            Integer owner = other != null && scope != null && scope.equals(other.getString("preloadScope"))
+                    ? preloadOwners.get(other.getString("preloadToken")) : null;
+            owners.add(owner == null ? i : owner);
+        }
+        if (owners.contains(preferred)) {
+            for (int i = 0; i < slotCount; i++) {
+                Slot idle = slots[i];
+                if (idle != null && !idle.retired && idle.source == null && !owners.contains(i)) return i;
+            }
+        }
+        return preferred;
     }
     private int playbackPriority(Slot slot) {
         String candidate = slot.source == null ? null : slot.source.getString("preloadCandidate");
@@ -396,9 +506,12 @@ public final class OfficialPlaybackCoordinator extends Service {
         int rank = candidate == null || !slot.retained ? -1 : playbackCandidates.indexOf(candidate);
         return rank < 0 ? Integer.MAX_VALUE : rank;
     }
-    private Slot evictionSlot() {
+    private Slot evictionSlot(boolean preferRecentVisible) {
         return Arrays.stream(slots).filter(slot -> slot != null && slot != active && !slot.retired)
-                .min(Comparator.comparingInt(this::playbackPriority).reversed()
+                .min(Comparator.<Slot>comparingInt(slot -> {
+                    int rank = playbackPriority(slot);
+                    return preferRecentVisible && rank < visibleCount ? 0 : rank;
+                }).reversed()
                         .thenComparingLong(slot -> slot.touched)).orElse(null);
     }
     private CompletableFuture<Bundle> preloadGate(Slot target) {
@@ -407,6 +520,13 @@ public final class OfficialPlaybackCoordinator extends Service {
         Bundle gate = new Bundle();
         gate.putBoolean("allowed", gateAllowed && !opening && budget > 0);
         gate.putInt("parallelism", Math.max(1, budget));
+        Bundle next = listPreloads.get(nextListCandidate);
+        if (next != null && scope != null && scope.equals(next.getString("preloadScope"))
+                && Objects.equals(preloadOwners.get(next.getString("preloadToken")), target.index)) {
+            gate.putString("nextListKey", next.getString("preloadKey"));
+            if (gateAllowed && gateParallelism < slotCount)
+                gate.putLong("preloadTurnEnd", nextPreloadTurn);
+        }
         return target.call("preloadPlayback", gate);
     }
     private CompletableFuture<Bundle> configurePreloads(Slot target) {
@@ -430,7 +550,7 @@ public final class OfficialPlaybackCoordinator extends Service {
     private CompletableFuture<Void> syncScope(Bundle request) {
         String incoming = request.getString("preloadScope");
         if (incoming == null || Objects.equals(incoming, scope)) return CompletableFuture.completedFuture(null);
-        String previous = scope; scope = incoming;
+        String previous = scope; scope = incoming; nextListCandidate = null;
         preloadOwners.clear(); preloadCandidates.clear(); listPreloads.clear(); nextPreloadOwner = 0;
         if (previous != null) playbackCandidates = Collections.emptyList();
         if (previous == null) return CompletableFuture.completedFuture(null);
@@ -493,6 +613,18 @@ public final class OfficialPlaybackCoordinator extends Service {
                     }).thenCompose(future -> future);
         });
     }
+    private boolean holdsPreloadPosition(Bundle request) {
+        long position = request.getLong("position", -1);
+        if (position <= 0) return false;
+        // A settled player already owns this resume point. Recheck after any eviction.
+        for (Slot slot : slots) {
+            if (slot != null && slot.checkpoint != null && sameSource(slot, request)
+                    && position == slot.checkpoint.getLong("position", -1)
+                    && Objects.equals(request.getString("preloadToken"), slot.source.getString("preloadToken")))
+                return true;
+        }
+        return false;
+    }
     private boolean sameSource(Slot slot, Bundle request) {
         if (!slot.retained || slot.retired || slot.source == null || request.getString("cacheScope") == null) return false;
         for (String key : new String[]{"cacheScope", "preloadScope", "source", "audio"})
@@ -514,7 +646,8 @@ public final class OfficialPlaybackCoordinator extends Service {
     private CompletableFuture<Void> prepareListEntry(Bundle hint) {
         String candidate = hint.getString("candidate");
         Bundle request = listPreloads.get(candidate);
-        if (request == null || scope == null || !scope.equals(hint.getString("preloadScope"))
+        if (request == null || request.getLong("position") != 0
+                || scope == null || !scope.equals(hint.getString("preloadScope"))
                 || !scope.equals(request.getString("preloadScope"))
                 || !playbackCandidates.contains(candidate)) return CompletableFuture.completedFuture(null);
         int index = preloadOwnerIndex(request, false);
@@ -529,7 +662,7 @@ public final class OfficialPlaybackCoordinator extends Service {
         if (slot.checkpoint == null) return CompletableFuture.completedFuture(null);
         long epoch = slot.epoch;
         Bundle probe = new Bundle(request);
-        probe.putBoolean("requireReady", true);
+        probe.putBoolean("requireAccepted", true);
         return slot.call("preloadAvailable", probe).thenCompose(reply -> {
             if (!reply.getBoolean("preloadAvailable") || slot.retired || slots[index] != slot
                     || slot.epoch != epoch || !Objects.equals(scope, request.getString("preloadScope")))
@@ -544,6 +677,10 @@ public final class OfficialPlaybackCoordinator extends Service {
         Slot preload = index < 0 ? null : slots[index];
         if (preload == null || preload.retired) return freeSlot();
         if (preload.source == null) return preload.ready.thenApply(ignored -> preload);
+        boolean fromList = request.getBoolean("preferPreloadOwner");
+        if (preload.retained && preload.checkpoint == null && preload.stable != null
+                && !preload.stable.isDone() && fromList
+                && request.getLong("position", -1) == 0) return freeSlot(preload, false);
         if (!preload.retained || preload.checkpoint == null || preload.stable == null
                 || !preload.stable.isDone() || preload.stable.isCompletedExceptionally()) return freeSlot();
         long epoch = preload.epoch;
@@ -552,10 +689,11 @@ public final class OfficialPlaybackCoordinator extends Service {
                 .thenCompose(available -> {
                     if (!available || preload.retired || slots[index] != preload || preload.epoch != epoch)
                         return freeSlot();
-                    Slot alternative = evictionSlot();
-                    // A list entry can reuse its prepared worker when both choices displace a parked player.
-                    boolean reuseOwner = request.getBoolean("preferPreloadOwner")
-                            && alternative != null && alternative.retained;
+                    // A revisit keeps recently watched visible players; a fresh entry favors its prepared worker.
+                    if (fromList && request.getLong("position", 0) > 0)
+                        return freeSlot(preload, true);
+                    Slot alternative = evictionSlot(false);
+                    boolean reuseOwner = fromList && alternative != null && alternative.retained;
                     if (!reuseOwner && alternative != null && playbackPriority(alternative) > playbackPriority(preload))
                         return freeSlot();
                     return release(preload, true).thenApply(ignored -> {
@@ -565,13 +703,17 @@ public final class OfficialPlaybackCoordinator extends Service {
                 });
     }
     private CompletableFuture<Slot> freeSlot() {
+        return freeSlot(null, false);
+    }
+    private CompletableFuture<Slot> freeSlot(Slot reuseIfEvicted, boolean preferRecentVisible) {
         for (int i = 0; i < slotCount; i++) {
             Slot slot = slots[i];
             if (slot == null) { Slot created = slot(i); return created.ready.thenApply(ignored -> created); }
             if (!slot.retired && slot.source == null) return slot.ready.thenApply(ignored -> slot);
         }
-        Slot oldest = evictionSlot();
-        if (oldest != null) return release(oldest).thenApply(ignored -> oldest);
+        Slot oldest = evictionSlot(preferRecentVisible);
+        // On a rapid list entry the preload owner may still be settling its previous pause.
+        if (oldest != null) return release(oldest, oldest == reuseIfEvicted).thenApply(ignored -> oldest);
         for (Slot slot : slots) if (slot != null && slot.retired)
             return slot.gone.thenCompose(ignored -> freeSlot());
         return failed("no_playback_slot");
@@ -609,7 +751,17 @@ public final class OfficialPlaybackCoordinator extends Service {
         slot.source = new Bundle(request);
         slot.source.putString("preloadCandidate", candidate);
     }
+    private String nextVisibleCandidate(Bundle request) {
+        if (active != null || !request.getBoolean("preferPreloadOwner")
+                || request.getBoolean("audioOnly") || request.getBoolean("isLive")
+                || request.getBoolean("retainPrevious") || request.getLong("position") != 0) return null;
+        String clicked = preloadCandidates.get(request.getString("preloadToken"));
+        int rank = playbackCandidates.indexOf(clicked);
+        if (rank < 0 || rank + 1 >= visibleCount) return null;
+        return playbackCandidates.get(rank + 1);
+    }
     private CompletableFuture<Bundle> open(Bundle request) {
+        nextListCandidate = nextVisibleCandidate(request);
         opening = true; gate(false, 1);
         CompletableFuture<Bundle> result;
         if (active != null && request.getBoolean("preserveOutput") && !request.getBoolean("retainPrevious")) {
@@ -653,7 +805,7 @@ public final class OfficialPlaybackCoordinator extends Service {
         }
         return result.whenComplete((reply, error) -> {
             opening = false;
-            if (error != null) gate(false, 1);
+            if (error != null) { nextListCandidate = null; gate(false, 1); }
             updatePreloadGates();
         });
     }

@@ -7,6 +7,59 @@ PreloadCandidate candidate(int n) => (bvid: 'BV$n', cid: n);
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  test('the adjacent list item follows visible recommendations only on its detail route', () async {
+    final submitted = <List<PreloadCandidate>>[];
+    final queue = PreloadQueue(
+      enable: (_, items, _) async => submitted.add(items),
+      load: (_, _) async => 'ready',
+    );
+    final home = Object(), detail = Object(), nested = Object();
+    final list = [candidate(1), candidate(2), candidate(3)];
+    void homePage() => queue.refill(home, list, priorityCount: 2);
+    void recommendations(Object page) => queue.refill(
+      detail,
+      [candidate(10), candidate(11), candidate(12)],
+      priorityCount: 2,
+      listEntry: page,
+    );
+    homePage();
+    await settle();
+    queue.rememberListEntry(detail, candidate(1));
+    queue.pause(home);
+    recommendations(detail);
+    await settle();
+    expect(submitted.last, [
+      candidate(10),
+      candidate(11),
+      candidate(2),
+      candidate(12),
+    ]);
+    recommendations(nested);
+    await settle();
+    expect(submitted.last, isNot(contains(candidate(2))));
+    queue.forgetListEntry(nested);
+    recommendations(detail);
+    await settle();
+    expect(submitted.last, contains(candidate(2)));
+    queue.clearReturns();
+    recommendations(detail);
+    await settle();
+    expect(submitted.last, isNot(contains(candidate(2))));
+    homePage();
+    await settle();
+    queue.rememberListEntry(detail, candidate(2));
+    recommendations(detail);
+    await settle();
+    expect(submitted.last, isNot(contains(candidate(3))));
+    homePage();
+    await settle();
+    queue.rememberListEntry(detail, candidate(1));
+    queue.forgetListEntry(detail);
+    recommendations(detail);
+    await settle();
+    expect(submitted.last, isNot(contains(candidate(2))));
+  });
+
   test(
     'return preparation uses the owning page source and newest duplicate owner',
     () async {

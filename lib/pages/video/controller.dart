@@ -924,14 +924,8 @@ class VideoDetailController extends GetxController
       ..buffered.value = 0;
 
     firstVideo = findVideoByQa(quality, setCodecs: true);
-    videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
-    _videoTrack = DashTrack(
-      source: videoUrl!,
-      id: firstVideo.id,
-      bandwidth: firstVideo.bandWidth,
-      codecs: firstVideo.codecs,
-      urls: firstVideo.playUrls,
-    );
+    _videoTrack = DashSelection.videoTrack(firstVideo);
+    videoUrl = _videoTrack!.source;
 
     _audioTrack = null;
 
@@ -943,13 +937,8 @@ class VideoDetailController extends GetxController
         orElse: () => audioList.first,
       );
       currentAudioQa = AudioQuality.fromCode(firstAudio.id);
-      audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
-      _audioTrack = DashTrack(
-        source: audioUrl!,
-        id: firstAudio.id,
-        bandwidth: firstAudio.bandWidth,
-        urls: firstAudio.playUrls,
-      );
+      _audioTrack = DashSelection.audioTrack(firstAudio);
+      audioUrl = _audioTrack!.source;
     } else {
       currentAudioQa = null;
       audioUrl = '';
@@ -1238,34 +1227,21 @@ class VideoDetailController extends GetxController
           )
           .firstOrNull;
       if (video == null || (audioTrack != null && audio == null)) return null;
-      final videoUrl = VideoUtils.getCdnUrl(video.playUrls);
-      final audioUrl = audio == null
+      final refreshedVideo = DashSelection.videoTrack(video);
+      final refreshedAudio = audio == null
           ? null
-          : VideoUtils.getCdnUrl(audio.playUrls, isAudio: true);
+          : DashSelection.audioTrack(audio);
       final next = NetworkSource(
-        videoSource: videoUrl,
-        audioSource: audioUrl,
+        videoSource: refreshedVideo.source,
+        audioSource: refreshedAudio?.source,
         officialPreloadToken: source.officialPreloadToken,
         videoTracks: ladder,
         automaticVideo: source.automaticVideo,
         windowMaxQuality: source.windowMaxQuality,
         videoTrack: ladder.isNotEmpty
             ? ladder.firstWhere((track) => track.id == videoTrack.id)
-            : DashTrack(
-                source: videoUrl,
-                id: video.id,
-                bandwidth: video.bandWidth,
-                codecs: video.codecs,
-                urls: video.playUrls,
-              ),
-        audioTrack: audio == null
-            ? null
-            : DashTrack(
-                source: audioUrl!,
-                id: audio.id,
-                bandwidth: audio.bandWidth,
-                urls: audio.playUrls,
-              ),
+            : refreshedVideo,
+        audioTrack: refreshedAudio,
         refresh: _refreshOfficialSource,
         onRefreshed: _acceptRefreshedSource,
         onVideoQuality: _acceptVideoQuality,
@@ -1464,26 +1440,15 @@ class VideoDetailController extends GetxController
       currentVideoQa.value = firstVideo.quality;
       currentDecodeFormats = selection.codec;
       _setVideoHeight();
-      videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
-      _videoTrack = DashTrack(
-        source: videoUrl!,
-        id: firstVideo.id,
-        bandwidth: firstVideo.bandWidth,
-        codecs: firstVideo.codecs,
-        urls: firstVideo.playUrls,
-      );
+      _videoTrack = DashSelection.videoTrack(firstVideo);
+      videoUrl = _videoTrack!.source;
 
       /// 优先顺序 设置中指定质量 -> 当前可选的最高质量
       _audioTrack = null;
       final firstAudio = selection.audio;
       if (firstAudio != null) {
-        audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
-        _audioTrack = DashTrack(
-          source: audioUrl!,
-          id: firstAudio.id,
-          bandwidth: firstAudio.bandWidth,
-          urls: firstAudio.playUrls,
-        );
+        _audioTrack = DashSelection.audioTrack(firstAudio);
+        audioUrl = _audioTrack!.source;
         currentAudioQa = AudioQuality.fromCode(firstAudio.id);
       } else {
         audioUrl = '';

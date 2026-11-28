@@ -91,7 +91,6 @@ void main() {
       ..setMockMethodCallHandler(
         commands,
         (call) async => switch (call.method) {
-          'availability' => {'available': true},
           'create' => {'session': 7},
           _ => null,
         },

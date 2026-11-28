@@ -23,6 +23,8 @@ abstract final class VideoUtils {
     r'^https?://(?:(?:(?:\d{1,3}\.){3}\d{1,3}|[^/]+\.mcdn\.bilivideo\.(?:com|cn|net))(?:\:\d{1,5})?/v\d/resource)',
   );
 
+  static final _regionalVodHost = RegExp(r'^cn-[a-z0-9-]+\.bilivideo\.com$');
+
   static String getCdnUrl(
     Iterable<String> urls, {
     CDNService? defaultCDNService,
@@ -57,9 +59,15 @@ abstract final class VideoUtils {
           // upos-sz-mirrorcoso1.bilivideo.com os=mcdn
           mcdnUpgcxcode = url;
         } else {
-          if (defaultCDNService == CDNService.backupUrl ||
-              (isAudio && disableAudioCDN)) {
-            return url;
+          if (isAudio && disableAudioCDN) return url;
+          final automatic = defaultCDNService == CDNService.automatic;
+          if (automatic || defaultCDNService == CDNService.backupUrl) {
+            return _preferredMirror(
+              url,
+              uri,
+              urls,
+              allowRegionalPrimary: automatic,
+            );
           }
           return uri.replace(host: defaultCDNService.host).toString();
         }
@@ -102,6 +110,38 @@ abstract final class VideoUtils {
         : Uri.parse(mcdnUpgcxcode)
               .replace(host: defaultCDNService.host ?? CDNService.ali.host)
               .toString();
+  }
+
+  static String _preferredMirror(
+    String url,
+    Uri uri,
+    Iterable<String> offers, {
+    required bool allowRegionalPrimary,
+  }) {
+    if (uri.host != 'upos-sz-estgoss.bilivideo.com' ||
+        !uri.path.endsWith('.m4s')) {
+      return url;
+    }
+    String? aliBackup, regionalPrimary;
+    for (final (index, offer) in offers.indexed) {
+      if (index == 0 && !allowRegionalPrimary) continue;
+      final other = Uri.tryParse(offer);
+      if (other == null ||
+          other.scheme != 'https' ||
+          other.userInfo.isNotEmpty ||
+          other.port != 443 ||
+          other.path != uri.path ||
+          other.queryParameters['os'] == 'mcdn') {
+        continue;
+      }
+      if (_regionalVodHost.hasMatch(other.host)) {
+        if (index > 0) return offer;
+        regionalPrimary = offer;
+      } else if (index > 0 && other.host == CDNService.alib.host) {
+        aliBackup ??= offer;
+      }
+    }
+    return aliBackup ?? regionalPrimary ?? url;
   }
 
   static String getLiveCdnUrl(CodecItem e, {int index = 0}) {
@@ -199,7 +239,9 @@ abstract final class VideoUtils {
   ) {
     assert(audioList.isNotEmpty);
 
-    final exact = audioList.where((audio) => audio.id == preferQuality).firstOrNull;
+    final exact = audioList
+        .where((audio) => audio.id == preferQuality)
+        .firstOrNull;
     if (exact != null) return exact;
     final preferredRank = AudioQuality.fromCode(preferQuality).rank;
     return audioList.findTargetMedia(

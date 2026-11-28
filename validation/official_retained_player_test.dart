@@ -93,7 +93,6 @@ void main() {
       ..setMockMethodCallHandler(commands, (call) async {
         calls.add(call);
         return switch (call.method) {
-          'availability' => {'available': true},
           'create' => {'session': session},
           'position' => checkpoint,
           _ => null,

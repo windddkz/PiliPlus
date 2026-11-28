@@ -24,7 +24,6 @@ import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models/video/play/selection.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/official_player.dart';
-import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_rank/pgc_rank_item_model.dart';
 import 'package:PiliPlus/models_new/popular/popular_precious/data.dart';
 import 'package:PiliPlus/models_new/popular/popular_series_list/list.dart';
@@ -136,14 +135,7 @@ abstract final class VideoHttp {
         initialPosition = played.position;
       }
     }
-    final key = (
-      bvid: bvid,
-      cid: cid,
-      tryLook: !account.isLogin && Pref.p1080,
-      voiceBalance:
-          Pref.audioNormalization != '0' ||
-          const {'normal', 'high_dynamic'}.contains(Pref.officialLoudnessMode),
-    );
+    final key = _preloadKey(account, bvid, cid);
     final retained = await _prefetch.retain(
       account,
       key,
@@ -158,31 +150,8 @@ abstract final class VideoHttp {
       }
       return _preloadMedia(retained, account, '$bvid:$cid');
     }
-    await _prefetch.preload(account, key, () async {
-      final cancel = CancelToken();
-      try {
-        final result =
-            await videoUrl(
-              bvid: bvid,
-              cid: cid,
-              qn: VideoQuality.hdrVivid.code,
-              tryLook: key.tryLook,
-              voiceBalance: key.voiceBalance,
-              videoType: .ugc,
-              prefetchAccount: account,
-              cancelToken: cancel,
-            ).timeout(
-              const Duration(seconds: 2),
-              onTimeout: () {
-                cancel.cancel('prefetch expired');
-                return const Error('prefetch expired');
-              },
-            );
-        return result;
-      } finally {
-        cancel.cancel('prefetch finished');
-      }
-    });
+    await _fetchPlayUrl(account, key);
+    if (!identical(account, Accounts.video)) return 'retry';
     final cached = await _prefetch.retain(
       account,
       key,
@@ -197,6 +166,52 @@ abstract final class VideoHttp {
         ? 'retry'
         : _preloadMedia(cached, account, '$bvid:$cid');
   }
+
+  // The caller has just checked Wi-Fi and the fresh stationary home viewport.
+  static void primeHomeAddresses(Iterable<PreloadCandidate> visible) {
+    if (!prefetchEnabled) return;
+    final account = Accounts.video;
+    for (final item in visible.take(2)) {
+      final cid = recentVideoPlayback(item.bvid)?.cid ?? item.cid;
+      _fetchPlayUrl(account, _preloadKey(account, item.bvid, cid)).ignore();
+    }
+  }
+
+  static PlayUrlKey _preloadKey(Account account, String bvid, int cid) => (
+    bvid: bvid,
+    cid: cid,
+    tryLook: !account.isLogin && Pref.p1080,
+    voiceBalance:
+        Pref.audioNormalization != '0' ||
+        const {'normal', 'high_dynamic'}.contains(Pref.officialLoudnessMode),
+  );
+
+  static Future<void> _fetchPlayUrl(Account account, PlayUrlKey key) =>
+      _prefetch.preload(account, key, () async {
+        final cancel = CancelToken();
+        try {
+          final result =
+              await videoUrl(
+                bvid: key.bvid,
+                cid: key.cid,
+                qn: VideoQuality.hdrVivid.code,
+                tryLook: key.tryLook,
+                voiceBalance: key.voiceBalance,
+                videoType: .ugc,
+                prefetchAccount: account,
+                cancelToken: cancel,
+              ).timeout(
+                const Duration(seconds: 2),
+                onTimeout: () {
+                  cancel.cancel('prefetch expired');
+                  return const Error('prefetch expired');
+                },
+              );
+          return result;
+        } finally {
+          cancel.cancel('prefetch finished');
+        }
+      });
 
   static Future<String> _preloadMedia(
     PlayUrlModel response,
@@ -222,19 +237,12 @@ abstract final class VideoHttp {
       );
       final audio = selected.audio;
       if (audio == null) return 'retry';
-      final videoUrl = VideoUtils.getCdnUrl(selected.video.playUrls);
-      final audioUrl = VideoUtils.getCdnUrl(audio.playUrls, isAudio: true);
+      final videoTrack = DashSelection.videoTrack(selected.video);
+      final audioTrack = DashSelection.audioTrack(audio);
       final token = response.officialPreloadToken;
       if (token == null) return 'retry';
       response.officialPreloadVideos ??= List.unmodifiable(
         response.dash!.video!,
-      );
-      final videoTrack = DashTrack(
-        source: videoUrl,
-        id: selected.video.id,
-        bandwidth: selected.video.bandWidth,
-        codecs: selected.video.codecs,
-        urls: selected.video.playUrls,
       );
       final ladder = DashSelection.videoLadder(response, videoTrack);
       final windowMaximum =
@@ -245,8 +253,8 @@ abstract final class VideoHttp {
             )
           : 0;
       final source = NetworkSource(
-        videoSource: videoUrl,
-        audioSource: audioUrl,
+        videoSource: videoTrack.source,
+        audioSource: audioTrack.source,
         officialPreloadToken: token,
         videoTrack: videoTrack,
         videoTracks: ladder,
@@ -254,12 +262,7 @@ abstract final class VideoHttp {
             (windowMaximum > 0 || Pref.officialAutoVideo) &&
             DashSelection.supportsAutomatic(ladder),
         windowMaxQuality: windowMaximum,
-        audioTrack: DashTrack(
-          source: audioUrl,
-          id: audio.id,
-          bandwidth: audio.bandWidth,
-          urls: audio.playUrls,
-        ),
+        audioTrack: audioTrack,
       );
       return await preloadPlaybackSource(
         account,

@@ -37,7 +37,6 @@ void main() {
       ..setMockMethodCallHandler(commands, (call) async {
         calls.add(call);
         return switch (call.method) {
-          'availability' => {'available': true},
           'create' => {'session': 7},
           _ => null,
         };
@@ -458,7 +457,6 @@ void main() {
         messenger.setMockMethodCallHandler(commands, (call) async {
           calls.add(call);
           return switch (call.method) {
-            'availability' => {'available': true},
             'create' => {'session': 7},
             'position' => 9100,
             _ => null,
@@ -598,8 +596,6 @@ void main() {
           calls.add(call);
           return call.method == 'position'
               ? 76603
-              : call.method == 'availability'
-              ? {'available': true}
               : call.method == 'create'
               ? {'session': 7}
               : null;
@@ -919,7 +915,6 @@ void main() {
         }
         return switch (call.method) {
           'create' => {'session': 7},
-          'availability' => {'available': true},
           _ => null,
         };
       });
@@ -984,7 +979,6 @@ void main() {
           }
           return switch (call.method) {
             'create' => {'session': 7},
-            'availability' => {'available': true},
             _ => null,
           };
         });
@@ -1112,7 +1106,6 @@ void main() {
       messenger.setMockMethodCallHandler(commands, (call) async {
         calls.add(call);
         return switch (call.method) {
-          'availability' => {'available': true},
           'create' => {'session': 7},
           'warmUp' => {
             'videoCodecs': ['AV1', 'HEVC', 'AVC'],
@@ -1730,7 +1723,6 @@ void main() {
     messenger.setMockMethodCallHandler(commands, (call) async {
       calls.add(call);
       return switch (call.method) {
-        'availability' => {'available': true},
         'create' => {'session': 7},
         'preload' => queued.future,
         _ => null,
@@ -1742,7 +1734,6 @@ void main() {
     final playing = create();
     await Future<void>.delayed(Duration.zero);
     expect(calls.map((c) => c.method), [
-      'availability',
       'create',
       'warmUp',
       'preload',
@@ -1756,12 +1747,10 @@ void main() {
     await Future.wait([first, second]);
     final player = await playing;
     expect(calls.map((c) => c.method), [
-      'availability',
       'create',
       'warmUp',
       'preload',
       'dispose',
-      'availability',
       'create',
     ]);
     await player.dispose();
@@ -1851,7 +1840,7 @@ void main() {
   test('media preload does not steal an active player', () async {
     final player = await create();
     await preload();
-    expect(calls.map((c) => c.method), ['availability', 'create', 'preload']);
+    expect(calls.map((c) => c.method), ['create', 'preload']);
     await player.dispose();
   });
   test('pausing idle preloads reuses known codec capabilities', () async {
@@ -1860,7 +1849,6 @@ void main() {
       calls.add(call);
       return switch (call.method) {
         'pauseIdlePreloads' => idleBound,
-        'availability' => {'available': true},
         'create' => {'session': 7},
         'warmUp' => {
           'videoCodecs': ['AVC'],
@@ -1873,7 +1861,6 @@ void main() {
     await OfficialPlayer.enablePreloads(false, priorityCount: 0);
     expect(calls.map((call) => call.method), [
       'pauseIdlePreloads',
-      'availability',
       'create',
       'preloadControl',
       'dispose',
@@ -1926,7 +1913,6 @@ void main() {
       messenger.setMockMethodCallHandler(commands, (call) async {
         calls.add(call);
         return switch (call.method) {
-          'availability' => {'available': true},
           'create' => {'session': 7},
           'preload' => throw PlatformException(code: 'native_command_failed'),
           _ => null,
@@ -1964,7 +1950,6 @@ void main() {
       messenger.setMockMethodCallHandler(commands, (call) async {
         calls.add(call);
         return switch (call.method) {
-          'availability' => {'available': true},
           'create' => {'session': 7},
           'warmUp' => warming.future,
           _ => null,
@@ -1975,16 +1960,14 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       final real = create();
       await Future<void>.delayed(Duration.zero);
-      expect(calls.map((c) => c.method), ['availability', 'create', 'warmUp']);
+      expect(calls.map((c) => c.method), ['create', 'warmUp']);
       warming.complete();
       await Future.wait([first, repeated]);
       final player = await real;
       expect(calls.map((c) => c.method), [
-        'availability',
         'create',
         'warmUp',
         'dispose',
-        'availability',
         'create',
       ]);
       await player.dispose();
@@ -1993,7 +1976,7 @@ void main() {
   test('idle warm-up does not take a live player event channel', () async {
     final player = await create();
     await OfficialPlayer.warmUpWhenIdle();
-    expect(calls.map((c) => c.method), ['availability', 'create']);
+    expect(calls.map((c) => c.method), ['create']);
     await emit({'event': 'error', 'error': 'native_process_died', 'load': 0});
     expect(player.processDead, true);
     await player.dispose();
@@ -2003,16 +1986,15 @@ void main() {
     messenger.setMockMethodCallHandler(commands, (call) async {
       calls.add(call);
       return switch (call.method) {
-        'availability' => ready.future,
-        'create' => {'session': 7},
+        'create' => ready.future,
         _ => null,
       };
     });
     final real = create();
     await OfficialPlayer.warmUpWhenIdle();
-    ready.complete({'available': true});
+    ready.complete({'session': 7});
     final player = await real;
-    expect(calls.map((c) => c.method), ['availability', 'create']);
+    expect(calls.map((c) => c.method), ['create']);
     await player.dispose();
   });
   test(
@@ -2022,7 +2004,6 @@ void main() {
       messenger.setMockMethodCallHandler(commands, (call) async {
         calls.add(call);
         return switch (call.method) {
-          'availability' => {'available': true},
           'create' => {'session': 7},
           'warmUp' => warming.future,
           _ => null,
@@ -2036,11 +2017,9 @@ void main() {
       await failure;
       final player = await real;
       expect(calls.map((c) => c.method), [
-        'availability',
         'create',
         'warmUp',
         'dispose',
-        'availability',
         'create',
       ]);
       await player.dispose();
@@ -2054,7 +2033,6 @@ void main() {
         throw PlatformException(code: 'stop_unconfirmed');
       }
       return switch (call.method) {
-        'availability' => {'available': true},
         'create' => {'session': 7},
         _ => null,
       };
@@ -2073,7 +2051,7 @@ void main() {
     final p = await create();
     await p.warmUp();
     await emit({'event': 'runtime_ready', 'load': 0});
-    expect(calls.map((c) => c.method), ['availability', 'create', 'warmUp']);
+    expect(calls.map((c) => c.method), ['create', 'warmUp']);
     expect(calls.last.arguments, {'session': 7});
     expect(p.state.playing, false);
     expect(p.isPreparing, false);
@@ -2274,7 +2252,6 @@ void main() {
         throw PlatformException(code: 'native_command_failed', details: detail);
       }
       return switch (call.method) {
-        'availability' => {'available': true},
         'create' => {'session': 7},
         _ => null,
       };
@@ -2841,9 +2818,34 @@ void main() {
   );
 
   test(
+    'first open applies the latest initial gain without worker commands',
+    () async {
+      final player = await create();
+      await player.setVolume(80);
+      await player.setDucked(true);
+      await player.setVolume(0);
+      expect(calls.where((call) => call.method == 'volume'), isEmpty);
+      final opening = open(player);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls.last.method, 'open');
+      expect((calls.last.arguments as Map)['volume'], 0);
+      await emit({'event': 'prepared'});
+      await opening;
+      await player.setVolume(50);
+      expect(calls.last.method, 'volume');
+      expect((calls.last.arguments as Map)['volume'], closeTo(.0625, 1e-9));
+      await player.dispose();
+    },
+  );
+
+  test(
     'duck preserves user volume and survives volume changes and source reload',
     () async {
       final player = await create();
+      final initial = open(player);
+      await Future<void>.delayed(Duration.zero);
+      await emit({'event': 'prepared'});
+      await initial;
       await player.setVolume(80);
       await player.setDucked(true);
       await player.setDucked(true);
@@ -2854,7 +2856,7 @@ void main() {
       final opening = open(player);
       await Future<void>.delayed(Duration.zero);
       expect((calls.last.arguments as Map)['volume'], closeTo(.0625, 1e-9));
-      await emit({'event': 'prepared'});
+      await emit({'event': 'prepared', 'load': 2});
       await opening;
       await player.setDucked(false);
       expect(player.state.volume, 50);
@@ -2865,6 +2867,10 @@ void main() {
 
   test('volume changed while duck command is pending remains ducked', () async {
     final player = await create();
+    final initial = open(player);
+    await Future<void>.delayed(Duration.zero);
+    await emit({'event': 'prepared'});
+    await initial;
     final pending = Completer<void>();
     messenger.setMockMethodCallHandler(commands, (call) async {
       calls.add(call);
@@ -2962,10 +2968,10 @@ void main() {
     },
   );
 
-  test('reject unavailable ABI before creating native resources', () async {
+  test('propagate the ABI rejection from native create', () async {
     messenger.setMockMethodCallHandler(commands, (call) async {
-      expect(call.method, 'availability');
-      return {'available': false, 'reason': 'arm64_required'};
+      expect(call.method, 'create');
+      throw PlatformException(code: 'arm64_required');
     });
     await expectLater(
       create(),
@@ -3037,7 +3043,6 @@ void main() {
   test('native errors before open acknowledgement are retained', () async {
     final acknowledge = Completer<void>();
     messenger.setMockMethodCallHandler(commands, (call) async {
-      if (call.method == 'availability') return {'available': true};
       if (call.method == 'create') return {'session': 7, 'texture': 42};
       if (call.method == 'open') await acknowledge.future;
       return null;
@@ -3056,6 +3061,10 @@ void main() {
     'volume follows existing cubic scale and invalid values never reach native',
     () async {
       final player = await create();
+      final initial = open(player);
+      await Future<void>.delayed(Duration.zero);
+      await emit({'event': 'prepared'});
+      await initial;
       await player.setVolume(50);
       expect((calls.last.arguments as Map)['volume'], .125);
       final before = calls.length;
@@ -3214,7 +3223,6 @@ void main() {
     final closed = Completer<void>();
     messenger.setMockMethodCallHandler(commands, (call) async {
       calls.add(call);
-      if (call.method == 'availability') return {'available': true};
       if (call.method == 'create') return {'session': 7, 'texture': 42};
       if (call.method == 'dispose') await closed.future;
       return null;
@@ -3239,7 +3247,6 @@ void main() {
       final stopped = Completer<void>();
       messenger.setMockMethodCallHandler(commands, (call) async {
         calls.add(call);
-        if (call.method == 'availability') return {'available': true};
         if (call.method == 'create') return {'session': 7};
         if (call.method == 'dispose') await stopped.future;
         return null;
@@ -3264,7 +3271,6 @@ void main() {
       final warming = Completer<void>();
       messenger.setMockMethodCallHandler(commands, (call) async {
         calls.add(call);
-        if (call.method == 'availability') return {'available': true};
         if (call.method == 'create') return {'session': 7};
         if (call.method == 'warmUp') {
           warming.complete();
@@ -3308,7 +3314,6 @@ void main() {
     'unconfirmed stop fails and later process death allows cleanup',
     () async {
       messenger.setMockMethodCallHandler(commands, (call) async {
-        if (call.method == 'availability') return {'available': true};
         if (call.method == 'create') return {'session': 7, 'texture': 42};
         if (call.method == 'dispose') {
           throw PlatformException(code: 'stop_unconfirmed');
@@ -3337,7 +3342,10 @@ void main() {
     'preparation timeout keeps replacement behind confirmed disposal',
     () async {
       final player = await create();
-      final failure = expectLater(open(player), throwsA(isA<TimeoutException>()));
+      final failure = expectLater(
+        open(player),
+        throwsA(isA<TimeoutException>()),
+      );
       await Future<void>.delayed(Duration.zero);
       await failure;
       expect(player.state.playing, false);
@@ -3347,7 +3355,6 @@ void main() {
         calls.add(call);
         if (call.method == 'dispose') await release.future;
         return switch (call.method) {
-          'availability' => {'available': true},
           'create' => {'session': 8},
           _ => null,
         };

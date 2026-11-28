@@ -1079,7 +1079,6 @@ class PlPlayerController
           (reason) => _fallbackToMpv(reason, expected: candidate),
         );
         await player.warmUp();
-        await player.setVolume(Pref.playerVolume);
         if (_playerCount == 0) {
           await _disposeBackend(player);
           return;

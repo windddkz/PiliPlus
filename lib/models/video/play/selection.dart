@@ -39,12 +39,19 @@ class DashSelection {
     return null;
   }
 
-  static DashTrack _videoTrack(VideoItem video) => DashTrack(
+  static DashTrack videoTrack(VideoItem video) => DashTrack(
     source: VideoUtils.getCdnUrl(video.playUrls),
     id: video.id,
     bandwidth: video.bandWidth,
     codecs: video.codecs,
     urls: video.playUrls,
+  );
+
+  static DashTrack audioTrack(AudioItem audio) => DashTrack(
+    source: VideoUtils.getCdnUrl(audio.playUrls, isAudio: true),
+    id: audio.id,
+    bandwidth: audio.bandWidth,
+    urls: audio.playUrls,
   );
 
   static List<DashTrack> videoLadder(
@@ -71,7 +78,7 @@ class DashSelection {
           video.playUrls.isEmpty) {
         continue;
       }
-      tracks[video.id] = _videoTrack(video);
+      tracks[video.id] = videoTrack(video);
     }
     if (tracks.length > 20) return const [];
     return List.unmodifiable(
@@ -91,7 +98,7 @@ class DashSelection {
           )
           .firstOrNull;
       if (candidate == null || candidate.playUrls.isEmpty) return null;
-      tracks.add(_videoTrack(candidate));
+      tracks.add(videoTrack(candidate));
     }
     return List.unmodifiable(tracks);
   }

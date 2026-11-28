@@ -49,6 +49,78 @@ public final class OfficialPreloadCacheTest {
     public static void main(String[] args) throws Exception {
         {
             Fake f = new Fake();
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
+                    2, 30000, item -> 100);
+            c.add("pending", "pending");
+            c.reservePreparation("pending"::equals);
+            c.event(f.request + 1, f.task, "ADDED", 0);
+            check(!c.preemptPreparation(1, 0) && f.calls.contains("remove:pending"));
+        }
+        // A lower-ranked recommendation arrived after the next card had only one turn to read.
+        for (int contender : List.of(0, 1, 3)) {
+            Fake f = new Fake();
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
+                    2, 30000, item -> 106);
+            c.add("checkpoint", "checkpoint");
+            c.event(f.request, f.task, "ADDED", 0);
+            c.reservePreparation("checkpoint"::equals);
+            long turn = f.now + 1000;
+            check(c.preemptPreparation(3, turn));
+            f.now += 4072;
+            turn = f.now + 1000;
+            check(!c.preemptPreparation(3, turn));
+            check(!f.calls.contains("remove:checkpoint"));
+            f.now += 120;
+            c.preemptPreparation(contender, turn);
+            check(f.calls.contains("remove:checkpoint") == (contender < 2));
+            if (contender == 3) {
+                f.now += 4000;
+                c.preemptPreparation(3, f.now + 1000);
+                check(f.calls.contains("remove:checkpoint"));
+            }
+        }
+        for (boolean firstRecommendation : List.of(false, true)) {
+            Fake f = new Fake();
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
+                    2, 30000, item -> 100);
+            c.add("neighbor", "neighbor");
+            c.reservePreparation("neighbor"::equals);
+            c.event(f.request, f.task, "ADDED", 0);
+            long turnEnd = f.now + OfficialPreloadCache.RETURN_GRACE_MS;
+            check(c.preemptPreparation(1, turnEnd));
+            f.now = turnEnd + 5;
+            check(!c.preemptPreparation(firstRecommendation ? 0 : 1, turnEnd));
+            check(f.calls.contains("remove:neighbor") == firstRecommendation);
+            if (!firstRecommendation) {
+                f.now += 3000;
+                turnEnd = f.now + OfficialPreloadCache.RETURN_GRACE_MS;
+                check(!c.preemptPreparation(1, turnEnd));
+                check(f.calls.contains("remove:neighbor"));
+            }
+        }
+        for (boolean firstRecommendation : List.of(false, true)) {
+            Fake f = new Fake();
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
+                    2, 30000, item -> 100);
+            c.add("sibling", "sibling");
+            c.reservePreparation("sibling"::equals);
+            c.event(f.request, f.task, "ADDED", 0);
+            check(c.preemptPreparation(1, 0));
+            f.now += OfficialPreloadCache.RETURN_GRACE_MS - 1;
+            check(!c.preemptPreparation(1, 0) && !f.calls.contains("remove:sibling"));
+            if (!firstRecommendation) f.now++;
+            check(!c.preemptPreparation(firstRecommendation ? 0 : 1, 0) && f.calls.contains("remove:sibling"));
+        }
+        {
+            Fake f = new Fake();
+            OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now,
+                    2, 30000, item -> 100);
+            c.reservePreparation("late"::equals);
+            c.add("late", "late");
+            check(!c.preemptPreparation(1, 0) && f.calls.contains("remove:late"));
+        }
+        {
+            Fake f = new Fake();
             java.util.Map<String, Integer> ranks = new java.util.HashMap<>();
             ranks.put("selected", 1000); ranks.put("busy", 100); ranks.put("ready", 2000);
             OfficialPreloadCache<String> c = new OfficialPreloadCache<>(f, f, () -> f.now, 7, 30000, ranks::get);
@@ -57,13 +129,13 @@ public final class OfficialPreloadCacheTest {
             c.add("ready", "ready"); c.event(0, f.task, "READY", 0);
             c.add("busy", "busy"); long task = f.task;
             int count = f.calls.size();
-            c.preemptPreparation(100);
+            c.preemptPreparation(100, 0);
             check(f.calls.size() == count);
-            c.preemptPreparation(0);
+            c.preemptPreparation(0, 0);
             long removal = f.request;
             check(f.calls.subList(count, f.calls.size()).equals(List.of("interrupt:busy", "remove:busy")));
             check(c.preparing() == 2 && c.ready("ready"));
-            c.preemptPreparation(-1);
+            c.preemptPreparation(-1, 0);
             c.event(0, task, "READY", 0);
             c.event(removal + 1, task, "REMOVED", 0);
             check(c.preparing() == 2 && f.calls.size() == count + 2);

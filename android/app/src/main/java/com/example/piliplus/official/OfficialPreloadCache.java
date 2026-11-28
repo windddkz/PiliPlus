@@ -30,6 +30,7 @@ final class OfficialPreloadCache<T> {
         long movement;
         State state = State.ADDING;
         boolean removingPreparation;
+        boolean acknowledged;
         Consumer<T> consumer;
         Entry(String key, T item) {
             this.key = key;
@@ -87,20 +88,53 @@ final class OfficialPreloadCache<T> {
                 count++;
         return count;
     }
-    void preemptPreparation(int incomingPriority) {
+    static final int RETURN_GRACE_MS = 1000;
+    private long reservedTask, reservationExpires, firstTurnEnd, lastTurnEnd;
+
+    void reservePreparation(Predicate<T> matches) {
+        reservedTask = 0;
+        reservationExpires = 0;
+        firstTurnEnd = lastTurnEnd = 0;
+        for (Entry entry : entries.values()) {
+            if (entry.state != State.ADDING || entry.consumer != null || !matches.test(entry.item)) continue;
+            // Multiple preparations of the same list item have ambiguous track identity.
+            if (reservedTask != 0) { reservedTask = 0; return; }
+            reservedTask = entry.task;
+        }
+    }
+
+    boolean preemptPreparation(int incomingPriority, long turnEnd) {
         if (broken)
-            return;
+            return false;
         Entry victim = null;
         for (Entry entry : entries.values()) {
             if (entry.state == State.REMOVING)
-                return;
+                return false;
             if (entry.state == State.ADDING && entry.consumer == null
                     && priority.applyAsInt(entry.item) > incomingPriority
                     && (victim == null || priority.applyAsInt(entry.item) > priority.applyAsInt(victim.item)))
                 victim = entry;
         }
-        if (victim != null)
-            remove(victim);
+        if (victim == null) return false;
+        if (victim.task == reservedTask && victim.acknowledged && incomingPriority > 0) {
+            long timestamp = now.getAsLong();
+            // Removing the neighbor needs an ACK. A worker whose read turn has ended cannot start its replacement.
+            if (turnEnd != 0 && timestamp >= turnEnd) return false;
+            if (reservationExpires == 0) {
+                reservationExpires = timestamp + RETURN_GRACE_MS;
+                firstTurnEnd = turnEnd;
+                return true;
+            }
+            if (timestamp < reservationExpires) return false;
+            // The worker could not read while the other workers had their turns.
+            // Yield to either leading recommendation, or after one more actual read turn.
+            if (incomingPriority > 1 && firstTurnEnd != 0 && turnEnd > firstTurnEnd) {
+                if (lastTurnEnd == 0) lastTurnEnd = turnEnd;
+                if (turnEnd == lastTurnEnd) return false;
+            }
+        }
+        remove(victim);
+        return false;
     }
     T ready(long task) {
         Entry entry = entries.get(task);
@@ -146,11 +180,15 @@ final class OfficialPreloadCache<T> {
         }
     }
     T peek(String key) {
+        return peek(key, false);
+    }
+    T peek(String key, boolean requireAccepted) {
         if (broken || key == null)
             return null;
         for (Entry entry : entries.values()) {
             if (entry.key.equals(key) && entry.consumer == null
                     && (entry.state == State.ADDING || entry.state == State.READY)
+                    && (!requireAccepted || entry.acknowledged || entry.state == State.READY)
                     && now.getAsLong() - entry.renewed < lifetime)
                 return entry.item;
         }
@@ -370,6 +408,8 @@ final class OfficialPreloadCache<T> {
                 } catch (Exception failure) {
                     fail(failure);
                 }
+        } else if (added) {
+            entry.acknowledged = true;
         } else if (ready) {
             entry.state = State.READY;
             if (entry.consumer != null && !broken)

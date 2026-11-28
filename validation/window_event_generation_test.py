@@ -63,14 +63,15 @@ public class Check {
  interface Events {void send(Bundle event);}
  static class Hdr {Surface surface=new Surface();float[] frameTransform={-1,1,1,0};}
  static class Native {
-  Hdr hdrSurface;boolean wantedPlaying=true,parked;
+  Hdr hdrSurface;boolean wantedPlaying=true,parked,playbackBuffering;
+  int cancellations;void cancelInitialOutput(){cancellations++;}
   int outputWindowGeneration=-1,windowWidth,windowHeight;long load=7;SurfaceControl outputParent;
   Bundle event;Events events=value->event=new Bundle(value);
   void releaseRetainedHdrSurface(){}void updateHdrSurface(){}
   // NATIVE_METHODS
  }
  static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
- public static void main(String[] args){
+ public static void main(String[] args) throws Exception {
   for(int api:new int[]{26,33,36}){
    Build.VERSION.SDK_INT=api;Plugin p=new Plugin();Native n=new Native();
    Bundle firstWindow=p.windowData(p.surface);p.frameLoad++;
@@ -107,6 +108,7 @@ public class Check {
   }
   Plugin p=new Plugin();Native n=new Native();n.hdrSurface=new Hdr();
   n.outputWindow(p.windowData(p.surface));n.emit("first_video_frame");
+  check(n.cancellations==1,"Changed HDR window kept the previous output wait");
   p.receiveEvent(new Bundle(n.event));check(p.frameWindow.captured==n.hdrSurface.surface,"HDR capture source missing");
   check(!p.forwarded.get(0).containsKey("frameSurface"),"Android Surface leaked into Dart codec");
   check(p.frameWindow.transform[0]==-1&&!p.forwarded.get(0).containsKey("frameTransform"),"HDR geometry lost or leaked");

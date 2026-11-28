@@ -35,6 +35,7 @@ final class OfficialRuntime {
     private Object player, item, externalRenderer, externalOutput;
     private Object idlePlayer;
     private Object warmRenderer;
+    private boolean codecQueryScheduled;
     private CompletableFuture<Void> resettingPlayer;
     private Object preloader, foregroundPreloader, awaitingPreloader;
     private OfficialPreloadCache<NativeMedia> preloads, foregroundPreloads;
@@ -52,9 +53,10 @@ final class OfficialRuntime {
     private long playbackBuffered;
     private boolean coordinatedPreloads, foregroundAllowsPreloads;
     private int coordinatedParallelism = 1;
+    private long preloadTurnEnd;
     private int preloadPriorityCount = 6;
     private long preloadPermitUntil;
-    private String preloadScope;
+    private String preloadScope, nextListKey;
     private final Map<String, String> storedPreloads = new LinkedHashMap<>();
     private final Map<String, Integer> preloadPriorities = new HashMap<>();
     private final Map<String, String> mediaCandidates = new LinkedHashMap<>();
@@ -155,6 +157,7 @@ final class OfficialRuntime {
     private AtomicInteger resourceUpdates = new AtomicInteger();
     private boolean initAttempted, prepared, graphActive, dspActive, awaitingMediaInfo;
     private volatile boolean wantedPlaying;
+    private volatile long firstTextureGeneration = -1;
     private int observedPlayerState = -1;
     private boolean awaitingPlayingState;
     private java.util.function.Consumer<Boolean> capturePauseReply;
@@ -1337,7 +1340,7 @@ final class OfficialRuntime {
         // Acquire can detach an in-progress item; the cache still validates ownership and expiry.
         if (preloads == null) return false;
         String key = preloadKey(request);
-        return preloads.peek(key) != null && (!request.getBoolean("requireReady") || preloads.ready(key));
+        return preloads.peek(key, request.getBoolean("requireAccepted")) != null;
     }
 
     String reserveCacheTransfer(Bundle request) throws Exception {
@@ -1530,6 +1533,21 @@ final class OfficialRuntime {
                                 + " foreground=" + (owner == foregroundPreloader));
                         preloadResult(owner, add, request, task, media.item, (byte) 50,
                                 media.preloadTarget);
+                        if (owner == preloader && player == null && !codecQueryScheduled) {
+                            codecQueryScheduled = true;
+                            worker.post(() -> {
+                                if (player != null || preloadsPaused || !preloadsEnabled) {
+                                    codecQueryScheduled = false;
+                                    return;
+                                }
+                                try {
+                                    // The official helper remembers the device codec; output routing stays per open.
+                                    supportsHardwareDolby();
+                                } catch (Exception | LinkageError ignored) {
+                                    // Opening a source retries the normal probe and reports its own failure.
+                                }
+                            });
+                        }
                     }
                     public void detach(long request, long task, NativeMedia media)
                             throws Exception {
@@ -1616,12 +1634,17 @@ final class OfficialRuntime {
                 || android.util.Log.isLoggable("PiliPreload", android.util.Log.DEBUG))
             android.util.Log.d("PiliPreload", message);
     }
-    String preload(Bundle data) throws Exception {
-        warmUp();
+    Bundle preload(Bundle data) throws Exception {
         syncPreloadScope(data);
         String key = preloadKey(data);
         if (key == null || data.getLong("position", 0) < 0)
             throw new IllegalArgumentException("Invalid preload request");
+        Bundle result = new Bundle();
+        result.putString("preloadKey", key);
+        result.putString("preloadState", enqueuePreload(data, key));
+        return result;
+    }
+    private String enqueuePreload(Bundle data, String key) throws Exception {
         String source = data.getString("source"), audio = data.getString("audio");
         OfficialStream video = streamInfo(data.getBundle("sourceTrack"), source),
                        sound = streamInfo(data.getBundle("audioTrack"), audio);
@@ -1640,7 +1663,7 @@ final class OfficialRuntime {
         mediaCandidates.put(mediaKey, candidate);
         while (mediaCandidates.size() > 256)
             mediaCandidates.remove(mediaCandidates.keySet().iterator().next());
-        ensurePreloader();
+        if (preloads != null) warmUp();
         preloadsEnabled = true;
         preloadPermitUntil = SystemClock.elapsedRealtime() + 15000;
         preloadTrace("SUBMIT key=" + key + " token=" + data.getString("preloadToken")
@@ -1650,7 +1673,7 @@ final class OfficialRuntime {
             if (mediaKey.equals(preloadKey(entries.next().getValue(), false)))
                 entries.remove();
         }
-        if (preloads.retain(key)) {
+        if (preloads != null && preloads.retain(key)) {
             preloadTrace("RETAIN key=" + key + " ready=" + preloads.ready(key));
             return preloads.ready(key) ? "ready" : "queued";
         }
@@ -1660,7 +1683,7 @@ final class OfficialRuntime {
             return "stored";
         }
         storedPreloads.remove(key);
-        if (preloads.isBroken())
+        if (preloads != null && preloads.isBroken())
             return "unavailable";
         if (preloadProbes.containsKey(key))
             return "queued";
@@ -1726,12 +1749,18 @@ final class OfficialRuntime {
         }
         preloadScope = scope;
     }
-    void preloadPlayback(boolean allowed, int parallelism) throws Exception {
+    void preloadPlayback(boolean allowed, int parallelism, String nextKey, long turnEnd) throws Exception {
         if (parallelism < 1 || parallelism > PRELOAD_PARALLELISM)
             throw new IllegalArgumentException("Invalid shared preload concurrency");
+        if (!java.util.Objects.equals(nextKey, nextListKey)) {
+            nextListKey = nextKey;
+            if (preloads != null)
+                preloads.reservePreparation(media -> nextKey != null && nextKey.equals(media.preloadKey));
+        }
         coordinatedPreloads = true;
         foregroundAllowsPreloads = allowed;
         coordinatedParallelism = parallelism;
+        preloadTurnEnd = turnEnd;
         drainPreloads();
     }
     private boolean mayPreload() {
@@ -1746,7 +1775,15 @@ final class OfficialRuntime {
                         : player == null || (prepared && !playbackBuffering && playbackBuffered >= 5000));
     }
     private void drainPreloads() throws Exception {
-        if (preloads == null || preloads.isBroken())
+        if (preloads == null) {
+            // A cold worker may accept a queued request while foreground playback owns the budget.
+            if (pendingPreloads.isEmpty() || (coordinatedPreloads && !foregroundAllowsPreloads)
+                    || !preloadsEnabled || SystemClock.elapsedRealtime() >= preloadPermitUntil)
+                return;
+            warmUp();
+            ensurePreloader();
+        }
+        if (preloads.isBroken())
             return;
         boolean allowed = mayPreload();
         if (preloadsPaused == allowed) {
@@ -1781,7 +1818,12 @@ final class OfficialRuntime {
             if (preloads.preparing() + preloadProbes.size()
                     >= (coordinatedPreloads ? coordinatedParallelism
                             : player == null ? PRELOAD_PARALLELISM : 1)) {
-                preloads.preemptPreparation(preloadPriority(request.getString("preloadCandidate")));
+                if (preloads.preemptPreparation(preloadPriority(request.getString("preloadCandidate")), preloadTurnEnd)) {
+                    preloadTrace("RESERVE key=" + nextListKey);
+                    worker.postDelayed(() -> {
+                        try { drainPreloads(); } catch (Exception error) { preloadFailure(error); }
+                    }, OfficialPreloadCache.RETURN_GRACE_MS);
+                }
                 return;
             }
             if (preloads.size() + preloadProbes.size() >= preloads.capacity()) {
@@ -2114,6 +2156,10 @@ final class OfficialRuntime {
                     callback((Integer) binding[1], (String) binding[2], token));
     }
 
+    private boolean supportsHardwareDolby() throws Exception {
+        return (Boolean) invoke(cls("tv.danmaku.ijk.media.player.IjkCodecHelper"),
+                "isEac3MediaCodecSupport");
+    }
     void open(Bundle request, Surface surface) throws Exception {
         syncPreloadScope(request);
         stage("validate");
@@ -2187,9 +2233,7 @@ final class OfficialRuntime {
                 graphActive = true;
 
                 stage("dsp_route");
-                boolean hardwareDolby =
-                        (Boolean) invoke(cls("tv.danmaku.ijk.media.player.IjkCodecHelper"),
-                                "isEac3MediaCodecSupport");
+                boolean hardwareDolby = supportsHardwareDolby();
                 bridge("startDspRoute", appliedEndpoint, virtualizer, hardwareDolby);
                 dspActive = true;
                 stage("player_create");
@@ -2361,6 +2405,30 @@ final class OfficialRuntime {
         if (!taken)
             throw new IOException("Native metadata handoff unavailable");
     }
+    private boolean rendererPaused(Object renderer, long token, Surface surface, int window) {
+        if (!wantedPlaying) return true;
+        if (firstTextureGeneration == token) {
+            // 9.14 queries pause before discarding a texture whose size has not been published.
+            // The worker owns the input callback, so its next turn sees the published state.
+            worker.post(() -> {
+                if (firstTextureGeneration != token || generation != token || renderer != externalRenderer
+                        || window != outputWindowGeneration || surface != outputSurface
+                        || !surface.isValid() || !wantedPlaying) return;
+                try {
+                    Field ready = renderer.getClass().getDeclaredField("mVideoSizeSyncState");
+                    ready.setAccessible(true);
+                    if (ready.getInt(renderer) != 1) return;
+                    firstTextureGeneration = -1;
+                    invoke(renderer, "refreshWindowNow");
+                    preloadTrace("FIRST_TEXTURE_REDRAW");
+                } catch (Exception unavailable) {
+                    firstTextureGeneration = -1;
+                    preloadTrace("FIRST_TEXTURE_REDRAW_UNAVAILABLE");
+                }
+            });
+        }
+        return false;
+    }
     private void configureOutput(boolean hdr) throws Exception {
         Bundle request = openRequest;
         Surface surface = outputSurface;
@@ -2375,6 +2443,11 @@ final class OfficialRuntime {
                 invoke(externalRenderer, "setRenderCallback", OfficialRenderCallback.wrap(loader, render));
                 // Preserve the source ratio while Flutter is still laying out its new window.
                 invoke(render, "aspectRatio", request.getBoolean("preserveAspect", true) ? 1 : 2);
+                Object renderer = externalRenderer;
+                long token = generation;
+                int window = outputWindowGeneration;
+                firstTextureGeneration = startPosition == 0 && !hdr && !request.getBoolean("preserveOutput")
+                        ? token : -1;
                 Object pauseCallback = Proxy.newProxyInstance(loader,
                         new Class<?>[] {cls(
                                 "tv.danmaku.ijk.media.player.render.IjkExternalRenderThread$GetPlayerPauseStateCallback")},
@@ -2387,7 +2460,7 @@ final class OfficialRuntime {
                                 case "equals":
                                     return proxy == args[0];
                                 case "isPlayerPause":
-                                    return !wantedPlaying;
+                                    return rendererPaused(renderer, token, surface, window);
                                 default:
                                     throw new UnsupportedOperationException(method.getName());
                             }
@@ -2716,6 +2789,7 @@ final class OfficialRuntime {
     }
     void surface(Surface surface) throws Exception {
         cancelInitialOutput();
+        if (surface != outputSurface) firstTextureGeneration = -1;
         if (!firstVideoFrameDelivered) initialOutputReady = false;
         outputSurface = surface;
         if (parked) return;
@@ -2848,6 +2922,7 @@ final class OfficialRuntime {
     }
     void play(boolean value) throws Exception {
         if (parked) throw new IllegalStateException("Restore the parked session before playback");
+        if (!value) firstTextureGeneration = -1;
         if (value) {
             finishCapturePause(false);
             if (!wantedPlaying) awaitingPlayingState = true;
@@ -2929,6 +3004,7 @@ final class OfficialRuntime {
             throw new IllegalStateException("Seek requires prepared player and valid position");
         if (openRequest.getBoolean("isLive", false))
             throw new IllegalStateException("Live playback cannot seek");
+        firstTextureGeneration = -1;
         if (!firstVideoFrameDelivered && waitForInitialOutput()) {
             cancelInitialOutput();
             startPosition = position;
