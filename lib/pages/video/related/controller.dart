@@ -10,11 +10,10 @@ import 'package:PiliPlus/utils/accounts.dart';
 class RelatedController
     extends CommonListController<List<HotVideoItemModel>?, HotVideoItemModel> {
   RelatedController({
-    required String bvid,
+    required this._bvid,
     this.autoQuery = true,
-    Map<String, String> context = const {},
-  }) : _bvid = bvid,
-       _context = context;
+    this._context = const {},
+  });
   String _bvid;
   Map<String, String> _context;
   String get bvid => _bvid;

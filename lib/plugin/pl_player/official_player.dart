@@ -1315,8 +1315,9 @@ class OfficialPlayer extends PlatformPlayer {
       }
     } finally {
       // A rejected optional expansion stays suppressed until the next source.
-      if (applied && _windowQualityRequest == request)
+      if (applied && _windowQualityRequest == request) {
         _windowQualityRequest = null;
+      }
     }
   }
 
