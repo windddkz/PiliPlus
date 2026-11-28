@@ -438,18 +438,18 @@ public final class OfficialPlaybackCoordinator extends Service {
                     && !candidate.equals(active.source.getString("preloadCandidate"));
             Bundle next = active != null && rank == 0 && !candidate.equals(nextListCandidate)
                     ? listPreloads.get(nextListCandidate) : null;
-            Integer checkpointOwner = next != null && next.getLong("position") > 0
+            Integer nextListOwner = next != null && next.getLong("position", -1) >= 0
                     && scope != null && scope.equals(next.getString("preloadScope"))
                     ? preloadOwners.get(next.getString("preloadToken")) : null;
-            if (visibleCount > 0 && (freshFirst || playingOther || index.equals(checkpointOwner))) {
-                // Keep the next list checkpoint and the first detail recommendation when both fit.
+            if (visibleCount > 0 && (freshFirst || playingOther || index.equals(nextListOwner))) {
+                // A detail recommendation can preempt the next list video's unfinished read on the same worker.
                 int fallback = index;
                 for (int offset = 1; offset < slotCount; offset++) {
                     int other = (index + offset) % slotCount;
                     Slot idle = slots[other];
                     if (idle == null || idle.retired || idle == active || idle.source != null) continue;
                     fallback = other;
-                    if (!Objects.equals(checkpointOwner, other)) break;
+                    if (!Objects.equals(nextListOwner, other)) break;
                 }
                 index = fallback;
             }

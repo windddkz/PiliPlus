@@ -121,7 +121,7 @@ public class Check {
   c.nextPreloadOwner=1;
   check(c.preloadOwnerIndex(resume,true)==owner && parent.retained && c.releases==0,"Resume moved or displaced a retained session");
  }
- static void checkDetailBesideCheckpoint(int startingSlot, boolean freeWorker, long checkpoint, String scope, int expected) {
+ static void checkDetailBesideNextListVideo(int startingSlot, boolean freeWorker, long checkpoint, String scope, int expected) {
   Check c=new Check();c.slotCount=4;c.scope="account";
   c.slot(0).source=request();c.active=c.slot(1);c.active.source=request();c.slot(2);
   if(freeWorker)c.slot(3);else c.slot(3).source=request();
@@ -132,7 +132,7 @@ public class Check {
   c.preloadOwners.put("checkpoint",2);c.nextPreloadOwner=startingSlot;
   Bundle detail=request();detail.putString("preloadToken","child");detail.putString("preloadCandidate",D);detail.putLong("position",0);
   int first=c.preloadOwnerIndex(detail,true);
-  check(first==expected,"First detail recommendation displaced the next list checkpoint or a parked player");
+  check(first==expected,"First detail recommendation displaced the next list video or a parked player");
   check(c.preloadOwnerIndex(detail,true)==first && c.preloadOwners.get("checkpoint")==2 && c.releases==0,"Existing items must retain their worker");
  }
  static void checkReorderedNeighbor(boolean spareWorker) {
@@ -166,12 +166,16 @@ public class Check {
   check(c.preloadOwnerIndex(entry,true)==expected && c.releases==0,"Existing preload changed worker or interrupted playback");
  }
  public static void main(String[] args){
-  checkDetailBesideCheckpoint(2,true,6000,"account",3);
-  checkDetailBesideCheckpoint(1,true,6000,"account",3);
-  checkDetailBesideCheckpoint(2,false,6000,"account",2);
-  checkDetailBesideCheckpoint(1,false,6000,"account",2);
-  checkDetailBesideCheckpoint(2,true,0,"account",2);
-  checkDetailBesideCheckpoint(2,true,6000,"another account",2);
+  checkDetailBesideNextListVideo(2,true,6000,"account",3);
+  checkDetailBesideNextListVideo(1,true,6000,"account",3);
+  checkDetailBesideNextListVideo(2,false,6000,"account",2);
+  checkDetailBesideNextListVideo(1,false,6000,"account",2);
+  checkDetailBesideNextListVideo(2,true,0,"account",3);
+  checkDetailBesideNextListVideo(1,true,0,"account",3);
+  checkDetailBesideNextListVideo(2,false,0,"account",2);
+  checkDetailBesideNextListVideo(2,true,-1,"account",2);
+  checkDetailBesideNextListVideo(2,true,0,"another account",2);
+  checkDetailBesideNextListVideo(2,true,6000,"another account",2);
   checkRelatedOwner(7000,true,B,3);checkRelatedOwner(0,true,B,3);
   checkRelatedOwner(370000,false,B,0);checkRelatedOwner(7000,true,C,0);
   Check waiting=new Check();waiting.slotCount=4;
