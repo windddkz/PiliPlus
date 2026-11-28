@@ -9,7 +9,7 @@ def method(signature):
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
 methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot()', '    private CompletableFuture<Slot> freeSlot(Slot reuseIfEvicted,', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
-methods+='\n'+'\n'.join(method(sig) for sig in ['    private int distinctVisibleOwner(', '    private String nextVisibleCandidate(', '    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
+methods+='\n'+'\n'.join(method(sig) for sig in ['    private int adjacentPreloadOwner(', '    private int distinctVisibleOwner(', '    private String nextVisibleCandidate(', '    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
 fixture=r'''
 import java.util.*;
 import java.util.concurrent.*;

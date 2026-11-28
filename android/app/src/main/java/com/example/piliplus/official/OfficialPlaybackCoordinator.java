@@ -395,41 +395,7 @@ public final class OfficialPlaybackCoordinator extends Service {
             }
             if (rank > 0 && rank < visibleCount && ((position > 0 && rank < slotCount)
                     || (position == 0 && active == null && rank >= slotCount))) {
-                // Taking an item interrupts unfinished preparations on its worker.
-                Bundle previous = listPreloads.get(playbackCandidates.get(rank - 1));
-                Integer previousOwner = previous != null && previous.getLong("position") == 0
-                        ? preloadOwners.get(previous.getString("preloadToken")) : null;
-                Slot assigned = slots[index];
-                // Prepare a revisit where it can open without releasing the parked video.
-                boolean parkedOther = position > 0 && active == null && assigned != null
-                        && assigned.retained && assigned.source != null && !sameSource(assigned, request);
-                if (index.equals(previousOwner) || parkedOther) {
-                    int first = parkedOther ? rank : index + 1;
-                    int alternatives = position > 0 ? slotCount : 1;
-                    for (int offset = 0; offset < alternatives; offset++) {
-                        int next = (first + offset) % slotCount;
-                        Slot other = slots[next];
-                        if (Objects.equals(next, previousOwner) || (parkedOther && other == null)) continue;
-                        if (other != null && (other.retired || (position > 0
-                                && (other == active || other.source != null)))) continue;
-                        index = next;
-                        break;
-                    }
-                }
-                // After a refresh the following card can already own a worker from the old list.
-                Bundle following = position == 0 && rank + 1 < visibleCount
-                        ? listPreloads.get(playbackCandidates.get(rank + 1)) : null;
-                if (following != null && following.getLong("position", -1) == 0
-                        && index.equals(preloadOwners.get(following.getString("preloadToken")))) {
-                    for (int offset = 1; offset < slotCount; offset++) {
-                        int next = (index + offset) % slotCount;
-                        Slot idle = slots[next];
-                        if (idle != null && !idle.retired && idle.source == null && !Objects.equals(previousOwner, next)) {
-                            index = next;
-                            break;
-                        }
-                    }
-                }
+                index = adjacentPreloadOwner(request, rank, position, index);
             }
             boolean preferIdle = rank == 0 || (rank > 0 && position == 0);
             Slot assigned = slots[index];
@@ -476,6 +442,44 @@ public final class OfficialPlaybackCoordinator extends Service {
             playbackCandidates = new ArrayList<>(new LinkedHashSet<>(candidates));
             visibleCount = Math.min(data.getInt("priorityCount"), playbackCandidates.size());
         }
+    }
+    private int adjacentPreloadOwner(Bundle request, int rank, long position, int index) {
+        // Taking an item interrupts unfinished preparations on its worker.
+        Bundle previous = listPreloads.get(playbackCandidates.get(rank - 1));
+        Integer previousOwner = previous != null && previous.getLong("position") == 0
+                ? preloadOwners.get(previous.getString("preloadToken")) : null;
+        Slot assigned = slots[index];
+        // Prepare a revisit where it can open without releasing the parked video.
+        boolean parkedOther = position > 0 && active == null && assigned != null
+                && assigned.retained && assigned.source != null && !sameSource(assigned, request);
+        if (Objects.equals(index, previousOwner) || parkedOther) {
+            int first = parkedOther ? rank : index + 1;
+            int alternatives = position > 0 ? slotCount : 1;
+            for (int offset = 0; offset < alternatives; offset++) {
+                int next = (first + offset) % slotCount;
+                Slot other = slots[next];
+                if (Objects.equals(next, previousOwner) || (parkedOther && other == null)) continue;
+                if (other != null && (other.retired || (position > 0
+                        && (other == active || other.source != null)))) continue;
+                index = next;
+                break;
+            }
+        }
+        // After a refresh the following card can already own a worker from the old list.
+        Bundle following = position == 0 && rank + 1 < visibleCount
+                ? listPreloads.get(playbackCandidates.get(rank + 1)) : null;
+        if (following != null && following.getLong("position", -1) == 0
+                && Objects.equals(index, preloadOwners.get(following.getString("preloadToken")))) {
+            for (int offset = 1; offset < slotCount; offset++) {
+                int next = (index + offset) % slotCount;
+                Slot idle = slots[next];
+                if (idle != null && !idle.retired && idle.source == null && !Objects.equals(previousOwner, next)) {
+                    index = next;
+                    break;
+                }
+            }
+        }
+        return index;
     }
     private int distinctVisibleOwner(int preferred, int rank) {
         // Cards carried over from another page can already own a different worker from their rank.

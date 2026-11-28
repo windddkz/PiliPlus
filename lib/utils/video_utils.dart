@@ -62,29 +62,12 @@ abstract final class VideoUtils {
           if (isAudio && disableAudioCDN) return url;
           final automatic = defaultCDNService == CDNService.automatic;
           if (automatic || defaultCDNService == CDNService.backupUrl) {
-            if (uri.host == 'upos-sz-estgoss.bilivideo.com' &&
-                uri.path.endsWith('.m4s')) {
-              String? aliBackup, regionalPrimary;
-              for (final (index, offer) in urls.indexed) {
-                if (index == 0 && !automatic) continue;
-                final other = Uri.tryParse(offer);
-                if (other != null &&
-                    other.scheme == 'https' &&
-                    other.userInfo.isEmpty &&
-                    other.port == 443 &&
-                    other.path == uri.path &&
-                    other.queryParameters['os'] != 'mcdn') {
-                  if (_regionalVodHost.hasMatch(other.host)) {
-                    if (index > 0) return offer;
-                    regionalPrimary = offer;
-                  } else if (index > 0 && other.host == CDNService.alib.host) {
-                    aliBackup ??= offer;
-                  }
-                }
-              }
-              return aliBackup ?? regionalPrimary ?? url;
-            }
-            return url;
+            return _preferredMirror(
+              url,
+              uri,
+              urls,
+              allowRegionalPrimary: automatic,
+            );
           }
           return uri.replace(host: defaultCDNService.host).toString();
         }
@@ -127,6 +110,38 @@ abstract final class VideoUtils {
         : Uri.parse(mcdnUpgcxcode)
               .replace(host: defaultCDNService.host ?? CDNService.ali.host)
               .toString();
+  }
+
+  static String _preferredMirror(
+    String url,
+    Uri uri,
+    Iterable<String> offers, {
+    required bool allowRegionalPrimary,
+  }) {
+    if (uri.host != 'upos-sz-estgoss.bilivideo.com' ||
+        !uri.path.endsWith('.m4s')) {
+      return url;
+    }
+    String? aliBackup, regionalPrimary;
+    for (final (index, offer) in offers.indexed) {
+      if (index == 0 && !allowRegionalPrimary) continue;
+      final other = Uri.tryParse(offer);
+      if (other == null ||
+          other.scheme != 'https' ||
+          other.userInfo.isNotEmpty ||
+          other.port != 443 ||
+          other.path != uri.path ||
+          other.queryParameters['os'] == 'mcdn') {
+        continue;
+      }
+      if (_regionalVodHost.hasMatch(other.host)) {
+        if (index > 0) return offer;
+        regionalPrimary = offer;
+      } else if (index > 0 && other.host == CDNService.alib.host) {
+        aliBackup ??= offer;
+      }
+    }
+    return aliBackup ?? regionalPrimary ?? url;
   }
 
   static String getLiveCdnUrl(CodecItem e, {int index = 0}) {
