@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:PiliPlus/common/widgets/sliver_content_transition.dart';
 import 'package:PiliPlus/common/widgets/video_preload_scope.dart';
 
@@ -10,7 +8,6 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/http/preload_queue.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
@@ -47,45 +44,6 @@ class _RcmdPageState extends State<RcmdPage>
         home.tabs[home.tabController.index] == .rcmd;
   }
 
-  static PreloadCandidate? _candidate(dynamic item) {
-    if (item is! BaseRcmdVideoItemModel ||
-        item.goto != 'av' ||
-        (item.cid ?? 0) <= 0 ||
-        (item.bvid == null && item.aid == null)) {
-      return null;
-    }
-    return (bvid: item.bvid ?? IdUtils.av2bv(item.aid!), cid: item.cid!);
-  }
-
-  Future<void> _refresh() async {
-    final previous = controller.loadingState.value;
-    await controller.onRefresh();
-    final state = controller.loadingState.value;
-    final items = state.dataOrNull;
-    if (mounted &&
-        VideoHttp.prefetchEnabled &&
-        !identical(previous, state) &&
-        items != null &&
-        items.isNotEmpty) {
-      unawaited(_primeRefreshedRow(items));
-    }
-  }
-
-  Future<void> _primeRefreshedRow(List<dynamic> items) async {
-    if (!await VideoHttp.preloadOnWifi() ||
-        !mounted ||
-        !_canPrefetch ||
-        !identical(items, controller.loadingState.value.dataOrNull) ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        !TickerMode.valuesOf(context).enabled ||
-        controller.scrollController.position.extentBefore != 0) {
-      return;
-    }
-    VideoHttp.primeHomeAddresses(
-      items.take(controller.column).map(_candidate).nonNulls,
-    );
-  }
-
   @override
   bool get wantKeepAlive => true;
 
@@ -103,7 +61,7 @@ class _RcmdPageState extends State<RcmdPage>
       margin: const .symmetric(horizontal: Style.safeSpace),
       decoration: const BoxDecoration(borderRadius: Style.mdRadius),
       child: refreshIndicator(
-        onRefresh: _refresh,
+        onRefresh: controller.onRefresh,
         child: CustomScrollView(
           controller: controller.scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -141,7 +99,20 @@ class _RcmdPageState extends State<RcmdPage>
         Get.find<MainController>().controller as Listenable,
       ]),
       separator: controller.lastRefreshAt,
-      candidates: [for (final item in items) _candidate(item)],
+      candidates: [
+        for (final item in items)
+          if (item is BaseRcmdVideoItemModel &&
+              item.goto == 'av' &&
+              item.cid != null &&
+              item.cid! > 0 &&
+              (item.bvid != null || item.aid != null))
+            (
+              bvid: item.bvid ?? IdUtils.av2bv(item.aid!),
+              cid: item.cid!,
+            )
+          else
+            null,
+      ],
       gridDelegate: gridDelegate,
       child: SliverContentTransition(
         scene: loadingState.dataOrNull ?? loadingState.runtimeType,
