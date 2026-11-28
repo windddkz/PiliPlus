@@ -24,8 +24,9 @@ void main() {
     );
     homePage();
     await settle();
-    queue.rememberListEntry(detail, candidate(1));
-    queue.pause(home);
+    queue
+      ..rememberListEntry(detail, candidate(1))
+      ..pause(home);
     recommendations(detail);
     await settle();
     expect(submitted.last, [
@@ -53,8 +54,9 @@ void main() {
     expect(submitted.last, isNot(contains(candidate(3))));
     homePage();
     await settle();
-    queue.rememberListEntry(detail, candidate(1));
-    queue.forgetListEntry(detail);
+    queue
+      ..rememberListEntry(detail, candidate(1))
+      ..forgetListEntry(detail);
     recommendations(detail);
     await settle();
     expect(submitted.last, isNot(contains(candidate(2))));

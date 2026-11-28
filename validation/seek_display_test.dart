@@ -21,8 +21,9 @@ void main() {
     final first = display.begin(const Duration(seconds: 80));
     final second = display.begin(const Duration(seconds: 20));
     final last = display.begin(const Duration(seconds: 80));
-    display.finish(first);
-    display.finish(second);
+    display
+      ..finish(first)
+      ..finish(second);
     expect(display.target.value, const Duration(seconds: 80));
     display.finish(last);
     expect(display.target.value, isNull);

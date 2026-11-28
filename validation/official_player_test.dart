@@ -2969,9 +2969,9 @@ void main() {
   );
 
   test('propagate the ABI rejection from native create', () async {
-    messenger.setMockMethodCallHandler(commands, (call) async {
+    messenger.setMockMethodCallHandler(commands, (call) {
       expect(call.method, 'create');
-      throw PlatformException(code: 'arm64_required');
+      return Future<Object?>.error(PlatformException(code: 'arm64_required'));
     });
     await expectLater(
       create(),

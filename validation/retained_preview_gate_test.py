@@ -51,20 +51,24 @@ public class Check {
  public static void main(String[] args)throws Exception {
   Runtime auto=new Runtime();auto.openRequest.putBoolean("waitForPlaybackOutput",true);
   First first=auto.attach();auto.notify(first);
-  check(auto.events.isEmpty()&&!auto.initialOutputReady&&!auto.firstVideoFrameDelivered,"Paused preview bypassed pending autoplay output gate");
+  check(auto.events.equals(List.of("retained_video_preview"))&&!auto.initialOutputReady&&!auto.firstVideoFrameDelivered,"Paused preview bypassed pending autoplay output gate");
   check(auto.pendingFirstVideoFrame&&auto.initialWatches==1,"Preview evidence was discarded instead of waiting for output");
-  auto.notify(first);check(auto.initialWatches==1&&auto.events.isEmpty(),"Duplicate preview restarted output wait");
+  auto.notify(first);check(auto.initialWatches==1&&Collections.frequency(auto.events,"first_video_frame")==0,"Duplicate preview restarted output wait");
   auto.wantedPlaying=true;auto.initialOutputReady=true;auto.deliverFirstVideoFrame();
-  check(auto.events.equals(List.of("first_video_frame"))&&!auto.retainedResume,"Ready playback did not hand off once");
+  check(Collections.frequency(auto.events,"first_video_frame")==1&&!auto.retainedResume,"Ready playback did not hand off once");
   Runtime cancel=new Runtime();cancel.openRequest.putBoolean("waitForPlaybackOutput",true);cancel.notify(cancel.attach());
-  cancel.finishInitialOutputWait();check(cancel.events.equals(List.of("first_video_frame"))&&!cancel.watching,"Pause after preview left an indefinite cover");
+  cancel.finishInitialOutputWait();check(cancel.events.equals(List.of("retained_video_preview","first_video_frame"))&&!cancel.watching,"Pause after preview left an indefinite cover");
   Runtime earlyPause=new Runtime();earlyPause.openRequest.putBoolean("waitForPlaybackOutput",true);First delayed=earlyPause.attach();
   earlyPause.finishInitialOutputWait();earlyPause.notify(delayed);
-  check(earlyPause.events.equals(List.of("first_video_frame")),"Pause before preview lost paused frame");
+  check(earlyPause.events.equals(List.of("retained_video_preview","first_video_frame")),"Pause before preview lost paused frame");
   Runtime paused=new Runtime();paused.notify(paused.attach());
-  check(paused.events.equals(List.of("first_video_frame"))&&paused.retainedResume,"Actually paused return must show its frame");
+  check(paused.events.equals(List.of("retained_video_preview","first_video_frame"))&&paused.retainedResume,"Actually paused return must show its frame");
   Runtime playing=new Runtime();playing.wantedPlaying=true;playing.notify(playing.attach());
-  check(playing.events.isEmpty(),"Preview callback bypassed active resume wait");
+  check(playing.events.equals(List.of("retained_video_preview")),"Preview callback bypassed active resume wait");
+  Runtime seeking=new Runtime();seeking.initialSeekComplete=false;seeking.notify(seeking.attach());
+  check(seeking.events.isEmpty()&&!seeking.firstVideoFrameDelivered,"Unsettled seek displayed an old frame");
+  Runtime moved=new Runtime();moved.wantedPlaying=true;First atOldPosition=moved.attach();moved.startPosition++;moved.notify(atOldPosition);
+  check(moved.events.isEmpty(),"Previous position emitted a retained preview");
   Runtime shown=new Runtime();shown.retainedResume=false;shown.firstVideoFrameDelivered=true;shown.notify(shown.attach());
   check(shown.events.equals(List.of("first_video_frame")),"Existing playback lost replacement-window notification");
   for(int invalid=0;invalid<3;invalid++){

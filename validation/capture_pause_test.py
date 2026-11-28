@@ -10,7 +10,8 @@ def method(signature):
  return s[start:end]
 methods='\n'.join(method(x) for x in ['private void observePlayerState(', 'private void finishCapturePause(', 'void pauseForCapture('])
 assert 'observePlayerState((Integer) invoke(args[2], "unbox-impl"))' in s
-assert 'finishCapturePause(false);' in method('private void release(boolean preserveOutput)')
+assert 'release(preserveOutput, false);' in method('private void release(boolean preserveOutput)')
+assert 'finishCapturePause(false);' in method('private void release(boolean preserveOutput, boolean preserveWarmRenderer)')
 assert 'finishCapturePause(false);' in method('void play(boolean value)')
 fixture=r'''import java.util.*;import java.util.function.Consumer;
 public class Check {

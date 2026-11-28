@@ -33,7 +33,7 @@ class OfficialPlayer extends PlatformPlayer {
  static bool isProcessFailure(Object e)=>e is PlatformException&&(e.code=='native_process_died'||e.code=='binding_died');
  static String failureCode(Object e)=>e.toString();
  Duration? openedPosition;String? openedFrame,openedWindow;
- Future<void> openSource(DataSource source,{bool? waitForPlaybackOutput,String? frameKey,String? windowKey,VoidCallback? onFirstVideoFrame,Duration? position,bool? audioOnly,bool? isLive,bool? flipX,bool? flipY,dynamic loudnessMode,dynamic loudnessValues,dynamic loudnessScenes,String? userAgent,String? referer})async{
+ Future<void> openSource(DataSource source,{bool? waitForPlaybackOutput,bool preferPreloadOwner=false,String? frameKey,String? windowKey,VoidCallback? onFirstVideoFrame,VoidCallback? onRetainedVideoPreview,Duration? position,bool? audioOnly,bool? isLive,bool? flipX,bool? flipY,dynamic loudnessMode,dynamic loudnessValues,dynamic loudnessScenes,String? userAgent,String? referer})async{
  openedPosition=position;openedFrame=frameKey;openedWindow=windowKey;duringOpen?.call();await openGate?.future;
  if(openError!=null)throw openError!;
  if(failAt!=null){processDead=true;throw PlatformException(code:'native_process_died');}
@@ -41,6 +41,8 @@ class OfficialPlayer extends PlatformPlayer {
  }
 }
 class DataSource{}
+class VideoHttp {static final preloadQueue = _Queue();}
+class _Queue {bool hasReturnCandidates=false;}
 class Volume {dynamic officialValues,multiSceneArgs;}
 class Pref {static int officialLoudnessMode=0;}
 class BrowserUa {static String pc='';} class HttpString {static String baseUrl='';}

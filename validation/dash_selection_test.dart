@@ -55,6 +55,36 @@ void main() {
     audioQuality: aq,
     preferredCodecs: codecs,
   );
+  test('video and audio handoff keep the selected CDN and track identity', () {
+    const primary = 'https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/x.m4s';
+    const backup = 'https://upos-sz-mirrorali.bilivideo.com/upgcxcode/x.m4s';
+    VideoUtils.cdnService = CDNService.ali;
+    VideoUtils.disableAudioCDN = true;
+    final selected = video(80, 'av01.0')
+      ..baseUrl = primary
+      ..backupUrl = [backup]
+      ..bandWidth = 720000;
+    final sound = audio(30280)
+      ..baseUrl = primary
+      ..backupUrl = [backup]
+      ..bandWidth = 128000;
+    final videoTrack = DashSelection.videoTrack(selected);
+    final audioTrack = DashSelection.audioTrack(sound);
+    expect(videoTrack.forSource(videoTrack.source), {
+      'source': backup,
+      'id': 80,
+      'codecs': 'av01.0',
+      'bandwidth': 720000,
+      'backups': [primary],
+    });
+    expect(audioTrack.forSource(audioTrack.source), {
+      'source': primary,
+      'id': 30280,
+      'bandwidth': 128000,
+      'backups': [backup],
+    });
+  });
+
   test(
     'window range follows login and intrinsic orientation, excluding HDR',
     () {
