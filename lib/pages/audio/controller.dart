@@ -21,6 +21,7 @@ import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/audio_normalization.dart';
 import 'package:PiliPlus/models_new/triple/triple_result.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
+import 'package:PiliPlus/models/video/play/selection.dart';
 import 'package:PiliPlus/models/video/play/url.dart' as http_model;
 import 'package:PiliPlus/pages/common/common_intro_controller.dart'
     show FavMixin;
@@ -488,17 +489,16 @@ class AudioController extends GetxController
       );
 
   NetworkSource _httpAudioSource(http_model.AudioItem audio) {
-    final url = VideoUtils.getCdnUrl(audio.playUrls, isAudio: true);
-    return _networkAudioSource(
-      url,
-      DashTrack(
-        source: url,
-        id: audio.id,
-        bandwidth: audio.bandWidth,
-        urls: audio.playUrls,
-      ),
-    );
+    final track = DashSelection.audioTrack(audio);
+    return _networkAudioSource(track.source, track);
   }
+
+  DashTrack _listenerTrack(DashItem audio) => DashTrack(
+    source: VideoUtils.getCdnUrl(audio.playUrls),
+    id: audio.id,
+    bandwidth: audio.bandwidth,
+    urls: audio.playUrls,
+  );
 
   Future<void> _onPlay(PlayURLResp data, int revision) async {
     final PlayInfo? playInfo = data.playerInfo.values.firstOrNull;
@@ -535,15 +535,10 @@ class AudioController extends GetxController
         }
         position.value = 0;
         final audio = audios.findTargetMedia((e) => e.id, cacheAudioQa);
-        final url = VideoUtils.getCdnUrl(audio.playUrls);
+        final track = _listenerTrack(audio);
         await _onOpenMedia(
-          url,
-          track: DashTrack(
-            source: url,
-            id: audio.id,
-            bandwidth: audio.bandwidth,
-            urls: audio.playUrls,
-          ),
+          track.source,
+          track: track,
           volume: volume,
           revision: revision,
         );
@@ -676,17 +671,8 @@ class AudioController extends GetxController
           .where((item) => item.id == track.id)
           .firstOrNull;
       if (audio == null) return null;
-      final url = VideoUtils.getCdnUrl(audio.playUrls);
-      final next = _networkAudioSource(
-        url,
-        DashTrack(
-          source: url,
-          id: audio.id,
-          bandwidth: audio.bandwidth,
-          urls: audio.playUrls,
-        ),
-      );
-      return next;
+      final refreshed = _listenerTrack(audio);
+      return _networkAudioSource(refreshed.source, refreshed);
     }
     return null;
   }

@@ -24,7 +24,6 @@ import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models/video/play/selection.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/official_player.dart';
-import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_rank/pgc_rank_item_model.dart';
 import 'package:PiliPlus/models_new/popular/popular_precious/data.dart';
 import 'package:PiliPlus/models_new/popular/popular_series_list/list.dart';
@@ -238,19 +237,12 @@ abstract final class VideoHttp {
       );
       final audio = selected.audio;
       if (audio == null) return 'retry';
-      final videoUrl = VideoUtils.getCdnUrl(selected.video.playUrls);
-      final audioUrl = VideoUtils.getCdnUrl(audio.playUrls, isAudio: true);
+      final videoTrack = DashSelection.videoTrack(selected.video);
+      final audioTrack = DashSelection.audioTrack(audio);
       final token = response.officialPreloadToken;
       if (token == null) return 'retry';
       response.officialPreloadVideos ??= List.unmodifiable(
         response.dash!.video!,
-      );
-      final videoTrack = DashTrack(
-        source: videoUrl,
-        id: selected.video.id,
-        bandwidth: selected.video.bandWidth,
-        codecs: selected.video.codecs,
-        urls: selected.video.playUrls,
       );
       final ladder = DashSelection.videoLadder(response, videoTrack);
       final windowMaximum =
@@ -261,8 +253,8 @@ abstract final class VideoHttp {
             )
           : 0;
       final source = NetworkSource(
-        videoSource: videoUrl,
-        audioSource: audioUrl,
+        videoSource: videoTrack.source,
+        audioSource: audioTrack.source,
         officialPreloadToken: token,
         videoTrack: videoTrack,
         videoTracks: ladder,
@@ -270,12 +262,7 @@ abstract final class VideoHttp {
             (windowMaximum > 0 || Pref.officialAutoVideo) &&
             DashSelection.supportsAutomatic(ladder),
         windowMaxQuality: windowMaximum,
-        audioTrack: DashTrack(
-          source: audioUrl,
-          id: audio.id,
-          bandwidth: audio.bandWidth,
-          urls: audio.playUrls,
-        ),
+        audioTrack: audioTrack,
       );
       return await preloadPlaybackSource(
         account,
