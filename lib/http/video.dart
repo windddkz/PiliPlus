@@ -111,7 +111,7 @@ abstract final class VideoHttp {
   static bool get prefetchEnabled =>
       Platform.isAndroid && Pref.officialAudioBackend && Pref.preInitPlayer;
 
-  static Future<bool> _preloadWiFi() async {
+  static Future<bool> preloadOnWifi() async {
     try {
       return (await Connectivity().checkConnectivity()).contains(
         ConnectivityResult.wifi,
@@ -128,7 +128,7 @@ abstract final class VideoHttp {
     bool resumeLatestPart = true,
   }) async {
     if (!prefetchEnabled) return 'disabled';
-    if (!await _preloadWiFi() || !prefetchEnabled) return 'retry';
+    if (!await preloadOnWifi() || !prefetchEnabled) return 'retry';
     final account = Accounts.video;
     if (resumeLatestPart) {
       if (recentVideoPlayback(bvid) case final played?) {
@@ -168,7 +168,7 @@ abstract final class VideoHttp {
         : _preloadMedia(cached, account, '$bvid:$cid');
   }
 
-  // The caller has just checked Wi-Fi and the fresh stationary home viewport.
+  // Both callers verify Wi-Fi and the visible home grid.
   static void primeHomeAddresses(Iterable<PreloadCandidate> visible) {
     if (!prefetchEnabled) return;
     final account = Accounts.video;
@@ -300,7 +300,7 @@ abstract final class VideoHttp {
     ({NetworkSource source, Duration position})? Function() read,
   ) async {
     if (!prefetchEnabled ||
-        !await _preloadWiFi() ||
+        !await preloadOnWifi() ||
         !prefetchEnabled ||
         !identical(account, Accounts.video)) {
       return 'retry';
