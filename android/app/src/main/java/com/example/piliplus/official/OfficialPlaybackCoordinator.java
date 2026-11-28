@@ -390,6 +390,8 @@ public final class OfficialPlaybackCoordinator extends Service {
                 Slot preferred = slots[rank];
                 if (preferred == null || (!preferred.retired && preferred != active && preferred.source == null))
                     index = rank;
+                if (active == null && rank < visibleCount)
+                    index = distinctVisibleOwner(index, rank);
             }
             if (rank > 0 && rank < visibleCount && ((position > 0 && rank < slotCount)
                     || (position == 0 && active == null && rank >= slotCount))) {
@@ -474,6 +476,24 @@ public final class OfficialPlaybackCoordinator extends Service {
             playbackCandidates = new ArrayList<>(new LinkedHashSet<>(candidates));
             visibleCount = Math.min(data.getInt("priorityCount"), playbackCandidates.size());
         }
+    }
+    private int distinctVisibleOwner(int preferred, int rank) {
+        // Cards carried over from another page can already own a different worker from their rank.
+        Set<Integer> owners = new HashSet<>();
+        for (int i = 0; i < Math.min(visibleCount, slotCount); i++) {
+            if (i == rank) continue;
+            Bundle other = listPreloads.get(playbackCandidates.get(i));
+            Integer owner = other != null && scope != null && scope.equals(other.getString("preloadScope"))
+                    ? preloadOwners.get(other.getString("preloadToken")) : null;
+            owners.add(owner == null ? i : owner);
+        }
+        if (owners.contains(preferred)) {
+            for (int i = 0; i < slotCount; i++) {
+                Slot idle = slots[i];
+                if (idle != null && !idle.retired && idle.source == null && !owners.contains(i)) return i;
+            }
+        }
+        return preferred;
     }
     private int playbackPriority(Slot slot) {
         String candidate = slot.source == null ? null : slot.source.getString("preloadCandidate");

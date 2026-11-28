@@ -9,7 +9,7 @@ def method(signature):
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
 methods='\n'.join(method(s) for s in ['    private CompletableFuture<Void> prepareListEntry(', '    private int preloadOwnerIndex(', '    private CompletableFuture<Bundle> preloadGate(', '    private boolean sameSource(', '    private CompletableFuture<Slot> select(', '    private CompletableFuture<Slot> freeSlot()', '    private CompletableFuture<Slot> freeSlot(Slot reuseIfEvicted,', '    private CompletableFuture<Void> syncScope(']+(['    private CompletableFuture<Slot> selectPreloadOwner('] if '    private CompletableFuture<Slot> selectPreloadOwner(' in source else []))
-methods+='\n'+'\n'.join(method(sig) for sig in ['    private String nextVisibleCandidate(', '    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
+methods+='\n'+'\n'.join(method(sig) for sig in ['    private int distinctVisibleOwner(', '    private String nextVisibleCandidate(', '    private boolean holdsPreloadPosition(', '    private void rememberSource(', '    private void rememberPlaybackWindow(', '    private int playbackPriority(', '    private Slot evictionSlot('] if sig in source)
 fixture=r'''
 import java.util.*;
 import java.util.concurrent.*;
@@ -63,6 +63,23 @@ public class Check {
   ranks.slot(0).source=new Bundle();
   Bundle busy=new Bundle(third);busy.putString("preloadToken","other");
   check(ranks.preloadOwnerIndex(busy,true)==2 && ranks.releases==0,"A visible preload targeted an occupied rank slot");
+ }
+ static void checkVisibleCardWithOwnerFromAnotherPage(boolean spare) {
+  Check c=new Check();c.slotCount=4;c.scope="preloadScope";
+  c.preloadControl=window(true,A,B,C,D);c.preloadControl.putInt("priorityCount",4);
+  c.rememberPlaybackWindow(c.preloadControl);
+  for(int i=0;i<4;i++)c.slot(i);
+  c.slots[0].source=request();
+  if(!spare)c.slots[1].source=request();
+  // B kept worker 3 when it moved from the detail recommendations into the second home position.
+  Bundle second=request();second.putLong("position",0);second.putString("preloadToken","second");second.putString("preloadCandidate",B);
+  c.preloadOwners.put("second",3);c.listPreloads.put(B,second);
+  Bundle third=new Bundle(second);third.putString("preloadToken","third");third.putString("preloadCandidate",C);
+  check(c.preloadOwnerIndex(third,true)==2,"Third card lost its available ranked worker");c.listPreloads.put(C,third);
+  Bundle fourth=new Bundle(second);fourth.putString("preloadToken","fourth");fourth.putString("preloadCandidate",D);
+  int owner=c.preloadOwnerIndex(fourth,true);
+  check(owner==(spare?1:3),"Fourth card shared the second card's worker despite an available idle worker, or displaced a parked player");
+  check(c.preloadOwnerIndex(second,true)==3 && c.preloadOwnerIndex(fourth,true)==owner && c.releases==0,"Assigning a new card moved an existing item");
  }
  static void checkCheckpointBesideFreshCard() {
   for(int available:List.of(2,3,-1)) {
@@ -196,6 +213,8 @@ public class Check {
   checkCheckpointAfterReturningHome(2,false);checkCheckpointAfterReturningHome(3,false);
   checkCheckpointAfterReturningHome(-1,false);checkCheckpointAfterReturningHome(2,true);
   checkFreshFirstCardWithParkedWorkers();
+  checkVisibleCardWithOwnerFromAnotherPage(true);
+  checkVisibleCardWithOwnerFromAnotherPage(false);
   Check flow=new Check().full();flow.scope="account";flow.visibleCount=2;
   Bundle root=request();root.put("position",0L);root.putBoolean("preferPreloadOwner",true);
   flow.preloadCandidates.put("prepared",A);
